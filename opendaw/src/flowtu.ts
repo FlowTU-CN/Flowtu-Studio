@@ -270,7 +270,10 @@ export function installFlowtu(service: StudioService, ground: Element) {
             if (!service.hasProfile || service.project!==project) return
             const sheet=currentFilm(project), next=sheet && filesOf(project).get(sheet.id)
             if (sheet) {offset=sheet.offset;offsetInput.value=String(offset)}
-            if (next===videoFile) return
+            if (next===videoFile) {
+                if(next && sheet) setWorkAreaPictureEnd(project,offset+(Number.isFinite(video.duration)?video.duration:sheet.duration))
+                return
+            }
             service.engine.stop()
             void setVideo(next,sheet?.source,true).then(()=>{
                 if (sheet && !sheet.source && videoSource && service.hasProfile && service.project===project && videoFile===next)

@@ -23,6 +23,7 @@ import {
 import {ChainedSampleProvider, ChainedSoundfontProvider, ChainedWclapProvider, TrafficMeter} from "@opendaw/studio-p2p"
 import {populateStudioMenu} from "@/service/StudioMenu"
 import {installSharedLocators} from "@/flowtu/work-area"
+import {installPlaybackEnd} from "@/flowtu/playback-end"
 import {Snapping} from "@/ui/timeline/Snapping.ts"
 import {PanelContents} from "@/ui/workspace/PanelContents.tsx"
 import {createPanelFactory} from "@/ui/workspace/PanelFactory.tsx"
@@ -433,6 +434,7 @@ export class StudioService implements ProjectEnv {
                 const profile = optProfile.unwrap()
                 const {project, meta} = profile
                 lifeTime.own(installSharedLocators(project))
+                lifeTime.own(installPlaybackEnd(project))
                 console.debug(`switch to %c${meta.name}%c`, "color: hsl(25, 69%, 63%)", "color: inherit")
                 const {timelineBox, timelineBoxAdapter, userEditingManager} = project
                 const {overviewMinimum} = this.timeline

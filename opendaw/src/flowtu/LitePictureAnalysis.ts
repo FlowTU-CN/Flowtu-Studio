@@ -3,7 +3,8 @@ import {currentFilm} from './film-sheets'
 import type {StudioService} from '../service/StudioService'
 import {analyzeLitePicture, type LitePictureScene} from './lite-scene-detection'
 import {buildLitePrompt, pictureGroups, pictureOverlap, type PictureGroup, readPictureReport, storeBackgroundPictureReport, storePictureReport, watchPictureReport, type SceneDescription, type PictureReport, type PictureScene} from './lite-model'
-import {describeStudioFrames} from './lite-vision-client'
+import {analyzeStudioVideo, VideoAnalysisError, videoAnalysisAccount, type VideoAnalysisStage} from './studio-video-analysis'
+import {UUID} from '@opendaw/lib-std'
 import {MetaData} from '@opendaw/studio-adapters'
 import {readScoring, writeScoring, scoringOrigin, type ScoringCue} from './scoring-model'
 import {getSelectedScoringCue, requestScoringCue, subscribeScoringSelection} from './scoring-selection'
@@ -105,10 +106,11 @@ export function applyPictureAnalysis(project: Project, report: PictureReport, ma
 }
 const seconds = (n: number) => `${Math.floor(n/60)}:${String(Math.floor(n%60)).padStart(2,'0')}.${String(Math.floor(n*100)%100).padStart(2,'0')}`
 
-export function installLiteAnalysis(service: StudioService, host: HTMLElement, picture: () => {file?:File; offset:number}) {
+export function installLiteAnalysis(service: StudioService, host: HTMLElement, picture: () => {file?:File; offset:number; duration:number}) {
     const root = document.createElement('section')
     root.className = 'ft-lite-analysis'
-    root.innerHTML = `<header><h3 data-i18n>Scene analysis</h3><output aria-live="polite"></output><button hidden class="ft-use-local" data-i18n>Use local frames</button><button class="ft-analyze" data-i18n>Analyze picture</button></header>
+    root.innerHTML = `<header><h3 data-i18n>Scene analysis</h3><output aria-live="polite"></output><a class="ft-analysis-login" hidden data-i18n>Sign in</a><button hidden class="ft-use-local" data-i18n>Use local frames</button><button class="ft-analyze" data-i18n>Analyze picture</button></header>
+        <small data-i18n>Cloud analysis uploads this video to your account. Local analysis stays on this device.</small>
         <div class="ft-lite-scenes"></div><p class="ft-lite-observation"></p>
         <details><summary data-i18n>Model prompt</summary><pre></pre><button data-i18n>Download JSON</button></details>`
     host.append(root)
@@ -116,8 +118,11 @@ export function installLiteAnalysis(service: StudioService, host: HTMLElement, p
     const observation = root.querySelector('p')!, details = root.querySelector('details')!, pre = root.querySelector('pre')!
     const button = root.querySelector<HTMLButtonElement>('.ft-analyze')!
     const useLocal=root.querySelector<HTMLButtonElement>('.ft-use-local')!
+    const login=root.querySelector<HTMLAnchorElement>('.ft-analysis-login')!
+    login.href='/signin-with-chatgpt?return_to='+encodeURIComponent(location.pathname+location.search+location.hash)
+    login.target='_top'
     let job: AbortController | undefined, report: PictureReport | undefined, index = 0, error = '', progress = -1
-    let provisional: {report:PictureReport; limit:number; project:Project; initialTiming:ReadonlyMap<string,CueExtent>} | undefined
+    let stage:VideoAnalysisStage='local', loginRequired=false
     let releaseProject: (()=>void) | undefined, pickedFrame=false
     let groups:PictureGroup[]=[]
     function currentCue() {
@@ -145,8 +150,9 @@ export function installLiteAnalysis(service: StudioService, host: HTMLElement, p
     }
     function label() {
         button.disabled = !picture().file || !!job
-        useLocal.hidden=!provisional
-        info.textContent = provisional ? tr('Reading scene content…') : progress >= 0 ? `${tr('Analyzing picture…')} ${Math.round(progress*100)}%` :
+        useLocal.hidden=!job || stage==='local'
+        login.hidden=!loginRequired
+        info.textContent = job && stage!=='local' ? tr(stage==='upload'?'Uploading video for analysis…':'Reading scene content…') : progress >= 0 ? `${tr('Analyzing picture…')} ${Math.round(progress*100)}%` :
             [error,report?.model ?? (!picture().file ? tr('Reference video analysis is available after import.') : '')].filter(Boolean).join(' · ')
     }
     function paint() {
@@ -173,21 +179,15 @@ export function installLiteAnalysis(service: StudioService, host: HTMLElement, p
         }
         label(); selected()
     }
-    const cancel = () => {job?.abort(); job = undefined; progress = -1; provisional=undefined}
-    function acceptLocal() {
-        const draft=provisional
-        if (!draft || !service.hasProfile || service.project!==draft.project) return
-        if (draft.report.sheetId && draft.report.sheetId!==currentFilm(draft.project)?.id) {cancel();return}
-        cancel();applyPictureAnalysis(draft.project,draft.report,draft.limit,draft.initialTiming);report=draft.report;paint()
-    }
-    useLocal.onclick=acceptLocal
+    const cancel = () => {job?.abort(); job = undefined; progress = -1}
+    useLocal.onclick=()=>void analyze('manual',true)
     function restored() {
-        cancel(); error = ''; index = 0; pickedFrame=false
+        cancel(); error = ''; loginRequired=false; index = 0; pickedFrame=false
         const {file} = picture(), stored = file && service.hasProfile ? readPictureReport(service.project) : undefined
         report = stored && stored.file===file?.name && stored.size===file.size ? stored : undefined
         paint()
     }
-    async function analyze(trigger:'manual'|'automatic'='manual') {
+    async function analyze(trigger:'manual'|'automatic'='manual',localOnly=false) {
         const {file} = picture()
         if (!file || !service.hasProfile) return
         cancel()
@@ -202,43 +202,41 @@ export function installLiteAnalysis(service: StudioService, host: HTMLElement, p
         rememberBounds()
         const watcher=project.editing.subscribe(rememberBounds)
         controller.signal.addEventListener('abort',()=>watcher.terminate(),{once:true})
-        job = controller; progress = 0; error = ''; label()
+        job = controller; progress = 0; error = ''; loginRequired=false; stage=localOnly?'local':'cloud'; label()
         try {
             const maxSceneSeconds=Math.min(50,31*240/project.timelineBox.bpm.getValue())
-            const measured = await analyzeLitePicture(file,{signal:controller.signal, maxSceneSeconds,
-                onProgress(value) {progress = .75*value; label()}})
-            controller.signal.throwIfAborted()
-            if (service.project!==project || currentFilm(project)?.id!==sheetId || picture().file!==file) return
-            const localModel = studioLanguage()==='zh-CN' ? '本地画面特征' : 'Local picture features'
-            const localReport = {version:1 as const,sheetId,file:file.name,size:file.size,offset:picture().offset,duration:measured.duration,
-                model:localModel,scenes:measured.scenes.map((s,i)=>({...s,...localDescription(s,i)}))}
-            provisional={report:localReport,project,limit:maxSceneSeconds,initialTiming}
-            report=localReport;index=0;pickedFrame=false;paint()
-            let descriptions: SceneDescription[] | undefined, model = studioLanguage()==='zh-CN' ? '本地画面特征' : 'Local picture features'
-            try {
-                if (window.flowtuScoringModel?.describeScenes) {
-                    descriptions = await window.flowtuScoringModel.describeScenes({file:file.name,...measured},{signal:controller.signal})
-                    model = window.flowtuScoringModel.name || 'Custom vision model'
-                } else {
-                    const remote = await describeStudioFrames(measured.scenes,studioLanguage(),controller.signal)
-                    if (remote) {model = remote.model; descriptions = remote.scenes}
-                }
-                if (descriptions && (descriptions.length!==measured.scenes.length || descriptions.some(d =>
-                    [d?.title,d?.observation,d?.musicPrompt].some(v => typeof v!=='string' || !v.trim()))))
-                    throw new Error('Invalid scene descriptions')
-            } catch (cause) {
+            let remote:Awaited<ReturnType<typeof analyzeStudioVideo>>|undefined
+            if(!localOnly) try {
+                const saved=readPictureReport(project)
+                remote=await analyzeStudioVideo(file,{duration:picture().duration,scope:UUID.toString(project.rootBox.address.uuid)+'/'+(sheetId??'legacy'),
+                    receipt:saved?.file===file.name && saved.size===file.size ? saved.cloudAnalysis : undefined,
+                    language:studioLanguage(),maxSceneSeconds,signal:controller.signal,onStage(value){stage=value;label()}})
+            } catch(cause) {
                 controller.signal.throwIfAborted()
-                descriptions = undefined; model = studioLanguage()==='zh-CN' ? '本地画面特征' : 'Local picture features'
-                error = cause instanceof Error ? cause.message : 'Vision model unavailable'
+                loginRequired=cause instanceof VideoAnalysisError && cause.status===401
+                error=cause instanceof Error ? tr(cause.message) : tr('Cloud video analysis is unavailable. Using local picture features.')
             }
-            if (controller.signal.aborted || !service.hasProfile || service.project!==project || currentFilm(project)?.id!==sheetId || picture().file!==file) return
+            if(!service.hasProfile||service.project!==project||currentFilm(project)?.id!==sheetId||picture().file!==file)return
+            stage='local';label()
+            const measured = await analyzeLitePicture(file,{signal:controller.signal, maxSceneSeconds,segments:remote?.result.segments,
+                onProgress(value) {progress = value; label()}})
+            controller.signal.throwIfAborted()
+            if (!service.hasProfile || service.project!==project || currentFilm(project)?.id!==sheetId || picture().file!==file) return
+            if(remote && await videoAnalysisAccount(controller.signal)!==remote.receipt.accountId)throw new VideoAnalysisError('account_changed','The signed-in account changed. Analyze the picture again.')
+            controller.signal.throwIfAborted()
+            if(!service.hasProfile||service.project!==project||currentFilm(project)?.id!==sheetId||picture().file!==file)return
+            const localModel = studioLanguage()==='zh-CN' ? '本地画面特征' : 'Local picture features'
             const scenes = measured.scenes.map((scene,i) => {
-                const d = descriptions?.[i] ?? localDescription(scene,i)
+                const fallback=localDescription(scene,i), semantic=remote?.result.segments[scene.segmentIndex??-1]
+                const d:SceneDescription=semantic ? {...semantic,title:semantic.title||fallback.title,musicPrompt:semantic.musicPrompt||fallback.musicPrompt,
+                    observation:[semantic.shotDesc,semantic.scene].filter(Boolean).join('\n')||fallback.observation} : fallback
                 return {...scene,title:d.title.trim().slice(0,64),observation:d.observation.trim().slice(0,650),musicPrompt:d.musicPrompt.trim().slice(0,500),
+                    ...(semantic ? {shotDesc:semantic.shotDesc,scene:semantic.scene,hasSpeech:semantic.hasSpeech,modelStart:semantic.start,modelEnd:semantic.end} : {}),
                     ...(typeof d.mood==='string' && d.mood.trim() ? {mood:d.mood.trim().slice(0,100)} : {}),
                     ...(typeof d.startsNewBeat==='boolean' ? {startsNewBeat:d.startsNewBeat} : {})}
             })
-            const next = {version:1 as const,sheetId,file:file.name,size:file.size,duration:measured.duration,offset:picture().offset,model,scenes}
+            const next = {version:1 as const,sheetId,file:file.name,size:file.size,duration:measured.duration,offset:picture().offset,model:remote?.result.model??localModel,scenes,
+                ...(remote ? {cloudAnalysis:remote.receipt} : {})}
             const chosenIndex=index, shouldFocus=pickedFrame
             applyPictureAnalysis(project,next,maxSceneSeconds,initialTiming,trigger); report=next; index=chosenIndex;paint()
             if (shouldFocus && !service.engine.isPlaying.getValue()) {
@@ -254,7 +252,7 @@ export function installLiteAnalysis(service: StudioService, host: HTMLElement, p
             if (!controller.signal.aborted) error = cause instanceof Error ? cause.message : tr('Analysis interrupted. Try again.')
         } finally {
             watcher.terminate()
-            if (job===controller) {job=undefined;provisional=undefined;progress=-1;paint()}
+            if (job===controller) {job=undefined;progress=-1;paint()}
         }
     }
     function bind() {
@@ -291,9 +289,6 @@ export function installLiteAnalysis(service: StudioService, host: HTMLElement, p
     return {analyze,restored,cancel,beforeGenerate() {
         if (!job || !service.hasProfile) return
         if (readScoring(service.project).cues.length && (!pickedFrame || currentCue())) return
-        if (!provisional) throw new Error(tr('Finding keyframes. Please wait a moment.'))
-        acceptLocal()
-        const cue=currentCue()
-        if (cue) requestScoringCue(service.project,cue.id)
+        throw new Error(tr('Finding keyframes. Please wait a moment.'))
     },dispose() {cancel();unlang();sub.terminate();releaseProject?.();root.remove()}}
 }

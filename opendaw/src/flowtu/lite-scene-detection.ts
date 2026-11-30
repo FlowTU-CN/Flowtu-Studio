@@ -1,3 +1,6 @@
+import {refineVideoAnalysis, type PictureBoundary} from './video-analysis-boundaries'
+import type {VideoAnalysisSegment} from './studio-video-analysis'
+
 export interface LitePictureScene {
     start: number
     end: number
@@ -6,7 +9,8 @@ export interface LitePictureScene {
     brightness: number
     motion: number
     warmth: number
-    boundary: 'opening' | 'cut' | 'duration'
+    boundary: PictureBoundary
+    segmentIndex?: number
     contextFrames?: Array<{time:number; thumbnail:string}>
 }
 
@@ -112,6 +116,7 @@ export async function analyzeLitePicture(file: File, options: {
     signal: AbortSignal
     onProgress: (progress: number) => void
     maxSceneSeconds: number
+    segments?: readonly VideoAnalysisSegment[]
 }): Promise<{duration: number; scenes: LitePictureScene[]}> {
     const {signal, maxSceneSeconds, onProgress} = options
     signal.throwIfAborted()
@@ -165,7 +170,7 @@ export async function analyzeLitePicture(file: File, options: {
             if (cut > (cuts.at(-1) ?? 0) + .2 && duration - cut >= .2) cuts.push(cut)
             onProgress(.7 + .12 * (n + 1) / candidates.length)
         }
-        const ranges = sections(cuts, duration, maxSceneSeconds)
+        const ranges = options.segments ? refineVideoAnalysis(options.segments,cuts,duration,maxSceneSeconds) : sections(cuts, duration, maxSceneSeconds)
         const scenes: LitePictureScene[] = []
         const scale = Math.min(1, 224 / video.videoWidth, 140 / video.videoHeight)
         thumbnail.width = Math.max(1, Math.round(video.videoWidth * scale))
@@ -193,7 +198,7 @@ export async function analyzeLitePicture(file: File, options: {
             const contextFrames = []
             // Two sparse temporal references help describe a continuous shot. Bound total
             // retained pixels and provider image count on long, densely cut projects.
-            if (range.end - range.start >= 8 && ranges.length <= 100) {
+            if (!options.segments && range.end - range.start >= 8 && ranges.length <= 100) {
                 for (const ratio of [.13, .87]) {
                     const time = range.start + (range.end - range.start) * ratio
                     if (Math.abs(time - selected.time) < 1) continue

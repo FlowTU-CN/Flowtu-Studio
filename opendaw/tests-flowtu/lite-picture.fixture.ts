@@ -17,6 +17,8 @@ function shot(title:string,start:number,end:number,startsNewBeat:boolean):Pictur
 const report:PictureReport={version:1,file:'film.mp4',size:100,offset:0,model:'Vision fixture',duration:30,scenes:[
     shot('Station',0,9.011,true),shot('Train',9.011,15,true),shot('Another angle',15,21.001,false),shot('Night',21.001,30,true)
 ]}
+report.cloudAnalysis={accountId:'fixture-account',videoSongKey:'fixture-video',analysisKey:'va-0123456789abcdef',clientRequestId:crypto.randomUUID(),replayed:false}
+Object.assign(report.scenes[0],{shotDesc:'中景、固定镜头',scene:'车站候车',hasSpeech:false,mood:'期待'})
 const protectedCue={id:'authored',name:'Edited drum entry',start:12,end:14,prompt:'Generate sparse piano chords in D minor.',tone:'keys' as const}
 writeScoring(project,{...readScoring(project),cues:[protectedCue]})
 generateScoringMidi(project,protectedCue)
@@ -30,11 +32,14 @@ const prompt=buildLitePrompt(project,{start:9,end:21,prompt:'New direction'})
 assert.deepEqual(prompt.picture.map(s=>s.title),['Train','Another angle'])
 assert.equal(prompt.previousPicture?.title,'Station')
 assert.equal(prompt.nextPicture?.title,'Night')
+const opening=buildLitePrompt(project,{start:0,end:8,prompt:'Piano'}).picture[0]
+assert.equal(opening.shotDesc,'中景、固定镜头');assert.equal(opening.scene,'车站候车');assert.equal(opening.hasSpeech,false)
 assert.ok(!JSON.stringify(prompt).includes('data:image'))
 assert.ok(!readPictureReport(project)?.scenes.some(s=>s.contextFrames))
 assert.equal(report.scenes[0].contextFrames?.length,1)
 const saved=Project.load(env,project.toArrayBuffer() as ArrayBuffer)
 assert.deepEqual(readPictureReport(saved),readPictureReport(project))
+assert.deepEqual(readPictureReport(saved)?.cloudAnalysis,report.cloudAnalysis)
 assert.deepEqual(readScoring(saved).cues,cues)
 project.editing.undo()
 assert.equal(readPictureReport(project),undefined)

@@ -8,9 +8,11 @@ import {readScoring,type ScoringCue} from './scoring-model'
 import type {analyzeLitePicture} from './lite-scene-detection'
 
 type MeasuredScene = Awaited<ReturnType<typeof analyzeLitePicture>>['scenes'][number]
-export type SceneDescription = {title: string; observation: string; musicPrompt: string; mood?:string; startsNewBeat?:boolean}
+export type SceneDescription = {title: string; observation: string; musicPrompt: string; mood?:string; startsNewBeat?:boolean;
+    shotDesc?:string; scene?:string; hasSpeech?:boolean; modelStart?:number; modelEnd?:number}
 export type PictureScene = MeasuredScene & SceneDescription
 export type PictureReport = {version: 1; sheetId?:string; file: string; size: number; offset: number; duration: number; model: string; scenes: PictureScene[];
+    cloudAnalysis?:import('./studio-video-analysis').VideoAnalysisReceipt;
     generatedCues?: Array<{id:string; original:string}>}
 export const pictureReportOrigin = 'flowtu:picture-analysis:v1'
 const reportRevisions=new WeakMap<Project,number>()
@@ -89,6 +91,7 @@ export function pictureGroups(report:PictureReport,cues:ScoringCue[]):PictureGro
 }
 const compact = (scene: PictureScene) => ({
     title: scene.title, imageObservation: scene.observation, musicSuggestion: scene.musicPrompt, mood:scene.mood, startsNewBeat:scene.startsNewBeat,
+    shotDesc:scene.shotDesc, scene:scene.scene, hasSpeech:scene.hasSpeech,modelStart:scene.modelStart,modelEnd:scene.modelEnd,
     videoStart: scene.start, videoEnd: scene.end, keyframeTime: scene.keyframeTime, boundary: scene.boundary,
     movement: scene.motion, brightness: scene.brightness, warmth: scene.warmth
 })
@@ -120,6 +123,7 @@ export function buildLitePrompt(project: Project, range: Range, report = readPic
 }
 export interface LiteScoringModel {
     name?: string
+    /** @deprecated The Studio cloud video-analysis API now returns all semantic fields in one job. */
     describeScenes?(input: {file: string; duration: number; scenes: MeasuredScene[]}, options: {signal: AbortSignal}): Promise<SceneDescription[]>
     composeMidi?(input: ReturnType<typeof buildLitePrompt>, options: {signal: AbortSignal}): Promise<Note[]>
 }

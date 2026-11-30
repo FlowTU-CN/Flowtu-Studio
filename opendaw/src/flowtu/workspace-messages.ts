@@ -193,5 +193,18 @@ The upload is incomplete. Save the project again.|上传分片不完整，请重
 This cloud project was deleted. Save as a new copy.|云工程已删除，请另存为新副本。|El proyecto fue eliminado. Guarda una copia nueva.|O projeto foi excluído. Salve uma nova cópia.|削除済みです。新しいコピーとして保存してください。|클라우드 프로젝트가 삭제되었습니다. 새 사본으로 저장하세요.
 Preview song|试听歌曲|Escuchar canción|Ouvir música|曲を試聴|곡 미리 듣기
 The audio could not be downloaded. Refresh the generation history and try again.|音频下载失败，请刷新生成历史后重试。|No se pudo descargar el audio. Actualiza el historial e inténtalo de nuevo.|Não foi possível baixar o áudio. Atualize o histórico e tente novamente.|音声をダウンロードできませんでした。履歴を更新して再試行してください。|오디오를 다운로드할 수 없습니다. 기록을 새로 고침한 후 다시 시도하세요.
+Cloud analysis uploads this video to your account. Local analysis stays on this device.|云端分析会将此视频上传到你的账号；本地分析仅在当前设备处理。|El análisis en la nube sube el vídeo a tu cuenta. El local permanece en este dispositivo.|A análise na nuvem envia o vídeo à sua conta. A local fica neste dispositivo.|クラウド解析は動画をアカウントにアップロードします。ローカル解析はこの端末内で処理します。|클라우드 분석은 동영상을 계정에 업로드합니다. 로컬 분석은 이 기기에서 처리합니다.
+Uploading video for analysis…|正在上传视频以分析…|Subiendo vídeo para analizar…|Enviando vídeo para análise…|解析用の動画をアップロード中…|분석할 동영상 업로드 중…
+Video analysis is busy. Using local picture features.|云端视频分析繁忙，已使用本地画面特征。|Análisis ocupado. Se usan características locales.|Análise ocupada. Usando características locais.|クラウド解析が混雑しています。ローカル特徴を使用します。|클라우드 분석이 혼잡합니다. 로컬 특성을 사용합니다.
+Cloud video analysis is unavailable. Using local picture features.|云端视频分析暂不可用，已使用本地画面特征。|Análisis no disponible. Se usan características locales.|Análise indisponível. Usando características locais.|クラウド解析を利用できません。ローカル特徴を使用します。|클라우드 분석을 사용할 수 없습니다. 로컬 특성을 사용합니다.
+Cloud video analysis failed. Using local picture features.|云端视频分析失败，已使用本地画面特征。|Análisis fallido. Se usan características locales.|A análise falhou. Usando características locais.|クラウド解析に失敗しました。ローカル特徴を使用します。|클라우드 분석에 실패했습니다. 로컬 특성을 사용합니다.
+Cloud video analysis timed out. Using local picture features.|云端视频分析超时，已使用本地画面特征。|Análisis agotado. Se usan características locales.|A análise expirou. Usando características locais.|クラウド解析がタイムアウトしました。ローカル特徴を使用します。|클라우드 분석 시간이 초과되었습니다. 로컬 특성을 사용합니다.
+The video analysis service returned an invalid result.|视频分析服务返回的数据无效，已使用本地画面特征。|El servicio devolvió un resultado no válido.|O serviço retornou um resultado inválido.|動画解析サービスの結果が無効です。|동영상 분석 서비스가 잘못된 결과를 반환했습니다.
+The signed-in account changed. Analyze the picture again.|登录账号已变更，请重新分析画面。|La cuenta cambió. Analiza de nuevo.|A conta mudou. Analise novamente.|ログインアカウントが変わりました。再度解析してください。|로그인 계정이 변경되었습니다. 다시 분석하세요.
+The video analysis task was not found.|找不到视频分析任务，请重新分析。|No se encontró la tarea de análisis.|Tarefa de análise não encontrada.|動画解析タスクが見つかりません。|동영상 분석 작업을 찾을 수 없습니다.
+The uploaded video was not found.|上传的视频不存在，请重新分析。|No se encontró el vídeo subido.|Vídeo enviado não encontrado.|アップロードした動画が見つかりません。|업로드한 동영상을 찾을 수 없습니다.
+Cloud analysis supports videos up to 500 MB and 180 seconds. Using local picture features.|云端分析支持 500 MB、180 秒以内的视频，当前已使用本地画面特征。|La nube admite hasta 500 MB y 180 s. Se usa análisis local.|A nuvem aceita até 500 MB e 180 s. Usando análise local.|クラウド解析は500 MB・180秒までです。ローカル特徴を使用します。|클라우드 분석은 500 MB, 180초까지 지원합니다. 로컬 특성을 사용합니다.
+Cloud analysis supports MP4 and MOV. Using local picture features.|云端分析支持 MP4、MOV，当前格式已使用本地画面特征。|La nube admite MP4 y MOV. Se usa análisis local.|A nuvem aceita MP4 e MOV. Usando análise local.|クラウド解析はMP4・MOVに対応しています。ローカル特徴を使用します。|클라우드 분석은 MP4, MOV를 지원합니다. 로컬 특성을 사용합니다.
+Sign in|登录|Iniciar sesión|Entrar|ログイン|로그인
 `.trim()
 
