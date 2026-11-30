@@ -118,7 +118,7 @@ export function buildGenerationRequest(input: GenerationInput, clientRequestId: 
 // Submissions survive a reload: the journal keeps the request with its clientRequestId so the
 // same idempotency key can be resumed or retried. Server-rejected submissions (billing,
 // validation) are removed again — they never started a generation.
-export type GenerationContext = {accountId: string; projectScope: string}
+export type GenerationContext = {accountId: string; projectScope: string; delivery?: 'timeline-audio'}
 type JournalEntry = {clientRequestId: string; generationKey?: string; request: GenerationRequest; submittedAt: number; context?: GenerationContext; result?: SubmitResult}
 const journalStorageKey = 'flowtu.studio-generations.v1'
 const readJournal = (): JournalEntry[] => {

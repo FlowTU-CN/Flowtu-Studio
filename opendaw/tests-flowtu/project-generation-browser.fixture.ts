@@ -3,6 +3,7 @@
 import {installCloudGenerationPanel} from '../src/flowtu/CloudGenerationPanel'
 import {setStudioLanguage} from '../src/flowtu/studio-language'
 import {saveDeviceProject, readDeviceProject, syncProject, deleteCloudProject, removeDeviceProject} from '../src/flowtu/project-library'
+import {pendingGenerations, forgetGeneration} from '../src/flowtu/studio-generations'
 
 export async function runGenerationBrowserChecks() {
     const check = (value: unknown, message: string) => {if (!value) throw new Error(message)}
@@ -17,6 +18,9 @@ export async function runGenerationBrowserChecks() {
     const id = crypto.randomUUID(), scope = crypto.randomUUID()
     let cloudId: string | undefined = id
     let phase = '502', link = '0', revision = 0, failSave = false
+    let generationSaveName: string | undefined, generationSaveCalls = 0, failGenerationSave = true, projectListed = true
+    let currentInput = {prompt: 'soft piano', start: 0, end: 2, style: 'follow'}
+    const placements: Array<{generationKey:string; start:number; end:number}> = []
     const song = {songKey: 's1', title: 'Generated', playUrl: '/api/e/me/songs/fixture/audio', coverUrl: null}
     const envelope = (data: unknown) => Response.json({ok: true, data})
     globalThis.fetch = async (url, init) => {
@@ -29,7 +33,7 @@ export async function runGenerationBrowserChecks() {
             view.setUint16(32,2,true);view.setUint16(34,16,true);tag(36,'data');view.setUint32(40,4,true)
             return new Response(new Blob([buffer],{type:'audio/wav'}))
         }
-        if (path === '/api/e/studio/projects') return Response.json({accountId: 'fixture-user', projects: [{id}]})
+        if (path === '/api/e/studio/projects') return Response.json({accountId: 'fixture-user', projects: projectListed ? [{id}] : []})
         if (path === '/api/e/me/studio-models') return envelope({models: [{model: 'mureka-9.5', label: 'Mureka 9.5', maxCount: 2, creditHint: 15,
             capabilities: {instrumental: true, withLyrics: true, refAudio: false, refMidi: false, humming: false, refImage: false}}]})
         if (path === '/api/e/me/studio-generations' && init?.method === 'POST') {
@@ -49,10 +53,16 @@ export async function runGenerationBrowserChecks() {
         throw new Error('Unexpected fixture request: ' + path)
     }
     const panel = installCloudGenerationPanel({
-        currentInput: () => ({prompt: 'soft piano', start: 0, end: 2, style: 'follow'}), applyInput() {},
-        cloudProjectId: () => cloudId, generationScope: () => scope, saveProjectForGeneration: async () => {
+        currentInput: () => currentInput, applyInput() {},
+        placeOnTimeline: async (_song, target) => {placements.push(target)},
+        cloudProjectId: () => cloudId, generationScope: () => scope,
+        pendingGenerationProjectName: () => generationSaveName,
+        saveProjectForGeneration: async name => {
+            generationSaveCalls++
+            generationSaveName = name
             cloudId = id
-            throw new Error('Project saved, but generation history was not linked. Save again to retry.')
+            if (failGenerationSave) throw new Error('Project saved, but generation history was not linked. Save again to retry.')
+            generationSaveName = undefined
         }
     }, container)
     const generate = container.querySelector<HTMLButtonElement>('[data-action=cloud-generate]')!
@@ -87,10 +97,50 @@ export async function runGenerationBrowserChecks() {
         cloudId = undefined; phase = 'partial'; generate.click()
         await until(() => !!document.querySelector('dialog[open] input[name=projectName]'))
         check(!('projectId' in requests[3]), 'unsaved projects omit projectId')
+        document.querySelector<HTMLDialogElement>('dialog[open]')!.close()
+        await until(() => !generate.disabled && generate.textContent === '恢复生成')
+        check(pendingGenerations({accountId:'fixture-user',projectScope:scope}).length === 1, 'cancel naming keeps the completed generation recoverable')
+        generate.click()
+        await until(() => !!document.querySelector('dialog[open] input[name=projectName]'))
+        check(requests.length === 4, 'resuming a completed result must not submit another paid request')
         document.querySelector<HTMLFormElement>('dialog[open] form')!.requestSubmit()
         await until(() => !generate.disabled)
         check(note.textContent?.includes('工程已保存，但生成历史未关联'), 'association warning must not be overwritten by preview success')
-        report.push('UI: first-save naming and association warning preserved')
+        report.push('UI: cancel naming resumes without resubmission; association warning preserved')
+        await until(() => generate.textContent === '恢复生成')
+        const retryName = generationSaveName
+        generate.click()
+        await until(() => !generate.disabled && generationSaveCalls === 2)
+        check(note.textContent?.includes('工程已保存，但生成历史未关联'), 'failed association retry must keep its warning')
+        check(generationSaveName === retryName, 'association retry preserves the saved name')
+        check(requests.length === 4 && !document.querySelector('dialog[open]'), 'association retry must neither resubmit generation nor reopen naming')
+        failGenerationSave = false
+        generate.click()
+        await until(() => !generate.disabled && generationSaveCalls === 3)
+        check(pendingGenerations({accountId:'fixture-user',projectScope:scope}).length === 0, 'successful association retry retires recovery journal')
+        check(requests.length === 4, 'successful association retry reuses the same paid result')
+        report.push('UI: failed association resumes the same named draft until success, without resubmission')
+        // Metadata may contain an id written before a failed snapshot. It is not
+        // proof of publication and cannot suppress the first-save naming flow.
+        projectListed = false
+        generate.click()
+        await until(() => !!document.querySelector('dialog[open] input[name=projectName]'))
+        check(!('projectId' in requests[4]), 'an unpublished metadata id cannot own a new generation')
+        document.querySelector<HTMLDialogElement>('dialog[open]')!.close()
+        await until(() => !generate.disabled)
+        report.push('UI: unpublished metadata id still requires a first cloud save')
+        for (const pending of pendingGenerations({accountId:'fixture-user',projectScope:scope})) forgetGeneration(pending.clientRequestId)
+        projectListed = true; cloudId = id; phase = '502'
+        void panel.generateFromComposer()
+        await until(() => !generate.disabled && requests.length === 6)
+        check(pendingGenerations({accountId:'fixture-user',projectScope:scope})[0]?.context?.delivery === 'timeline-audio', 'composer delivery must survive an ambiguous submission')
+        currentInput = {...currentInput,start:20,end:24}
+        phase = 'partial'; generate.click()
+        await until(() => !generate.disabled && requests.length === 7)
+        check(JSON.stringify(requests[5]) === JSON.stringify(requests[6]), 'composer recovery must retain the original paid request')
+        check(placements.length === 1 && placements[0].start === 0 && placements[0].end === 2, 'composer recovery must place at the original time, not the changed selection')
+        check(!('delivery' in requests[6]), 'client timeline delivery metadata must not change the backend request contract')
+        report.push('UI: composer delivery survives 502 and restores its original placement without changing the API contract')
         const owner = 'account:fixture-user', blob = new Blob(['project'])
         const local = await saveDeviceProject(owner, 'Fixture', blob, undefined, {id, generationKey: 'g1'})
         const saved = await syncProject(local, blob)
@@ -112,5 +162,8 @@ export async function runGenerationBrowserChecks() {
         await removeDeviceProject(owner, id)
         report.push('IndexedDB: persisted association, 0/error/1 retry, latest revision, quota/offline draft preservation')
         return report
-    } finally {panel.dispose(); container.remove(); globalThis.fetch = original}
+    } finally {
+        for (const pending of pendingGenerations({accountId:'fixture-user',projectScope:scope})) forgetGeneration(pending.clientRequestId)
+        panel.dispose(); container.remove(); globalThis.fetch = original
+    }
 }

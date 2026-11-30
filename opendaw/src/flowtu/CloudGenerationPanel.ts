@@ -12,31 +12,37 @@ import {fetchStudioModels, fromApiDirection, fromApiStyle, isAuthError, listProj
     type GenerationContext, type SubmitResult, type GenerationRecord, type StudioModel} from './studio-generations'
 import {cloudLibrary} from './project-library'
 import {neutralDirection, type ScoreDirection} from './scoring-direction'
+import type {GeneratedAudioPlacement} from './generated-audio'
 
 export type CloudGenerationInput = {prompt: string; start: number; end: number; direction?: ScoreDirection; style: string}
 export type CloudGenerationSong = {songKey: string; title: string; durationMs?: number; playUrl: string | null}
 type SongRow = CloudGenerationSong
 export type CloudGenerationHost = {
     // Commits pending edits and returns the current Music Direction snapshot, or undefined without a project.
-    currentInput: () => CloudGenerationInput | undefined
+    currentInput: (delivery?: 'timeline-audio') => CloudGenerationInput | undefined
     // Writes a loaded snapshot back into the shared forms (prompt, range and direction dials).
     applyInput: (input: CloudGenerationInput) => void
     // The cloud project id once this project has been synced; undefined until the first save.
     generationScope: () => string | undefined
     cloudProjectId: () => string | undefined
+    // A saved device draft may still need its generation association retried.
+    pendingGenerationProjectName?: (generationKey: string) => string | undefined
     saveProjectForGeneration: (name: string, generationKey: string) => Promise<void>
     addToProject?: (song: SongRow) => Promise<void>
+    placeOnTimeline?: (song: SongRow, placement: GeneratedAudioPlacement) => Promise<void>
+    onStatus?: (message: string, error: boolean) => void
+    onStateChange?: () => void
 }
 const formatDuration = (ms?: number) => {
     if (ms === undefined || !Number.isFinite(ms)) return '—'
-    const total = Math.max(0, Math.round(ms / 1000)), minutes = Math.floor(total / 60), seconds = total % 60
+    const total = Math.max(0, Math.floor(ms / 1000)), minutes = Math.floor(total / 60), seconds = total % 60
     return minutes + ':' + String(seconds).padStart(2, '0')
 }
 const shortKey = (generationKey: string) => generationKey.length > 12 ? generationKey.slice(0, 12) + '…' : generationKey
 export function installCloudGenerationPanel(host: CloudGenerationHost, parent: Element) {
     const element = document.createElement('details')
     element.className = 'ft-cloud-gen'
-    element.innerHTML = `<summary>Generate song · Cloud</summary>
+    element.innerHTML = `<summary>${tr('Generate audio')} · ${tr('Cloud')}</summary>
       <div class="ft-cloud-gen-body">
         <div class="ft-cloud-gen-row">
           <label>${tr('Model')}<select data-field="cloud-model" aria-label="Generation model"></select></label>
@@ -72,8 +78,8 @@ export function installCloudGenerationPanel(host: CloudGenerationHost, parent: E
     const historySection = element.querySelector<HTMLElement>('[data-field=cloud-history]')!
     const historyList = element.querySelector<HTMLElement>('[data-field=cloud-history-list]')!
     const note = element.querySelector<HTMLOutputElement>('[data-field=cloud-note]')!
-    const tell = (message: string, error = false) => {note.textContent = message; note.dataset.error = String(error)}
-    let models: StudioModel[] = [], running = false, lastGenerationKey: string | undefined, lastExpectedCount = 1, lastProjectScope: string | undefined
+    const tell = (message: string, error = false) => {note.textContent = message; note.dataset.error = String(error); host.onStatus?.(message,error)}
+    let models: StudioModel[] = [], running = false, recovering = false, lastGenerationKey: string | undefined, lastExpectedCount = 1, lastProjectScope: string | undefined
     const pollControl = new AbortController()
     const mediaUrls = new Map<HTMLAudioElement,string>()
     const releaseAudio = (root: Element) => {
@@ -86,6 +92,7 @@ export function installCloudGenerationPanel(host: CloudGenerationHost, parent: E
     const paintCredits = () => {
         const model = selectedModel()
         credits.textContent = model ? `≈ ${model.creditHint * (Number(countSelect.value) || 1)} ${tr('credits')}` : ''
+        host.onStateChange?.()
     }
     const paintModel = () => {
         const model = selectedModel()
@@ -102,13 +109,16 @@ export function installCloudGenerationPanel(host: CloudGenerationHost, parent: E
         const library = await cloudLibrary()
         if (pollControl.signal.aborted || host.generationScope() !== scope) return
         const pending = scope && library.kind === 'online' && pendingGenerations({accountId: library.library.accountId, projectScope: scope}).length > 0
+        recovering = !!pending
         generateButton.textContent = tr(pending ? 'Resume generation' : 'Generate song')
+        host.onStateChange?.()
     }
     const setRunning = (value: boolean) => {
         running = value
         modelSelect.disabled = value; countSelect.disabled = value; lyrics.disabled = value
         generateButton.disabled = value || !models.length
         regenerateButton.disabled = value
+        host.onStateChange?.()
     }
     const songRow = (song: SongRow, onAdd?: (song: SongRow) => Promise<void>) => {
         const row = document.createElement('div')
@@ -198,14 +208,15 @@ export function installCloudGenerationPanel(host: CloudGenerationHost, parent: E
         tell(tr('Loaded the generation settings.') + ` (${shortKey(generationKey)})`)
     }
     const run = (action: () => void) => {try {action()} catch (error) {tell(error instanceof Error ? tr(error.message) : String(error), true)}}
-    const generate = async (submit: (input: CloudGenerationInput, model: StudioModel, context: GenerationContext, projectId?: string) => Promise<SubmitResult & {clientRequestId?: string}>, requestedCount = Number(countSelect.value) || 1) => {
+    const generate = async (submit: (input: CloudGenerationInput, model: StudioModel, context: GenerationContext, projectId?: string) => Promise<SubmitResult & {clientRequestId?: string}>, requestedCount = Number(countSelect.value) || 1, delivery?: 'timeline-audio') => {
         if (running) return
         let input: CloudGenerationInput | undefined, model: StudioModel | undefined
         try {
-            input = host.currentInput()
+            input = host.currentInput(delivery)
             if (!input) {tell(tr('Open or create a project first.'), true); return}
             model = selectedModel()
             if (!model) {tell(tr('Choose a generation model first.'), true); return}
+            if (delivery && !host.placeOnTimeline) {tell(tr('Audio generation is unavailable.'), true); return}
         } catch (error) {
             tell(error instanceof Error ? tr(error.message) : String(error), true)
             return
@@ -217,7 +228,7 @@ export function installCloudGenerationPanel(host: CloudGenerationHost, parent: E
             if (!projectScope || library.kind !== 'online') throw new Error(tr(library.kind === 'guest'
                 ? 'Sign in on flowtu.cn to continue.' : 'Cloud unavailable. Resume your generation when connected.'))
             if (host.generationScope() !== projectScope) return
-            const context = {accountId: library.library.accountId, projectScope}
+            const context: GenerationContext = {accountId: library.library.accountId, projectScope, ...(delivery ? {delivery} : {})}
             const pending = pendingGenerations(context)[0]
             const id = host.cloudProjectId()
             const projectId = library.library.projects.some(project => project.id === id) ? id : undefined
@@ -236,43 +247,60 @@ export function installCloudGenerationPanel(host: CloudGenerationHost, parent: E
             if (host.generationScope() !== projectScope) return
             if (currentLibrary.kind !== 'online' || currentLibrary.library.accountId !== context.accountId)
                 throw new Error(tr('Sign in on flowtu.cn to continue.'))
-            if (submitted.clientRequestId) forgetGeneration(submitted.clientRequestId)
             // Keep playable successes even when the aggregate state is failed.
             const songs = (state.songs ?? []).filter(song => !!song.playUrl && !song.errorCode)
             renderSongs(songs, host.addToProject)
             const failed = state.status === 'failed'
             const partial = submitted.partial || songs.length < expectedCount
-            if (failed && !songs.length) throw new Error(generationFailureMessage(state) ?? tr('The generation failed. Try again.'))
-            // PRD §2.1: naming happens once, when the first batch creates the cloud project.
-            if (songs.length && !host.cloudProjectId()) {
-                const name = await requestGenerationProjectName(pending?.request.prompt ?? input.prompt)
-                if (host.generationScope() !== projectScope) return
-                if (name) {
-                    const saveLibrary = await cloudLibrary()
-                    if (host.generationScope() !== projectScope) return
-                    if (saveLibrary.kind !== 'online' || saveLibrary.library.accountId !== context.accountId)
-                        throw new Error(tr('Sign in on flowtu.cn to continue.'))
-                    await host.saveProjectForGeneration(name, submitted.generationKey)
-                }
+            if (failed && !songs.length) {
+                if (submitted.clientRequestId) forgetGeneration(submitted.clientRequestId)
+                throw new Error(generationFailureMessage(state) ?? tr('The generation failed. Try again.'))
             }
+            const target = pending?.request ?? {inSec:input.start, outSec:input.end}
+            const timelineAudio = (pending?.context?.delivery ?? delivery) === 'timeline-audio'
+            if (songs.length && timelineAudio) {
+                if (!host.placeOnTimeline) throw new Error(tr('Audio generation is unavailable.'))
+                tell(tr('Placing generated audio on the timeline…'))
+                await host.placeOnTimeline(songs[0], {generationKey:submitted.generationKey, start:target.inSec, end:target.outSec})
+                if (host.generationScope() !== projectScope) return
+            }
+            // PRD §2.1: naming happens once, when the first batch creates the cloud project.
+            const retryName = host.pendingGenerationProjectName?.(submitted.generationKey)
+            const cloudId = host.cloudProjectId()
+            const published = currentLibrary.library.projects.some(project => project.id === cloudId)
+            if (songs.length && (!published || retryName)) {
+                const name = retryName ?? await requestGenerationProjectName(pending?.request.prompt ?? input.prompt)
+                if (host.generationScope() !== projectScope) return
+                if (!name) {
+                    tell(tr('Songs are ready. Resume generation to name and save this project.'))
+                    return
+                }
+                const saveLibrary = await cloudLibrary()
+                if (host.generationScope() !== projectScope) return
+                if (saveLibrary.kind !== 'online' || saveLibrary.library.accountId !== context.accountId)
+                    throw new Error(tr('Sign in on flowtu.cn to continue.'))
+                await host.saveProjectForGeneration(name, submitted.generationKey)
+            }
+            if (submitted.clientRequestId) forgetGeneration(submitted.clientRequestId)
             await refreshHistory()
             tell(failed ? generationFailureMessage(state) ?? tr('Some songs failed. Available songs are kept below.')
                 : partial ? tr('Only {0} of {1} songs are available. You can generate another song separately.', songs.length, expectedCount)
-                : tr('Preview the songs below.'), failed || !!partial)
+                : timelineAudio ? tr('Generated audio added to the timeline. Full audio remains in Assets.') : tr('Preview the songs below.'), failed || !!partial)
         } catch (error) {
             if (pollControl.signal.aborted) return
             const message = error instanceof Error ? tr(error.message) : String(error)
             tell(isAuthError(error) ? tr('Sign in on flowtu.cn to continue.') : message, true)
         } finally {setRunning(false); void paintRecovery()}
     }
-    generateButton.onclick = () => void generate(async (input, model, context, projectId) => {
+    const submit = async (input: CloudGenerationInput, model: StudioModel, context: GenerationContext, projectId?: string) => {
         const result = await submitGeneration({
             prompt: input.prompt, lyrics: lyrics.value, contentType: lyricsField.hidden ? 'instrumental' : 'withLyrics',
             model: model.model, count: Number(countSelect.value) || 1, style: input.style,
             direction: input.direction, inSec: input.start, outSec: input.end, projectId
         }, model, {context, signal: pollControl.signal})
         return result
-    })
+    }
+    generateButton.onclick = () => void generate(submit)
     regenerateButton.onclick = () => {
         if (!lastGenerationKey || lastProjectScope !== host.generationScope()) return
         void generate(async () => await regenerateGeneration(lastGenerationKey!), lastExpectedCount)
@@ -297,5 +325,7 @@ export function installCloudGenerationPanel(host: CloudGenerationHost, parent: E
             tell(error instanceof Error && error.message ? error.message : tr('Cloud generation is unavailable for this account.'), true)
         } finally {setRunning(false); void paintRecovery()}
     }
-    return {element, refreshHistory, dispose: () => {pollControl.abort(); releaseAudio(element)}}
+    return {element, refreshHistory, generateFromComposer: () => generate(submit, Number(countSelect.value) || 1, 'timeline-audio'),
+        state: () => ({running, ready:models.length > 0, recovering, estimatedCredits:(selectedModel()?.creditHint ?? 0) * (Number(countSelect.value) || 1)}),
+        dispose: () => {pollControl.abort(); releaseAudio(element)}}
 }

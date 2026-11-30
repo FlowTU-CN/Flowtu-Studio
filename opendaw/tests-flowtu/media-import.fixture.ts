@@ -6,11 +6,12 @@ const {Option,Terminable,UUID} = await import('@opendaw/lib-std')
 const {PPQN} = await import('@opendaw/lib-dsp')
 const {MetaData,ProjectSkeleton,NoteRegionBoxAdapter,AudioRegionBoxAdapter} = await import('@opendaw/studio-adapters')
 const {Project} = await import('@opendaw/studio-core')
-const {importMedia,importTargets,mediaKind,assetOnlyUnitOrigin} = await import('../src/flowtu/media-import')
+const {importGeneratedSong,importMedia,importTargets,mediaKind,assetOnlyUnitOrigin} = await import('../src/flowtu/media-import')
 const {takeRegion,deleteScoringRegion} = await import('../src/flowtu/scoring-model')
 const {projectAssets,deleteProjectAsset,placeAssetParts} = await import('../src/flowtu/scoring-assets')
 const {saveDeckVersion} = await import('../src/flowtu/flowdeck-model')
-const env={audioContext:{currentTime:0,sampleRate:48000,createGain:()=>({connect(){},disconnect(){},gain:{value:1}}),createStereoPanner:()=>({connect(){},disconnect(){},pan:{value:0}})},audioWorklets:undefined,sampleManager:{getOrCreate:(uuid:unknown)=>({get data(){return Option.None},get peaks(){return Option.None},get uuid(){return uuid},get state(){return {type:'idle'}},invalidate(){},subscribe:()=>Terminable.Empty}),record(){},invalidate(){},remove(){},register:()=>Terminable.Empty},soundfontManager:{getOrCreate:()=>({soundfont:Option.None, subscribe:()=>Terminable.Empty})},sampleService:undefined,soundfontService:undefined} as never
+let sampleLoading = false
+const env={audioContext:{currentTime:0,sampleRate:48000,createGain:()=>({connect(){},disconnect(){},gain:{value:1}}),createStereoPanner:()=>({connect(){},disconnect(){},pan:{value:0}})},audioWorklets:undefined,sampleManager:{getOrCreate:(uuid:unknown)=>({get data(){return Option.None},get peaks(){return Option.None},get uuid(){return uuid},get state(){return sampleLoading ? {type:'progress',progress:0} : {type:'idle'}},invalidate(){},subscribe:()=>Terminable.Empty}),record(){},invalidate(){},remove(){},register:()=>Terminable.Empty},soundfontManager:{getOrCreate:()=>({soundfont:Option.None, subscribe:()=>Terminable.Empty})},sampleService:undefined,soundfontService:undefined} as never
 
 const project = Project.fromSkeleton(env, ProjectSkeleton.empty({createDefaultUser:true,createOutputMaximizer:false}))
 const sample = {name:'Test tone',uuid:UUID.toString(UUID.generate()),duration:.5,bpm:0}
@@ -51,6 +52,10 @@ project.editing.undo();assert.equal(takeRegion(project,end),undefined);project.e
 await assert.rejects(importMedia(service,audio,dest),/destination track/)
 const audioAsset=await importMedia(service,audio,{kind:'assets'})
 const wave=takeRegion(project,audioAsset);assert.ok(wave instanceof AudioRegionBoxAdapter)
+sampleLoading=true
+assert.equal(wave.label,'0%')
+assert.equal(projectAssets(project).find(a=>a.id===audioAsset)?.name,'Tone')
+sampleLoading=false
 assert.equal(wave.trackBoxAdapter.unwrap().enabled.getValue(),false)
 assert.equal(importTargets(project,'audio').length,0)
 const waveId=await importMedia(service,audio,{kind:'new'},Q*2)
@@ -60,6 +65,27 @@ const moreAudio=await importMedia(service,audio,{kind:'existing',trackId:audioTr
 assert.equal(takeRegion(project,moreAudio)!.position,Math.ceil(takeRegion(project,waveId)!.complete))
 const reopened=Project.load(env,project.toArrayBuffer() as ArrayBuffer)
 assert.deepEqual(projectAssets(reopened).map(a=>[a.id,a.stored]).sort(),projectAssets(project).map(a=>[a.id,a.stored]).sort())
+// A downloaded cloud song must create a real, persisted asset without a second
+// interactive import operation. Download/decoder errors must reach the caller.
+const originalFetch = globalThis.fetch
+try {
+    globalThis.fetch = async () => new Response(new Blob(['cloud-audio'], {type:'audio/mpeg'}))
+    const generated = await importGeneratedSong(service, {songKey:'cloud-song',title:'Cloud piano',playUrl:'/api/e/me/songs/cloud-song/audio'})
+    assert.ok(projectAssets(project).some(a=>a.id===generated && a.kind==='Audio' && a.name==='Cloud piano' && a.stored))
+    const restored = Project.load(env,project.toArrayBuffer() as ArrayBuffer)
+    assert.ok(projectAssets(restored).some(a=>a.id===generated && a.stored))
+    restored.terminate()
+    const count = projectAssets(project).length
+    globalThis.fetch = async () => new Response('unavailable', {status:503})
+    await assert.rejects(importGeneratedSong(service, {songKey:'bad',title:'Bad',playUrl:'/api/e/me/songs/bad/audio'}), /could not be downloaded/)
+    assert.equal(projectAssets(project).length,count)
+    globalThis.fetch = async () => {
+        Reflect.set(service,'project',reopened)
+        return new Response(new Blob(['cloud-audio'], {type:'audio/mpeg'}))
+    }
+    await assert.rejects(importGeneratedSong(service, {songKey:'changed',title:'Changed',playUrl:'/api/e/me/songs/changed/audio'}), /open project changed/)
+    assert.equal(projectAssets(reopened).length,projectAssets(project).length-1)
+} finally {globalThis.fetch=originalFetch;Reflect.set(service,'project',project)}
 // Deleting the channel keeps every clip, including multiple regions backed by the same sample.
 const {deleteTracksWithMedia} = await import('../src/flowtu/track-delete')
 deleteTracksWithMedia(reopened,[takeRegion(reopened,waveId)!.trackBoxAdapter.unwrap()])

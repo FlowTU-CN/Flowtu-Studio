@@ -14,7 +14,10 @@ export function createProComposerDock(field: HTMLTextAreaElement, generate: HTML
     document.body.append(dock.element)
     function sync() {
         if (prompt.value !== field.value) prompt.value = field.value
-        send.disabled = generate.disabled || !field.value.trim()
+        send.disabled = generate.disabled
+        send.ariaLabel = generate.ariaLabel
+        send.title = generate.title
+        dock.setEstimate(generate.dataset.credits ? Number(generate.dataset.credits) : undefined)
         prompt.disabled = field.disabled
     }
     prompt.oninput = () => {field.value = prompt.value; sync()}

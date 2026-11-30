@@ -20,7 +20,7 @@ export function createLiteComposerDock(prompt: HTMLTextAreaElement, send: HTMLBu
     element.className = 'ft-floating-composer ' + (options.surface === 'pro' ? 'ft-pro-composer' : 'ft-lite-dock')
     element.hidden = true
     element.innerHTML = `<div class="ft-lite-dock-glass" role="group">
-        <div class="ft-lite-dock-meta"><span class="ft-lite-dock-scope"></span><button type="button" class="ft-dock-clear" hidden>
+        <div class="ft-lite-dock-meta"><span class="ft-lite-dock-scope"></span><small class="ft-dock-estimate"></small><button type="button" class="ft-dock-clear" hidden>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 5 6 6m0-6-6 6"/></svg>
         </button><button type="button" class="ft-lite-dock-hide">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
@@ -139,7 +139,7 @@ export function createLiteComposerDock(prompt: HTMLTextAreaElement, send: HTMLBu
         show.setAttribute('aria-expanded',String(!glass.hidden))
         hide.setAttribute('aria-expanded',String(!glass.hidden))
         if (fieldsMounted) {
-            send.ariaLabel = tr('Generate MIDI')
+            send.ariaLabel = tr('Generate audio')
             send.title = send.ariaLabel + ' (Enter)'
             prompt.placeholder = tr('Describe the music for this cue…')
         }
@@ -180,7 +180,10 @@ export function createLiteComposerDock(prompt: HTMLTextAreaElement, send: HTMLBu
         }
     }
     collapse(options.surface === 'pro')
-    return {element, setActive, setCollapsed:collapse, labels, setScope(name:string,range:string,selected = false) {
+    return {element, setActive, setCollapsed:collapse, labels, setEstimate(credits?:number) {
+        const label=glass.querySelector<HTMLElement>('.ft-dock-estimate')!
+        label.textContent=credits===undefined || !Number.isFinite(credits) ? '' : `≈ ${credits} ${tr('credits')}`
+    }, setScope(name:string,range:string,selected = false) {
         clear.hidden = !selected
         const text = [name,range].filter(Boolean).join(' · ')
         if (context.textContent !== text) context.textContent = context.title = text

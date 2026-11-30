@@ -27,6 +27,8 @@ import {attachDirectionRetrieval, type Axes, type DirectionPad, type PadQuery} f
 import {neutralDirection, type ScoreDirection} from './scoring-direction'
 import {createDirectionControls} from './DirectionControls'
 import {installCloudGenerationPanel} from './CloudGenerationPanel'
+import {audioGenerationTarget} from './audio-generation-target'
+import type {GeneratedAudioPlacement} from './generated-audio'
 import {createFlowDeck} from './FlowDeck'
 import {createCueNameControl} from './CueNameControl'
 import './scoring-workspace.css'
@@ -41,7 +43,9 @@ export interface ScoringWorkspaceAPI {
     saveProjectForGeneration(name: string, generationKey: string): Promise<void>
     generationScope(): string | undefined
     cloudProjectId(): string | undefined
+    pendingGenerationProjectName?(generationKey: string): string | undefined
     addGeneratedSong(song: {songKey: string; title: string; durationMs?: number; playUrl: string | null}): Promise<void>
+    placeGeneratedSong(song: {songKey: string; title: string; playUrl: string | null}, placement: GeneratedAudioPlacement): Promise<void>
     setVideoDock(host: HTMLElement | null, hideFloating?: boolean): void
     openVideoWindow(): void
     dockVideoWindow(): void
@@ -67,8 +71,8 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
           <div class="ft-generation-reference" hidden><div><strong></strong><small></small></div><button type="button" data-action="clear-reference" aria-label="Remove generation reference">×</button></div>
           <label class="ft-score-prompt-label">Describe the instrument and movement<textarea data-field="prompt" maxlength="500" rows="3" placeholder="Generate warm piano chords, D minor, add 20% reverb" aria-label="Scoring music prompt"></textarea></label>
           <div class="ft-score-presets"><button data-preset="keys">Piano</button><button data-preset="pad">Ambient</button><button data-preset="bass">Bass</button></div>
-          <div class="ft-score-generate-row"><label>Default instrument<select data-field="tone" aria-label="Scoring instrument"></select></label><button class="ft-score-primary" data-action="generate">Generate MIDI</button></div>
-          <p class="ft-score-caption">Local commands · New editable MIDI track · Follows project harmony.</p>
+          <div class="ft-score-generate-row"><details><summary>Local MIDI tools</summary><label>Default instrument<select data-field="tone" aria-label="Scoring instrument"></select></label><button type="button" data-action="generate-midi">Generate MIDI</button></details><button class="ft-score-primary" data-action="generate">Generate audio</button></div>
+          <p class="ft-score-caption">Generated audio is placed on a new track. Selected media is not sent as a reference.</p>
           <div class="ft-cloud-gen-host"></div></section>
         </section>
         <section class="ft-score-monitor" aria-label="Reference video">
@@ -118,6 +122,7 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
     const prompt = root.querySelector<HTMLTextAreaElement>('[data-field=prompt]')!, tone = root.querySelector<HTMLSelectElement>('[data-field=tone]')!
     const status = root.querySelector<HTMLOutputElement>('.ft-score-footer output')!
     const generateButton = root.querySelector<HTMLButtonElement>('[data-action=generate]')!
+    let cloudPanel: ReturnType<typeof installCloudGenerationPanel> | undefined
     const composer = createProComposerDock(prompt,generateButton,status,api.saveProject,() => {
         if (!service.hasProfile) return
         clearScoringSelection(service.project)
@@ -260,9 +265,9 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
     const updateComposerScope = () => {
         if (!state || !service.hasProfile) return
         const project = service.project, cue = currentCue()
-        const bounds = cue ?? (wasScoringSelectionCleared(project) ? scoringSelectionSeconds(project) : state)
-        composer.setScope(bounds ? cue ? cueLabel(state,cue) : tr('Music Creation') : '',
-            bounds ? cueTime(bounds.start) + ' – ' + cueTime(bounds.end) : '', !!cue || !!getTimelineSelection(project))
+        const bounds = audioGenerationTarget(project,api.getVideo(),cue)
+        composer.setScope(bounds.source === 'playhead' ? tr('Playhead') : cue ? cueLabel(state,cue) : tr('Music Creation'),
+            cueTime(bounds.start) + ' – ' + cueTime(bounds.end), !!cue || !!getTimelineSelection(project))
     }
     const paintFields = () => {
         if (!state) return
@@ -316,11 +321,12 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
         return currentCue() ?? state
     }
     // Cloud song generation shares the committed prompt, range and direction dials above.
-    const cloudPanel = installCloudGenerationPanel({
-        currentInput: () => {
+    cloudPanel = installCloudGenerationPanel({
+        currentInput: delivery => {
             if (!service.hasProfile) return undefined
             const committed = commit()
-            return {prompt: committed.prompt, start: committed.start, end: committed.end,
+            const target = delivery ? audioGenerationTarget(service.project,api.getVideo(),currentCue()) : committed
+            return {prompt: committed.prompt, start: target.start, end: target.end,
                 direction: committed.direction, style: committed.direction?.style ?? 'prompt'}
         },
         applyInput: input => run(() => {
@@ -333,9 +339,12 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
             commit()
         }),
         cloudProjectId: () => api.cloudProjectId(),
+        pendingGenerationProjectName: api.pendingGenerationProjectName,
         generationScope: () => api.generationScope(),
         saveProjectForGeneration: api.saveProjectForGeneration,
-        addToProject: song => api.addGeneratedSong(song)
+        addToProject: song => api.addGeneratedSong(song),
+        placeOnTimeline: api.placeGeneratedSong,
+        onStatus: (message,error) => tell(message,error)
     }, root.querySelector('.ft-cloud-gen-host')!)
     const selectCue = (id: string) => {
         if (active && collapsed) open()
@@ -576,7 +585,13 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
             else if (leftView === 'cues') paintPreview()
             linkTake.hidden = !selectedCue || !canLinkSelectedScoringTake(project, selectedCue, state)
         }
-        generateButton.disabled = (!!info.name && !info.ready) || (wasScoringSelectionCleared(project) && !getTimelineSelection(project))
+        const cloudState = cloudPanel?.state()
+        generateButton.disabled = !cloudState?.ready || cloudState.running || (!cloudState.recovering && !prompt.value.trim())
+        generateButton.textContent = tr(cloudState?.recovering ? 'Resume generation' : 'Generate audio')
+        generateButton.ariaLabel = generateButton.textContent
+        generateButton.title = generateButton.textContent + ` · ≈ ${cloudState?.estimatedCredits ?? 0} ${tr('credits')} (Enter)`
+        generateButton.dataset.credits=cloudState?.ready ? String(cloudState.estimatedCredits) : ''
+        updateComposerScope()
         composer.sync()
         root.querySelector<HTMLButtonElement>('[data-action=add-cue]')!.disabled = false
     }
@@ -624,7 +639,8 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
             linkSelectedScoringTake(service.project, selectedCue)
             dirtyTakes(); refresh()
         },
-        generate: () => {
+        generate: () => {void cloudPanel?.generateFromComposer()},
+        'generate-midi': () => {
             const project = service.project, cleared = wasScoringSelectionCleared(project)
             const bounds = cleared ? scoringSelectionSeconds(project) : undefined
             if (cleared && !bounds) return
@@ -708,7 +724,7 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
     window.addEventListener('keydown', markKey, true)
     const timer = setInterval(refresh, 200)
     return {setComposerActive:composer.setActive, showAssets() {if (collapsed) open(); library.refresh(); showMedia(true)}, markCueAtPlayhead: markCue, open, restoreMode, refreshVideo, attachTransport, dispose() {
-        cloudPanel.dispose()
+        cloudPanel?.dispose()
         retrievers.melodyArrangement.clear(); retrievers.emotionStyle.clear()
         composer.dispose()
         creationRange.cancel(); players.forEach(player => player.dispose()); players.clear()

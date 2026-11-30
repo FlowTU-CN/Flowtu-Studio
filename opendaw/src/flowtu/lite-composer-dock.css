@@ -50,6 +50,7 @@
         .ft-lite-dock-glass:not([hidden]) {animation:ft-composer-lift .18s ease-out}
     }
     .ft-lite-dock-meta {grid-column:1/-1;display:flex;align-items:center;gap:10px;min-width:0}
+    .ft-dock-estimate {flex:none;color:#e5b67b;white-space:nowrap}
     .ft-floating-composer .ft-lite-dock-hide,.ft-floating-composer .ft-lite-dock-show {
         display:grid;place-items:center;flex:none;padding:0;min-height:0;
         border:1px solid #b9d1e140;box-shadow:none;color:#eaf1f4

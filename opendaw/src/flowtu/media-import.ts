@@ -9,6 +9,7 @@ import type {StudioService} from '../service/StudioService'
 import {assetLaneOrigin, displayTrack, isAssetLane, playbackLanes} from './playback-lanes'
 import {reserveAssetLane} from './scoring-assets'
 import {settleAudioOverlap} from './crossfades'
+import {fetchStudioAudio} from './studio-audio'
 
 type Kind = 'audio' | 'midi'
 export type MediaDestination = {kind: 'new' | 'assets'} | {kind: 'existing'; trackId: string; atPointer?: boolean}
@@ -20,6 +21,19 @@ export function mediaKind(file: Pick<File, 'name' | 'type'>): Kind | undefined {
     if (/\.(mid|midi|smf|kar)$/i.test(file.name) || /midi/i.test(file.type)) return 'midi'
     if (/^audio\//i.test(file.type) || /\.(wav|wave|mp3|aac|m4a|flac|ogg|oga|opus|aif|aiff|caf|weba)$/i.test(file.name)) return 'audio'
     return undefined
+}
+
+// The caller already holds the workspace operation lock. Import directly rather than
+// re-entering the interactive file picker, which would skip work while that lock is held.
+export async function importGeneratedSong(service: StudioService, song: {songKey: string; title: string; playUrl: string | null}): Promise<string> {
+    if (!service.hasProfile) throw new Error('Create a project first.')
+    if (!song.playUrl) throw new Error('The audio link expired. Refresh the generation history and try again.')
+    const project = service.project
+    const blob = await fetchStudioAudio(song.playUrl)
+    if (!service.hasProfile || service.project !== project) throw new Error('The open project changed.')
+    const extension = blob.type.includes('wav') ? 'wav' : blob.type.includes('ogg') ? 'ogg' : 'mp3'
+    const file = new File([blob], `${song.title || song.songKey}.${extension}`, {type: blob.type})
+    return importMedia(service, file, {kind: 'assets'})
 }
 
 function tracksOfKind(project: Project, kind: Kind) {

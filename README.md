@@ -25,6 +25,16 @@ pnpm dev
 
 Flowtu 平台可在 Studio 所在窗口注册 `window.flowtuScoringModel`，以 `describeScenes` 实现其他供应商的画面理解，或以 `composeMidi` 实现自选音乐模型。两种方法均接收取消信号。视觉输入包含画面时间和关键帧，MIDI 输入包含所选范围、配乐提示、相邻段落实测音符与可用音频特征。返回的 MIDI 音符使用四分音符拍数作为起点和长度，力度范围是 0 到 1。接口类型见 `opendaw/src/flowtu/lite-model.ts`。密钥保存在平台服务端。
 
+### 底部提示词生成音频（2026-11-27）
+
+极简和专业模式的底部发送按钮、Enter 现在共用 Studio 云端音频生成接口。模型、纯音乐／歌词和首数沿用「生成音频 · 云端」面板设置，发送前显示预计积分。本地规则 MIDI 入口保留在折叠的「本地 MIDI 工具」。
+
+范围优先采用时间选区、选中片段或当前选中段落；清除选择后，从播放头开始，有剩余参考视频则到片尾，否则默认 8 秒。提交时锁定该范围，之后移动播放头不会改变结果落点。
+
+首个可用结果自动放到新音轨：源音频长于目标范围时只裁剪片段，短于范围时保持实际长度，不拉伸或补循环；完整源保留在素材库。一次生成两首时只自动放入首个可用结果，其他结果可试听或手动加入素材。首次生成仍需命名保存，取消后可恢复同一请求，避免重复扣费和重复落轨。
+
+当前后端契约只提供 Mureka 9.5，支持纯音乐／歌词；音频参考、MIDI 参考与哼唱暂不可用。选中内容用于确定时间范围，不会上传为生成参考。后端的 inSec/outSec 是快照，不控制模型输出时长；这版由前端裁剪落轨。它是提示词生成入口，尚未接入多轮语义对话或音频续写／重混服务。
+
 ### 专业版两个方向圆盘的 RAG 接口
 
 宿主在 Studio 所在窗口注册 `window.flowtuDirectionRag`。两个方法可以分别接不同的服务，也可以只注册其中一个。下面的 URL 由宿主提供，服务端持有检索凭证。
@@ -79,7 +89,7 @@ window.flowtuDirectionRag = {
 - 左栏 `Assets` 可管理工程中的音频与 MIDI。把素材拖到兼容轨道会放入副本。点素材上的 `FlowDeck` 可在左下打开画布；也可以从配乐页标题栏放大打开。音频可调增益与淡入淡出，MIDI 可调移调与力度。保存为新版本后可试听或拖入编曲。
 - 时间线下方的 `Editor`、`Instruments`、`Mixer` 卡片控制对应面板。`Single` 同时显示一个，`Multiple` 可分别开关三个。切回 `Single` 会保留最近打开且仍显示的面板。拖动面板上边缘可调高度。
 - 在同一左栏切到 `Music direction`，设置范围、乐器、提示词和风格。两个方向轮可分别调节旋律复杂度与配器密度、情绪表达与风格强度，点 `Generate MIDI` 生成。每次生成都会建立可编辑的 MIDI 轨道。时间使用工程秒数，MIDI 存储按原生 PPQN 精度取整。
-- 生成仍是本地规则功能，没有连接 AI 视频分析、云端音乐生成或人声分离。每次范围最多 32 小节；改变工程 BPM 请使用原生速度控件，避免生成指令意外改变已有配乐的时间关系。
+- 折叠的本地 MIDI 工具仍使用规则作曲，每次范围最多 32 小节；底部发送走上方说明的云端音频生成。改变工程 BPM 请使用原生速度控件，避免生成指令意外改变已有配乐的时间关系。
 - 提示词、配乐范围和变化点存入工程元数据，支持原生撤销及工程保存恢复。`File → Save` 下载 `.flowtu.zip`；`File → Export WAV` 导出真实音轨混音，不渲染视频文件。
 
 入口：`opendaw/src/flowtu/ScoringWorkspace.ts`；配乐数据与生成：`opendaw/src/flowtu/scoring-model.ts`；视频、工程保存和导出桥接：`opendaw/src/flowtu.ts`。
@@ -223,7 +233,7 @@ To use your own server for the optional sample, SoundFont, device preset and WCL
 Start an unused preset catalogue with `[]` and each unused folder catalogue with `{"version":1,"folders":[]}`. The same-origin library is read-only in Studio. Install the indexes and their matching assets on the server. Without this setting, existing projects keep their original catalogue provider.
 
 
-## Studio 真实 dev 联调
+## Studio 本地前端连接真实后端联调
 
 本地开发可显式开启仅监听本机的 API 代理：
 
@@ -233,6 +243,25 @@ FLOWTU_STUDIO_API_TARGET=https://dev.flowtu.cn pnpm --dir opendaw dev
 
 代理只转发 `/api/e/*`，目标必须是无凭据的 HTTP(S) origin。默认不启用代理；发布构建仍使用 `/studio/` 同源挂载。同步与生成客户端都会携带主站 `flowtu_go_jwt` Bearer，并保留同源 Cookie。试听和加入工程按需鉴权下载音频，Bearer 仅发往同源 `/api/e/` 地址。不要把测试 JWT 写进配置、命令、日志或源码。
 
+如果主站已在 `http://localhost:5199` 登录，可显式启用仅开发服务存在的登录桥：
+
+```sh
+FLOWTU_STUDIO_API_TARGET=https://test0629.flowtu.cn \
+FLOWTU_STUDIO_LOGIN_ORIGIN=http://localhost:5199 \
+pnpm --dir opendaw dev
+```
+
+在已登录主站的浏览器控制台执行以下请求，再打开 [本地 Studio](http://localhost:4173/studio/)。桥接使用的是本地主站当前账号，可能与 test 网页账号不同；返回结果会显示实际 accountId 和后端目标。
+
+```js
+await fetch('http://localhost:4173/__flowtu_studio_dev_session', {
+  method: 'POST', credentials: 'include',
+  headers: {Authorization: 'Bearer ' + localStorage.getItem('flowtu_go_jwt')}
+}).then(async response => ({status: response.status, account: response.ok ? await response.json() : null}))
+```
+
+JWT 仅经请求传入本机开发服务内存；本地 Studio 使用 HttpOnly 不透明会话 Cookie，不复制 JWT 到它的 localStorage。会话一小时后失效，服务重启即清空，需重新桥接。登录来源必须是明确配置的 loopback origin。桥接中间件仅在 Vite serve 且两个环境变量均配置时启用，不进入发布产物。
+
 真实 dev 的工程协议检查可用 `opendaw/tests-flowtu/studio-live-checks.fixture.ts`，需在已授权的登录 origin 的空白页面运行。fixture 会创建标注为「联调临时」的工程并提供清理函数；`startLiveGeneration()` 会真实消耗积分，必须单独确认后调用一次。普通本地回归使用 `project-generation-browser.fixture.ts`，其中 API 为 stub，不消耗积分。
 
-本地 API 代理不改变 OSS 的 CORS 白名单。2026-11-26 实测 `localhost:5199 → 127.0.0.1:4173 → OSS` 的跨源跳转使最终请求带 `Origin: null`，被 OSS 拦截。应在真正同源挂载环境补验，不应放行 null；不能通过 API 200 推断音频下载已通过。
+开发代理会在服务端跟随音频重定向；跨主机跳转由代理依赖移除 Authorization/Cookie，浏览器收到本地同源音频响应。该方式解决早期本地跨源跳转带 `Origin: null` 的联调限制，不修改 OSS CORS 白名单。test 的同源挂载、部署产物和响应头仍需发布后做关键复验；普通前端交互及真实后端导入/保存联调优先在本地完成。

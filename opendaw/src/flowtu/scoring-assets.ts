@@ -71,7 +71,9 @@ export function projectAssets(project:Project): ProjectAsset[] {
             const id = UUID.toString(r.uuid)
             const ref = MetaData.read(r.box,generationReferenceOrigin)
             const sourceName = ref && typeof ref === 'object' && !Array.isArray(ref) && typeof ref.name === 'string' ? ref.name : undefined
-            return [{id, name:r.label, kind:r instanceof AudioRegionBoxAdapter ? 'Audio' as const : 'MIDI' as const,
+            // Audio adapter labels temporarily become "0%" or an error while loading.
+            // The media catalogue keeps the saved title; playback reports loading separately.
+            return [{id, name:r.box.label.getValue(), kind:r instanceof AudioRegionBoxAdapter ? 'Audio' as const : 'MIDI' as const,
                 seconds:project.tempoMap.ppqnToSeconds(r.complete)-project.tempoMap.ppqnToSeconds(r.position), cue:owners.get(id), stored,sourceName}]
         })
     }))

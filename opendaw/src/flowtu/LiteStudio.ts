@@ -1,5 +1,6 @@
 import type {StudioService} from '../service/StudioService'
 import {createLiteScorePanel} from './LiteScorePanel'
+import type {GeneratedAudioPlacement} from './generated-audio'
 import {installLiteAnalysis} from './LitePictureAnalysis'
 import {installLitePictureSplit} from './LitePictureSplit'
 import {installLiteDesktop} from './LiteDesktop'
@@ -25,7 +26,9 @@ type LiteAPI = {
     markCue():boolean
     cloud?: {saveProjectForGeneration(name: string, generationKey: string): Promise<void>;
         cloudProjectId(): string | undefined;
+        pendingGenerationProjectName?(generationKey: string): string | undefined;
         generationScope(): string | undefined;
+        placeOnTimeline(song: {songKey: string; title: string; playUrl: string | null}, placement: GeneratedAudioPlacement): Promise<void>;
         addToProject(song: {songKey: string; title: string; durationMs?: number; playUrl: string | null}): Promise<void>}
 }
 /** Both views retain the very same monitor, scoring state, project and audio worklet. */

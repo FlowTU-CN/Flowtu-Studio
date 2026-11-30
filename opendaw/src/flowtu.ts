@@ -13,7 +13,8 @@ import {installAudioTools} from './flowtu/AudioTools'
 import {installEditingToolbar} from './flowtu/EditingToolbar'
 import {installFloatingVideo} from './flowtu/FloatingVideo'
 import {installVideoWindow} from './flowtu/VideoWindow'
-import {importMedia, mediaKind, importTargets, type MediaDestination} from './flowtu/media-import'
+import {importGeneratedSong, importMedia, mediaKind, importTargets, type MediaDestination} from './flowtu/media-import'
+import {placeGeneratedAudio, type GeneratedAudioPlacement} from './flowtu/generated-audio'
 import {chooseMediaDestination} from './flowtu/MediaImportDialog'
 import {inScoringWorkspace} from './flowtu/studio-mode'
 import {focusScoringTake, readScoring, takeRegion} from './flowtu/scoring-model'
@@ -35,7 +36,6 @@ import {PanelType} from './ui/workspace/PanelType'
 import {StudioService} from './service/StudioService'
 import {InstrumentFactories, MetaData} from '@opendaw/studio-adapters'
 import {Project, ProjectBundle, ProjectMeta, ProjectProfile} from '@opendaw/studio-core'
-import {fetchStudioAudio} from './flowtu/studio-audio'
 import {encodeStudioBundle} from './flowtu/retained-preset-resources'
 import {Option, Progress, UUID} from '@opendaw/lib-std'
 import {PPQN} from '@opendaw/lib-dsp'
@@ -533,17 +533,18 @@ export function installFlowtu(service: StudioService, ground: Element) {
         const data = MetaData.read(service.project.rootBox, cloudProjectOrigin) as {version?: number; id?: string} | null
         return data && data.version === 1 && typeof data.id === 'string' && data.id ? data.id : undefined
     }
+    const pendingGenerationProjectName = (key: string) => shelfEntry?.generationKey === key ? shelfEntry.name : undefined
     async function addGeneratedSong(song: {songKey: string; title: string; durationMs?: number; playUrl: string | null}) {
-        if (!service.hasProfile) throw new Error(tr('Create a project first.'))
-        if (!song.playUrl) throw new Error(tr('The audio link expired. Refresh the generation history and try again.'))
         projectStatus(tr('Downloading generated audio…'))
-        const profile = service.profile
-        const blob = await fetchStudioAudio(song.playUrl)
-        if (!service.hasProfile || service.profile !== profile) throw new Error(tr('The open project changed.'))
-        const extension = blob.type.includes('wav') ? 'wav' : blob.type.includes('ogg') ? 'ogg' : 'mp3'
-        const file = new File([blob], `${song.title || song.songKey}.${extension}`, {type: blob.type || 'audio/mpeg'})
-        await placeFiles([file], {assetsFirst: true})
+        await importGeneratedSong(service, song)
+        scoring?.showAssets()
         projectStatus(tr('Generated audio added to Assets.') + ' ' + (song.title || song.songKey))
+    }
+    async function placeGeneratedSong(song: {songKey: string; title: string; playUrl: string | null}, placement: GeneratedAudioPlacement) {
+        projectStatus(tr('Placing generated audio on the timeline…'))
+        await placeGeneratedAudio(service, song, placement)
+        scoring?.showAssets()
+        projectStatus(tr('Generated audio added to the timeline. Full audio remains in Assets.'))
     }
     async function openProject(file: Blob, native = false, entry?: ProjectEntry) {
         projectStatus(tr('Opening project…'))
@@ -765,8 +766,10 @@ export function installFlowtu(service: StudioService, ground: Element) {
         saveProject: () => trigger('save'),
         saveProjectForGeneration: (name, generationKey) => run(async () => await saveProjectForGeneration(name, generationKey), true),
         cloudProjectId: () => cloudProjectId(),
+        pendingGenerationProjectName,
         generationScope: () => service.hasProfile ? UUID.toString(service.project.rootBox.address.uuid) : undefined,
         addGeneratedSong: song => run(async () => await addGeneratedSong(song), true),
+        placeGeneratedSong: (song, placement) => run(async () => await placeGeneratedSong(song, placement), true),
         openVideoWindow,
         dockVideoWindow: () => videoWindow.dock(),
         isVideoWindowOpen: () => videoWindow.isOpen(),
@@ -804,8 +807,10 @@ export function installFlowtu(service: StudioService, ground: Element) {
         cloud: {
             saveProjectForGeneration: (name, generationKey) => run(async () => await saveProjectForGeneration(name, generationKey), true),
             cloudProjectId: () => cloudProjectId(),
+            pendingGenerationProjectName,
             generationScope: () => service.hasProfile ? UUID.toString(service.project.rootBox.address.uuid) : undefined,
-            addToProject: song => run(async () => await addGeneratedSong(song), true)
+            addToProject: song => run(async () => await addGeneratedSong(song), true),
+            placeOnTimeline: (song, placement) => run(async () => await placeGeneratedSong(song, placement), true)
         },
         example: async () => {
             if (!canLoadLiteDemo(service,!!videoFile)) {

@@ -32,6 +32,8 @@ import {formatTimelineTime, frameToSeconds, getFrameRate} from './time-format'
 import {subscribeTimeSettings, timeSettings} from './time-settings'
 import {timelinePosition} from './timeline-seek'
 import {createLiteComposerDock} from './LiteComposerDock'
+import {audioGenerationTarget} from './audio-generation-target'
+import type {GeneratedAudioPlacement} from './generated-audio'
 
 type LitePanelAPI = {
     getVideo(): {duration: number; offset: number; ready: boolean; url?: string; file?: File}
@@ -39,7 +41,9 @@ type LitePanelAPI = {
     beforeGenerate?():void
     cloud?: {saveProjectForGeneration(name: string, generationKey: string): Promise<void>;
         cloudProjectId(): string | undefined;
+        pendingGenerationProjectName?(generationKey: string): string | undefined;
         generationScope(): string | undefined;
+        placeOnTimeline(song: {songKey: string; title: string; playUrl: string | null}, placement: GeneratedAudioPlacement): Promise<void>;
         addToProject(song: {songKey: string; title: string; durationMs?: number; playUrl: string | null}): Promise<void>}
 }
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string) {
@@ -64,11 +68,13 @@ export function createLiteScorePanel(service: StudioService, api: LitePanelAPI) 
     const inspector = node('aside', 'inspector'), timeline = node('section', 'timeline')
     const head = node('header', 'section-head'), title = document.createElement('h2'), badge = node('span', 'cue-badge')
     const range = node('div', 'range'), prompt = node('textarea', 'prompt'), compose = node('div', 'compose')
-    const tone = node('select', 'tone'), generate = takeButton('generate', ''), takes = node('div', 'takes')
+    const tone = node('select', 'tone'), generate = takeButton('generate', ''), midiGenerate = takeButton('generate-midi', ''), takes = node('div', 'takes')
     const takesTitle = document.createElement('h3'), takeList = node('div', 'take-list'), status = node('output', 'status')
     prompt.maxLength = 500; prompt.rows = 3
     for (const key of Object.keys(tones)) tone.add(new Option('', key))
-    head.append(title, badge); compose.append(tone, generate); takes.append(takesTitle, takeList)
+    const midiTools=document.createElement('details'), midiLabel=document.createElement('summary')
+    midiLabel.textContent=tr('Local MIDI tools');midiTools.append(midiLabel,tone,midiGenerate)
+    head.append(title, badge); compose.append(midiTools, generate); takes.append(takesTitle, takeList)
     inspector.append(head, range, prompt, compose, takes, status)
     const dock = createLiteComposerDock(prompt, generate, status, {clearSelection: () => {
         if (!project) return
@@ -102,7 +108,7 @@ export function createLiteScorePanel(service: StudioService, api: LitePanelAPI) 
     function tell(message?: string, error = false) {
         status.dataset.error = String(error)
         status.dataset.idle = String(!message)
-        status.textContent = message ?? tr('Local MIDI · Editable in Studio')
+        status.textContent = message ?? tr('Describe music to generate audio at this time.')
         status.title = status.textContent
     }
     function run(action: () => void) {
@@ -124,10 +130,10 @@ export function createLiteScorePanel(service: StudioService, api: LitePanelAPI) 
     // Cloud generation shares the lite prompt; the range stays selection-driven as elsewhere in this view.
     const cloudApi = api.cloud
     const cloudGeneration = cloudApi ? installCloudGenerationPanel({
-        currentInput: () => {
+        currentInput: delivery => {
             if (!project || !service.hasProfile || service.project !== project) return undefined
             const state = readScoring(project), cue = selected(state)
-            const range = targetDirection(project, state, cue)
+            const range = delivery ? audioGenerationTarget(project,api.getVideo(),cue) : targetDirection(project, state, cue)
             if (!range) return undefined
             const owner = cue ?? state
             return {prompt: prompt.value.trim() || owner.prompt, start: range.start, end: range.end,
@@ -146,8 +152,12 @@ export function createLiteScorePanel(service: StudioService, api: LitePanelAPI) 
         }),
         saveProjectForGeneration: (name, generationKey) => cloudApi.saveProjectForGeneration(name, generationKey),
         cloudProjectId: () => cloudApi.cloudProjectId(),
+        pendingGenerationProjectName: key => cloudApi.pendingGenerationProjectName?.(key),
         generationScope: () => cloudApi.generationScope(),
-        addToProject: song => cloudApi.addToProject(song)
+        addToProject: song => cloudApi.addToProject(song),
+        placeOnTimeline: (song, placement) => cloudApi.placeOnTimeline(song, placement),
+        onStatus: tell,
+        onStateChange: schedule
     }, document.createElement('div')) : undefined
     if (cloudGeneration) inspector.insertBefore(cloudGeneration.element, takes)
     async function generateVersion() {
@@ -188,7 +198,8 @@ export function createLiteScorePanel(service: StudioService, api: LitePanelAPI) 
         if (desktop.matches) focusScoringTake(p,result.regionId,{openEditor:false})
         tell(tr('MIDI take added to the project.')); schedule()
     }
-    generate.onclick = () => {void generateVersion().catch(error => tell(error instanceof Error ? error.message : String(error),true))}
+    midiGenerate.onclick = () => {void generateVersion().catch(error => tell(error instanceof Error ? error.message : String(error),true))}
+    generate.onclick = () => {if (cloudGeneration) void cloudGeneration.generateFromComposer(); else tell(tr('Audio generation is unavailable.'),true)}
     prompt.onkeydown = event => {
         const sendKey = desktop.matches ? !event.shiftKey : event.ctrlKey || event.metaKey
         if (event.key === 'Enter' && sendKey && !event.isComposing && event.keyCode !== 229) {
@@ -199,7 +210,7 @@ export function createLiteScorePanel(service: StudioService, api: LitePanelAPI) 
     }
     tone.onkeydown = event => {
         if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) {
-            event.preventDefault(); generate.click()
+            event.preventDefault(); midiGenerate.click()
         }
         if (event.key !== 'Tab') event.stopPropagation()
     }
@@ -256,14 +267,22 @@ export function createLiteScorePanel(service: StudioService, api: LitePanelAPI) 
         if (!active || disposed) return
         const p = project, state = p ? readScoring(p) : undefined, cue = state && selected(state)
         const direction = p && state ? targetDirection(p,state,cue) : undefined
+        const audioTarget = p ? audioGenerationTarget(p,api.getVideo(),cue) : undefined
         if (pending && (pending.cueId !== cue?.id || pending.signature !== JSON.stringify(direction))) cancelGeneration()
         if (hasDraft && cue?.id !== fieldCue) run(commit)
         if (!hasDraft && state) {prompt.value = (cue ?? state).prompt; tone.value = (cue ?? state).tone}
         fieldCue = cue?.id; if (!state) prompt.value = ''
-        generate.disabled = !direction || !!pending || !prompt.value.trim(); mark.disabled = tone.disabled = prompt.disabled = !p
+        const cloudState = cloudGeneration?.state()
+        generate.disabled = !p || !cloudState?.ready || cloudState.running || (!cloudState.recovering && !prompt.value.trim())
+        generate.textContent = tr(cloudState?.recovering ? 'Resume generation' : 'Generate audio')
+        generate.ariaLabel = generate.textContent
+        generate.title = generate.textContent + ` · ≈ ${cloudState?.estimatedCredits ?? 0} ${tr('credits')} (Enter)`
+        dock.setEstimate(cloudState?.ready ? cloudState.estimatedCredits : undefined)
+        midiGenerate.disabled = !direction || !!pending || !prompt.value.trim()
+        mark.disabled = tone.disabled = prompt.disabled = !p
         badge.textContent = cue && state ? tr('Cue {0}', cueLabel(state,cue)) : tr('Score this range')
-        range.textContent = direction ? `${clock(direction.start)}  –  ${clock(direction.end)}` : ''
-        dock.setScope(direction ? cue?.name || badge.textContent : '', range.textContent, !!cue || !!(p && getTimelineSelection(p)))
+        range.textContent = audioTarget ? `${clock(audioTarget.start)}  –  ${clock(audioTarget.end)}` : ''
+        dock.setScope(audioTarget ? audioTarget.source === 'playhead' ? tr('Playhead') : cue?.name || badge.textContent : '', range.textContent, !!cue || !!(p && getTimelineSelection(p)))
         touchEditor?.draw(state, cue)
         drawTakes(cue)
     }
@@ -312,10 +331,12 @@ export function createLiteScorePanel(service: StudioService, api: LitePanelAPI) 
         const v = api.getVideo(), sig = `${v.duration}:${v.offset}:${v.ready}`
         if (sig !== videoSignature) {videoSignature = sig; schedule()}
         updateAudition()
+        if (project && !getTimelineSelection(project) && !selected(readScoring(project))) schedule()
     }
     function labels() {
         title.textContent = tr('Music direction'); timelineTitle.textContent = tr('Score timeline'); takesTitle.textContent = tr('Music takes')
-        mark.textContent = `＋ ${tr('Mark cue')}`; generate.textContent = tr('Generate MIDI')
+        mark.textContent = `＋ ${tr('Mark cue')}`; generate.textContent = tr('Generate audio'); midiGenerate.textContent = tr('Generate MIDI')
+        midiLabel.textContent=tr('Local MIDI tools')
         prompt.setAttribute('aria-label', title.textContent); tone.setAttribute('aria-label', tr('Default instrument'))
         for (const option of tone.options) option.text = tr(tones[option.value as Tone].label)
         dock.labels(); tell(); schedule()

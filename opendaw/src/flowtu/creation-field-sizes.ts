@@ -8,7 +8,7 @@ const sections = {
     style: '.ft-direction-controls > label',
     melody: '[data-pad=melody]',
     emotion: '[data-pad=emotion]',
-    instrument: '.ft-score-generate-row > label'
+    instrument: '.ft-score-generate-row label:has([data-field=tone])'
 } as const
 
 type Size = {width?: string, height?: string}

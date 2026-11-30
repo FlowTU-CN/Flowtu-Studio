@@ -232,7 +232,7 @@
 .ft-score-detail [data-creation-size=range] {min-width:min(165px,100%);min-height:83px;align-content:start;grid-template-columns:repeat(2,minmax(0,1fr))}
 .ft-score-detail .ft-score-range label {min-width:min(48px,100%);min-height:47px;padding:0 1px 2px 0}
 .ft-score-detail [data-creation-size=style],.ft-score-detail [data-creation-size=instrument] {min-width:min(90px,100%);min-height:47px;padding:0 1px 2px 0}
-.ft-score-detail .ft-score-generate-row > [data-creation-size=instrument] {flex:0 1 auto;width:100%}
+.ft-score-detail .ft-score-generate-row [data-creation-size=instrument] {flex:0 1 auto;width:100%}
 .ft-score-detail [data-creation-size] > :is(select,input) {flex:1 0 auto}
 .ft-score-detail .ft-direction-pads details {min-width:min(172px,100%);container-type:inline-size}
 .ft-score-detail .ft-direction-pads details[open] {min-height:76px}

@@ -143,6 +143,16 @@ Instrumental|纯音乐|Instrumental|Instrumental|インストゥルメンタル|
 With lyrics|带歌词|Con letra|Com letra|歌詞付き|가사 포함
 Lyrics|歌词|Letra|Letra|歌詞|가사
 Generate song|生成歌曲|Generar canción|Gerar música|曲を生成|곡 생성
+Generate audio|生成音频|Generar audio|Gerar áudio|オーディオを生成|오디오 생성
+Cloud|云端|Nube|Nuvem|クラウド|클라우드
+Playhead|播放头|Cabezal|Cursor|再生ヘッド|재생 헤드
+Local MIDI tools|本地 MIDI 工具|Herramientas MIDI locales|Ferramentas MIDI locais|ローカル MIDI ツール|로컬 MIDI 도구
+Describe music to generate audio at this time.|描述音乐，在当前时间范围生成音频。|Describe música para generar audio en este intervalo.|Descreva a música para gerar áudio neste intervalo.|この時間範囲に生成する音楽を入力してください。|이 시간 범위에 생성할 음악을 설명하세요.
+Audio generation is unavailable.|音频生成暂不可用。|La generación de audio no está disponible.|A geração de áudio está indisponível.|オーディオ生成を利用できません。|오디오 생성을 사용할 수 없습니다.
+Choose a valid generation range.|请选择有效的生成时间范围。|Elige un intervalo de generación válido.|Escolha um intervalo válido.|有効な生成範囲を選択してください。|유효한 생성 범위를 선택하세요.
+Placing generated audio on the timeline…|正在将生成音频放入时间线…|Colocando audio en la línea de tiempo…|Inserindo áudio na linha do tempo…|生成したオーディオをタイムラインに配置中…|생성한 오디오를 타임라인에 배치 중…
+Generated audio added to the timeline. Full audio remains in Assets.|生成音频已放入时间线，完整音频保留在素材库。|Audio añadido a la línea de tiempo. El audio completo queda en Archivos.|Áudio inserido na linha do tempo. O áudio completo permanece nos Arquivos.|生成した音声を配置しました。完全な音声はアセットに残ります。|오디오를 타임라인에 배치했습니다. 전체 오디오는 에셋에 보관됩니다.
+Generated audio is placed on a new track. Selected media is not sent as a reference.|生成音频会新增到音轨，选中素材暂不作为参考音频发送。|El audio se coloca en una pista nueva. El material seleccionado no se envía como referencia.|O áudio é inserido em uma nova faixa. A mídia selecionada não é enviada como referência.|生成した音声は新しいトラックに配置されます。選択素材は参照音声として送信されません。|생성한 오디오는 새 트랙에 배치됩니다. 선택한 미디어는 참조로 전송되지 않습니다.
 Regenerate|再生成|Regenerar|Regerar|再生成|다시 생성
 credits|积分|créditos|créditos|クレジット|크레딧
 Songs are generated in the cloud. Sign in on flowtu.cn to use this.|歌曲在云端生成。请先登录 flowtu.cn。|Las canciones se generan en la nube. Inicia sesión en flowtu.cn.|As músicas são geradas na nuvem. Entre em flowtu.cn.|曲はクラウドで生成されます。flowtu.cn にログインしてください。|곡은 클라우드에서 생성됩니다. flowtu.cn에 로그인하세요.
@@ -152,6 +162,7 @@ Your audio is being generated…|您的音频在生成中…|Tu audio se está g
 The generation failed. Try again.|生成失败，请重试。|La generación falló. Inténtalo de nuevo.|A geração falhou. Tente novamente.|生成に失敗しました。もう一度お試しください。|생성에 실패했습니다. 다시 시도하세요.
 The generation failed.|生成失败。|La generación falló.|A geração falhou.|生成に失敗しました。|생성에 실패했습니다.
 Preview the songs below.|在下方试听生成结果。|Escucha las canciones abajo.|Ouça as músicas abaixo.|下の曲を再生してください。|아래에서 곡을 미리 들어보세요.
+Songs are ready. Resume generation to name and save this project.|歌曲已生成。点击「恢复生成」继续命名并保存工程。|Las canciones están listas. Reanuda la generación para nombrar y guardar el proyecto.|As músicas estão prontas. Retome a geração para nomear e salvar o projeto.|曲の生成が完了しました。生成を再開してプロジェクトに名前を付けて保存してください。|곡이 준비되었습니다. 생성을 재개하여 프로젝트 이름을 지정하고 저장하세요.
 Sign in on flowtu.cn to generate songs.|请登录 flowtu.cn 后生成歌曲。|Inicia sesión en flowtu.cn para generar canciones.|Entre em flowtu.cn para gerar músicas.|flowtu.cn にログインして曲を生成してください。|flowtu.cn에 로그인해 곡을 생성하세요.
 Untitled song|未命名歌曲|Canción sin título|Música sem título|無題の曲|제목 없는 곡
 Name this project|给 Studio 取名|Nombra este proyecto|Nomeie este projeto|プロジェクトに名前を付ける|이 프로젝트 이름 정하기
