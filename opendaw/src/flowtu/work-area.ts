@@ -57,6 +57,9 @@ export function projectExtent(project: Project): AudioTimeRange {
 
 export const getWorkArea = (project: Project): AudioTimeRange => manualWorkArea(project) ?? projectExtent(project)
 
+export const projectDurationSeconds = (project: Project): number =>
+    project.tempoMap.ppqnToSeconds(projectExtent(project).end)
+
 function writeLocators(project: Project, area: AudioTimeRange) {
     const loop = project.timelineBox.loopArea
     loop.from.setValue(area.start)

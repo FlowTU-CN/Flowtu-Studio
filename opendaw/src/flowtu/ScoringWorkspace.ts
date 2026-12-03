@@ -17,7 +17,7 @@ import {getAudioRange, getTimelineSelection, setTimelineSelection, subscribeTime
 import {createCreationRange} from './CreationRange'
 import {installCreationFieldSizes} from './creation-field-sizes'
 import type {AudioTimeRange} from './audio-range'
-import {projectExtent} from './work-area'
+import {projectExtent, projectDurationSeconds} from './work-area'
 import {createVideoTransport} from './VideoTransport'
 import {navigateTransport} from './transport-navigation'
 import transportCSS from './video-transport.css?inline'
@@ -147,8 +147,9 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
     const position = () => service.hasProfile ? service.project.tempoMap.ppqnToSeconds(timelinePosition(service.project)) : 0
     const updateClock = () => {
         if (disposed || ((!active || collapsed) && players.size < 2)) return
-        const seconds = position(), info = api.getVideo()
-        const maximum = info.ready ? Math.max(.001, info.offset + info.duration) : Math.max(8, seconds, state?.end ?? 0)
+        const seconds = position()
+        const contentEnd = service.hasProfile ? projectDurationSeconds(service.project) : 0
+        const maximum = contentEnd > 0 ? contentEnd : 8
         if (stage.dataset.monitorState === 'clock') {
             const text = cueTime(seconds)
             if (clock.textContent !== text) clock.textContent = text

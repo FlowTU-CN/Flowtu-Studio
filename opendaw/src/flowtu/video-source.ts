@@ -1,7 +1,7 @@
 import {sourceFrameRateId} from './time-format'
 
 export type VideoSourceInfo = {
-    width:number; height:number; container:string; codec:string; audioCodec:string
+    width:number; height:number; container:string; codec:string; audioCodec:string; hasAudio?:boolean
     bytes:number; duration:number; frameRate?:string; variable?:boolean; averageFps?:number
 }
 
@@ -16,6 +16,9 @@ export async function inspectVideoSource(file:File, width:number, height:number,
         try {
             const [format,video,audio] = await Promise.all([input.getFormat(),input.getPrimaryVideoTrack(),input.getPrimaryAudioTrack()])
             source.container = format.name
+            // Missing metadata and a confirmed absence are different: legacy or
+            // unsupported containers must still be allowed to try audio decoding.
+            source.hasAudio = audio !== null
             source.audioCodec = await audio?.getCodec() ?? ''
             if (video) {
                 source.codec = await video.getCodec() ?? ''

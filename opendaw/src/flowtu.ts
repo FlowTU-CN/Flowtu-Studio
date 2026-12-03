@@ -644,25 +644,26 @@ export function installFlowtu(service: StudioService, ground: Element) {
     help.querySelector('button')!.onclick = () => help.close()
     const importSelectedVideo = async (file: File) => {
         const options = await chooseVideoImportOptions(file)
-        if (!options) {tell('Video import cancelled'); return}
+        if (!options) {tell(tr('Video import cancelled')); return}
         if (!service.hasProfile) await newProject()
         if (!service.hasProfile) return
         const project = service.project, importOffset = offset
         service.engine.stop()
         await importFilm(file)
         void lite?.analysis.analyze('automatic')
-        if (!options.originalAudio) {tell('Reference video imported · Original audio not imported'); return}
+        if (!options.originalAudio) {tell(tr('Reference video imported · Original audio not imported')); return}
+        if (videoSource?.hasAudio === false) {tell(tr('Video imported · This video has no audio track.')); return}
         try {
-            tell(`Importing original audio from ${file.name}…`)
+            tell(tr('Importing original audio from {0}…', file.name))
             const result = await importVideoOriginalAudio(service, project, file, importOffset)
             refreshTracks()
             select.value = UUID.toString(result.track.address.uuid)
             service.timeline.range.showUnitInterval(0, Math.max(PPQN.Bar * 4, result.region.complete + PPQN.Bar))
-            tell('Video imported · Original audio added on a new track')
+            tell(tr('Video imported · Original audio added on a new track'))
         } catch (error) {
             console.warn('Video soundtrack import failed:', error)
-            const detail = error instanceof Error ? tr(error.message) : String(error)
-            tell(`Video ready · No audio track added: ${detail}. If this codec is unsupported, import its audio as WAV.`)
+            if (!service.hasProfile || service.project !== project) return
+            tell(tr('Video imported · Original audio could not be imported. If the audio format is unsupported, convert its audio to WAV and import it separately.'))
         }
     }
     const importVideo = () => choose('video/mp4,video/webm,video/quicktime', importSelectedVideo)

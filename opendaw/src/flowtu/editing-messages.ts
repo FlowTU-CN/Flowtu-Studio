@@ -19,6 +19,9 @@ Project restored · Ready to edit|工程已还原，可以开始编辑|Proyecto 
 Video import cancelled|已取消导入视频|Importación de vídeo cancelada|Importação do vídeo cancelada|映像の読み込みをキャンセルしました|영상 가져오기 취소됨
 Reference video imported · Original audio not imported|已导入参考视频 · 已跳过原声|Vídeo importado · Sin audio original|Vídeo importado · Sem áudio original|映像を読み込みました · 元の音声はスキップ|참조 영상 가져옴 · 원음 제외
 Video imported · Original audio added on a new track|视频已导入，原声已添加到新音轨|Vídeo importado · Audio original en una pista nueva|Vídeo importado · Áudio original em nova faixa|映像を読み込み、元の音声を新規トラックに追加しました|영상 가져옴 · 새 트랙에 원음 추가됨
+Video imported · This video has no audio track.|视频已导入，此视频不含音轨。|Vídeo importado · Este vídeo no contiene audio.|Vídeo importado · Este vídeo não contém áudio.|映像を読み込みました。この動画に音声トラックはありません。|영상을 가져왔습니다. 이 영상에는 오디오 트랙이 없습니다.
+Importing original audio from {0}…|正在导入 {0} 的原声…|Importando audio original de {0}…|Importando áudio original de {0}…|{0} の元の音声を読み込んでいます…|{0}의 원음을 가져오는 중…
+Video imported · Original audio could not be imported. If the audio format is unsupported, convert its audio to WAV and import it separately.|视频已导入，但原声导入失败。如音频格式不受支持，请将原声转换为 WAV 后单独导入。|Vídeo importado, pero no se pudo importar el audio. Si el formato no es compatible, conviértelo a WAV e impórtalo por separado.|Vídeo importado, mas não foi possível importar o áudio. Se o formato não for compatível, converta-o para WAV e importe separadamente.|映像は読み込み済みですが、音声を取り込めませんでした。非対応形式の場合はWAVに変換して個別に読み込んでください。|영상은 가져왔지만 원음을 가져오지 못했습니다. 지원되지 않는 형식이면 WAV로 변환한 후 별도로 가져오세요.
 {0} added to Assets|{0} 已加入素材库|{0} añadido a la biblioteca|{0} adicionado à biblioteca|{0} をライブラリに追加|{0} 미디어 보관함에 추가됨
 Imported {0}|已导入 {0}|Se importó {0}|{0} importado|{0} を読み込みました|{0} 가져옴
 Importing {0}…|正在导入 {0}…|Importando {0}…|Importando {0}…|{0} を読み込み中…|{0} 가져오는 중…
