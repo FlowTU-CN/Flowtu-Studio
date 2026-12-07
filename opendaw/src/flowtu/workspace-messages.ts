@@ -206,5 +206,21 @@ The uploaded video was not found.|上传的视频不存在，请重新分析。|
 Cloud analysis supports videos up to 500 MB and 180 seconds. Using local picture features.|云端分析支持 500 MB、180 秒以内的视频，当前已使用本地画面特征。|La nube admite hasta 500 MB y 180 s. Se usa análisis local.|A nuvem aceita até 500 MB e 180 s. Usando análise local.|クラウド解析は500 MB・180秒までです。ローカル特徴を使用します。|클라우드 분석은 500 MB, 180초까지 지원합니다. 로컬 특성을 사용합니다.
 Cloud analysis supports MP4 and MOV. Using local picture features.|云端分析支持 MP4、MOV，当前格式已使用本地画面特征。|La nube admite MP4 y MOV. Se usa análisis local.|A nuvem aceita MP4 e MOV. Usando análise local.|クラウド解析はMP4・MOVに対応しています。ローカル特徴を使用します。|클라우드 분석은 MP4, MOV를 지원합니다. 로컬 특성을 사용합니다.
 Sign in|登录|Iniciar sesión|Entrar|ログイン|로그인
+Loading FlowDeck tracks…|正在载入 FlowDeck 音轨…|Cargando pistas de FlowDeck…|Carregando faixas do FlowDeck…|FlowDeck のトラックを読み込み中…|FlowDeck 트랙 불러오는 중…
+FlowDeck tracks loaded: {0}|已载入 {0} 条 FlowDeck 音轨|Pistas de FlowDeck cargadas: {0}|Faixas do FlowDeck carregadas: {0}|読み込んだ FlowDeck トラック: {0}|불러온 FlowDeck 트랙: {0}
+Sync clips and return to FlowDeck|同步片段并返回 FlowDeck|Sincronizar clips y volver a FlowDeck|Sincronizar clipes e voltar ao FlowDeck|クリップを同期して FlowDeck に戻る|클립 동기화 후 FlowDeck으로 돌아가기
+Return to FlowDeck|返回 FlowDeck|Volver a FlowDeck|Voltar ao FlowDeck|FlowDeck に戻る|FlowDeck으로 돌아가기
+The FlowDeck transfer is incomplete or invalid.|FlowDeck 交接数据不完整或已失效。|La transferencia de FlowDeck no es válida.|A transferência do FlowDeck não é válida.|FlowDeck の転送データが無効です。|FlowDeck 전송 데이터가 유효하지 않습니다.
+Switch to the FlowDeck account and open Studio again.|请切回打开 FlowDeck 时使用的账号，再打开 Studio。|Vuelve a la cuenta de FlowDeck y abre Studio de nuevo.|Volte à conta do FlowDeck e abra o Studio novamente.|FlowDeck のアカウントに切り替えて Studio を開き直してください。|FlowDeck 계정으로 전환한 뒤 Studio를 다시 여세요.
+FlowDeck project was not opened.|未打开 FlowDeck 工程。|No se abrió el proyecto de FlowDeck.|O projeto do FlowDeck não foi aberto.|FlowDeck プロジェクトを開きませんでした。|FlowDeck 프로젝트를 열지 않았습니다.
+Another Studio window saved this FlowDeck project. Export a copy to keep your changes.|另一个 Studio 窗口已保存此 FlowDeck 工程。请导出副本保留修改。|Otra ventana guardó este proyecto de FlowDeck. Exporta una copia para guardar tus cambios.|Outra janela salvou este projeto do FlowDeck. Exporte uma cópia para guardar as alterações.|別の Studio ウィンドウが保存しました。変更を残すにはコピーを書き出してください。|다른 Studio 창에서 저장했습니다. 변경 내용을 보관하려면 사본을 내보내세요.
+Export to DAW…|导出到 DAW…|Exportar a DAW…|Exportar para DAW…|DAW に書き出す…|DAW로 내보내기…
+Project format|工程格式|Formato del proyecto|Formato do projeto|プロジェクト形式|프로젝트 형식
+Include a separate Audio folder (ZIP)|附带独立 Audio 文件夹（ZIP）|Incluir carpeta Audio separada (ZIP)|Incluir pasta Audio separada (ZIP)|Audio フォルダーを追加 (ZIP)|별도 Audio 폴더 포함 (ZIP)
+AAF requires a configured conversion service.|AAF 需要站点配置转换服务。|AAF requiere un servicio de conversión configurado.|AAF requer um serviço de conversão configurado.|AAF には変換サービスの設定が必要です。|AAF에는 변환 서비스 설정이 필요합니다.
+Includes editable clips, source media, tempo, meter and track renders.|包含可编辑片段、源音频、速度、拍号及渲染音轨。|Incluye clips editables, archivos fuente, tempo, compás y pistas renderizadas.|Inclui clipes editáveis, mídias de origem, tempo, compasso e faixas renderizadas.|編集可能なクリップ、元の音声、テンポ、拍子、レンダリング済みトラックを含みます。|편집 가능한 클립, 원본 오디오, 템포, 박자, 렌더링 트랙을 포함합니다.
+Sends rendered tracks to the site conversion service. The ZIP includes the AAF, stereo mix and MIDI.|将渲染音轨发送至站点转换服务。ZIP 包含 AAF、立体声混音及 MIDI。|Envía las pistas renderizadas al servicio. El ZIP incluye AAF, mezcla estéreo y MIDI.|Envia as faixas renderizadas ao serviço. O ZIP inclui AAF, mixagem estéreo e MIDI.|レンダリングしたトラックを変換サービスに送信します。ZIP に AAF、ステレオミックス、MIDI を含みます。|렌더링한 트랙을 변환 서비스로 보냅니다. ZIP에는 AAF, 스테레오 믹스 및 MIDI가 들어 있습니다.
+Exporting project…|正在导出工程…|Exportando proyecto…|Exportando projeto…|プロジェクトを書き出し中…|프로젝트 내보내는 중…
+Project exported|工程已导出|Proyecto exportado|Projeto exportado|プロジェクトを書き出しました|프로젝트를 내보냈습니다
 `.trim()
 

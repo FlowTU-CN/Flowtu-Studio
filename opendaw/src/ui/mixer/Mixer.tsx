@@ -30,9 +30,10 @@ type Construct = {
     lifecycle: Lifecycle
     service: StudioService
     compact?: boolean
+    monitor?: boolean
 }
 
-export const Mixer = ({lifecycle, service, compact = false}: Construct) => {
+export const Mixer = ({lifecycle, service, compact = false, monitor = false}: Construct) => {
     const project = service.project
     const headers: HTMLElement = (
         <div className="headers">
@@ -57,7 +58,7 @@ export const Mixer = ({lifecycle, service, compact = false}: Construct) => {
     )
     const scrollModel = new ScrollModel()
     const element: HTMLElement = (
-        <div className={Html.buildClassList(className, compact && "compact-mixer")} aria-label={compact ? "Compact mixer" : "Mixer"}>
+        <div className={Html.buildClassList(className, compact && "compact-mixer", monitor && "monitor-mixer")} aria-label={compact ? "Compact mixer" : "Mixer"}>
             {channelStripWrapper}
             <Scroller lifecycle={lifecycle} model={scrollModel} orientation={Orientation.horizontal} floating={!compact}/>
         </div>
@@ -105,7 +106,7 @@ export const Mixer = ({lifecycle, service, compact = false}: Construct) => {
             onAdd: (adapter: AudioUnitBoxAdapter) => {
                 const terminator = lifecycle.spawn()
                 const editor: HTMLElement = <ChannelStrip lifecycle={terminator} service={service} adapter={adapter}
-                                                          compact={compact} showLabel={compact}/>
+                                                          compact={compact} showLabel={compact} monitor={monitor}/>
                 terminator.ownAll(
                     Events.subscribe(editor, "pointerdown", () => {
                         scrollIntoViewEnabled = false

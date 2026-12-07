@@ -100,5 +100,28 @@ No automation points in this range.|此选区内没有包络点。|No hay puntos
 Choose destination automation lanes in the same parameter order as the copied lanes.|请选择参数顺序与复制时一致的包络轨。|Elige pistas de automatización con los parámetros en el mismo orden que las pistas copiadas.|Escolha pistas de automação com os parâmetros na mesma ordem das pistas copiadas.|コピー元と同じ順序でパラメーターが並ぶオートメーションレーンを選んでください。|복사한 레인과 파라미터 순서가 같은 오토메이션 레인을 선택하세요.
 The destination track order does not match the copied clips.|目标轨道的顺序与复制的片段不匹配。|El orden de las pistas de destino no coincide con los clips copiados.|A ordem das pistas de destino não corresponde aos clipes copiados.|貼り付け先のトラック順がコピーしたクリップと一致しません。|대상 트랙 순서가 복사한 클립과 일치하지 않습니다.
 The track order changed. Select the range again.|轨道顺序已更改，请重新框选。|El orden de las pistas ha cambiado. Vuelve a seleccionar el intervalo.|A ordem das pistas mudou. Selecione o intervalo novamente.|トラック順が変わりました。範囲を選び直してください。|트랙 순서가 바뀌었습니다. 범위를 다시 선택하세요.
+Pitch Shift|变调|Cambiar tono|Alterar tom|ピッチシフト|음정 변경
+Reverse|倒放|Invertir audio|Inverter áudio|逆再生|역재생
+Time Stretch|时间拉伸|Estirar audio|Esticar áudio|タイムストレッチ|시간 늘이기
+Stretch by percentage…|按百分比拉伸…|Estirar por porcentaje…|Esticar por porcentagem…|倍率で伸縮…|비율로 길이 변경…
+Semitones (−24 to +24)|半音（−24 至 +24）|Semitonos (−24 a +24)|Semitons (−24 a +24)|半音 (−24 から +24)|반음 (−24~+24)
+Duration (% of original)|时长（原时长的百分比）|Duración (% del original)|Duração (% do original)|長さ (元の長さの割合)|길이 (원본 대비 %)
+Selected audio clips: {0}|已选音频片段：{0}|Clips de audio seleccionados: {0}|Clipes de áudio selecionados: {0}|選択したオーディオクリップ: {0}|선택한 오디오 클립: {0}
+Applying audio edit…|正在应用音频编辑…|Aplicando edición de audio…|Aplicando edição de áudio…|オーディオ編集を適用中…|오디오 편집 적용 중…
+Select an audio clip.|请选择音频片段。|Selecciona un clip de audio.|Selecione um clipe de áudio.|オーディオクリップを選択してください。|오디오 클립을 선택하세요.
+Enter a valid amount.|请输入有效数值。|Introduce un valor válido.|Insira um valor válido.|有効な値を入力してください。|유효한 값을 입력하세요.
+The project changed. Please try again.|工程已变更，请重试。|El proyecto cambió. Inténtalo de nuevo.|O projeto mudou. Tente novamente.|プロジェクトが変更されました。もう一度お試しください。|프로젝트가 변경되었습니다. 다시 시도하세요.
+Finish recording first.|请先结束录音。|Termina la grabación primero.|Finalize a gravação primeiro.|先に録音を終了してください。|먼저 녹음을 종료하세요.
+The source audio file is unavailable.|源音频文件不可用。|El archivo de audio de origen no está disponible.|O arquivo de áudio de origem não está disponível.|元のオーディオファイルを利用できません。|원본 오디오 파일을 사용할 수 없습니다.
+Rendering clip {0} of {1}…|正在渲染片段 {0}/{1}…|Renderizando clip {0} de {1}…|Renderizando clipe {0} de {1}…|クリップ {0}/{1} をレンダリング中…|클립 {0}/{1} 렌더링 중…
+No audio in the clip.|片段里没有音频。|El clip no contiene audio.|O clipe não contém áudio.|クリップに音声がありません。|클립에 오디오가 없습니다.
+The selected stretch cannot be represented on the timeline.|所选拉伸范围超出时间线精度。|El estiramiento supera la resolución de la línea de tiempo.|O alongamento excede a resolução da linha do tempo.|伸縮範囲がタイムラインの解像度を超えています。|길이 변경 범위가 타임라인의 해상도를 벗어납니다.
+The new duration is outside the timeline.|新时长超出时间线范围。|La nueva duración está fuera de la línea de tiempo.|A nova duração está fora da linha do tempo.|新しい長さがタイムラインの範囲外です。|새 길이가 타임라인 범위를 벗어납니다.
+The stretched clip would overlap another clip on its lane.|拉伸后会与同轨的其他片段重叠。|El clip estirado se solaparía con otro de su pista.|O clipe esticado se sobreporia a outro na mesma faixa.|伸縮すると同じレーンの別のクリップと重なります。|길이를 변경하면 같은 레인의 다른 클립과 겹칩니다.
+Drag either half of an audio clip to stretch that side · Shift: bypass Snap|拖动音频片段的左半或右半来拉伸对应一侧，按住 Shift 暂停吸附|Arrastra una mitad para estirar ese lado · Mayús: sin ajuste|Arraste uma metade para esticar esse lado · Shift: sem encaixe|クリップの左右をドラッグして伸縮 · Shift でスナップを無効化|클립의 한쪽을 드래그해 길이 변경 · Shift로 스냅 해제
+Project monitor|工程监看|Monitor del proyecto|Monitor do projeto|プロジェクトモニター|프로젝트 모니터
+Bars / Beats|小节 / 拍|Compases / Pulsos|Compassos / Tempos|小節 / 拍|마디 / 박
+Master|主输出|Máster|Master|マスター|마스터
+Pan|声像|Panorámica|Panorama|パン|팬
 `.trim()
 

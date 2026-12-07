@@ -190,4 +190,153 @@ eqProject.editing.modify(() => filter.midBell.gain.setValue(-12))
 const cutDb = 20 * Math.log10(await eqRms() / flat)
 assert.ok(flat > 0 && Math.abs(cutDb + 12) < .2, 'EQ bell cut measured ' + cutDb.toFixed(2) + ' dB')
 eqProject.terminate()
+
+const {AudioRegionBoxAdapter} = await import('@opendaw/studio-adapters')
+const {applyAudioTransform} = await import('../src/flowtu/audio-transform')
+const {renderAsset} = await import('../src/flowtu/take-audition')
+const originalId = UUID.generate()
+const source = AudioData.create(48000, 96000, 1)
+source.frames[0].forEach((_, i, channel) => {channel[i] = (i < 40000 ? .55 : .12) * Math.sin(i * 2 * Math.PI * 440 / 48000)})
+const samples = new Map([[UUID.toString(originalId), source]])
+const sampleManager = {
+    register: () => Terminable.Empty,
+    getOrCreate: (uuid: UUID.Bytes) => ({uuid, data: Option.wrap(samples.get(UUID.toString(uuid))!), peaks: Option.None,
+        state: {type: 'loaded'}, subscribe: (notify: (state: {type: string}) => void) => {notify({type: 'loaded'}); return Terminable.Empty}}),
+    getAudioData: async (uuid: UUID.Bytes) => samples.get(UUID.toString(uuid))
+}
+const editor = Project.fromSkeleton({...env as object, sampleManager} as never,
+    ProjectSkeleton.empty({createDefaultUser:true, createOutputMaximizer:false}))
+const clipId = editor.editing.modify(() => {
+    editor.api.setBpm(120)
+    const track = editor.api.createInstrument(InstrumentFactories.Tape, {name: 'Audio transform'}).trackBox
+    const audioFileBox = AudioFileBox.create(editor.boxGraph, originalId, box => {
+        box.fileName.setValue('QA tone')
+        box.endInSeconds.setValue(2)
+    })
+    const sample = {name: 'QA tone', uuid: UUID.toString(originalId), duration: 2, bpm: 0}
+    AudioContentFactory.createNotStretchedRegion({boxGraph:editor.boxGraph, targetTrack:track, sample,
+        audioFileBox, name:'Neighbor', position:10*Q})
+    return AudioContentFactory.createNotStretchedRegion({boxGraph:editor.boxGraph, targetTrack:track, sample,
+        audioFileBox, name:'QA tone', position:Q}).address.uuid
+}).unwrap()
+const getClip = (p = editor) => p.boxAdapters.adapterFor(p.boxGraph.findBox(clipId).unwrap(), AudioRegionBoxAdapter)
+const sampleOf = () => UUID.toString(getClip().optFile.unwrap().uuid)
+const service = {hasProfile:true, project:editor, sampleManager, audioContext:{sampleRate:48000},
+    projectProfileService:{subscribe: () => Terminable.Empty},
+    sampleService:{importFile: async ({uuid, name, arrayBuffer}: {uuid: UUID.Bytes; name: string; arrayBuffer: ArrayBuffer}) => {
+        const decoded = WavFile.decodeFloats(arrayBuffer)
+        samples.set(UUID.toString(uuid), decoded)
+        return {uuid:UUID.toString(uuid), name, duration:decoded.numberOfFrames / decoded.sampleRate, bpm:0}
+    }}} as never
+const editAudio = (kind: 'pitch' | 'reverse' | 'stretch', amount: number, bounds?: {start:number;end:number}) =>
+    applyAudioTransform(service, kind, [getClip()], amount, signal, undefined, bounds)
+const context = () => ({start:getClip().position, end:getClip().complete})
+const renderClip = () => renderAsset(editor, UUID.toString(clipId), 48000, signal, [UUID.toString(clipId)], undefined, true)
+const frequency = (data: Float32Array) => {
+    let cycles = 0
+    for (let i = 12001; i < 24001; i++) if (data[i - 1] <= 0 && data[i] > 0) cycles++
+    return cycles * 4
+}
+await assert.rejects(editAudio('stretch', 250), /overlap/)
+assert.deepEqual(context(), {start:Q, end:5*Q})
+await editAudio('stretch', 150)
+assert.deepEqual(context(), {start:Q, end:7*Q})
+assert.equal(sampleOf(), UUID.toString(originalId))
+const stretched = await renderClip()
+assert.equal(stretched.numberOfFrames, 144000)
+assert.ok(Math.abs(frequency(stretched.frames[0]) - 440) <= 8, 'stretch keeps the original pitch')
+await editAudio('pitch', 12)
+assert.deepEqual(context(), {start:Q, end:7*Q})
+assert.equal(sampleOf(), UUID.toString(originalId))
+const shifted = await renderClip()
+assert.ok(Math.abs(frequency(shifted.frames[0]) - 880) <= 12, 'pitch shift raises the audible frequency by one octave')
+await editAudio('stretch', 100, {start:0, end:7*Q})
+assert.deepEqual(context(), {start:0, end:7*Q}, 'left edge stretch holds the right edge')
+assert.equal(getClip().asPlayModeSignalsmith.unwrap().transpose, 12)
+await assert.rejects(applyAudioTransform(service, 'reverse', [getClip()], 1, AbortSignal.abort()), {name:'AbortError'})
+assert.equal(samples.size, 1)
+await editAudio('reverse', 1)
+assert.deepEqual(context(), {start:0, end:7*Q})
+const reversedId = sampleOf()
+assert.notEqual(reversedId, UUID.toString(originalId))
+const reversed = await renderClip()
+const rms = (data: Float32Array, start: number, end: number) =>
+    Math.sqrt(data.subarray(start, end).reduce((sum, value) => sum + value * value, 0) / (end - start))
+assert.ok(rms(reversed.frames[0], 120000, 140000) > 2 * rms(reversed.frames[0], 12000, 24000), 'reverse puts the louder phrase last')
+editor.editing.undo()
+assert.equal(sampleOf(), UUID.toString(originalId))
+assert.equal(getClip().asPlayModeSignalsmith.unwrap().transpose, 12)
+editor.editing.redo()
+assert.equal(sampleOf(), reversedId)
+const reopenedEdit = editor.copy()
+assert.equal(UUID.toString(getClip(reopenedEdit).optFile.unwrap().uuid), reversedId)
+assert.deepEqual([getClip(reopenedEdit).position, getClip(reopenedEdit).complete], [0, 7*Q])
+reopenedEdit.terminate()
+editor.terminate()
+
+const {collectScore, exchangeMidi, exportExchange} = await import('../src/flowtu/daw-exchange')
+const {exportTracks} = await import('../src/flowtu/work-area-render')
+const roundTrip = await Project.loadAnyVersion(env, saved.buffer.slice(0))
+const score = collectScore(roundTrip, 3 * Q, exportTracks(roundTrip))
+assert.equal(score.meters[0].numerator, 4)
+assert.equal(score.tracks[0].notes[0].start, Q)
+assert.equal(score.tracks[0].notes[0].pitch, 63)
+assert.equal(new TextDecoder().decode(exchangeMidi(score).subarray(0, 4)), 'MThd')
+const fetchBefore = globalThis.fetch
+let requests = 0
+try {
+    globalThis.fetch = async (input, init) => {
+        assert.equal(input, '/api/daw-exchange/aaf')
+        assert.equal(init?.redirect, 'error')
+        assert.equal(init?.method, 'POST')
+        requests++
+        const zip = await JSZip.loadAsync(await (init?.body as Blob).arrayBuffer(), {checkCRC32:true})
+        const manifest = JSON.parse(await zip.file('tracks.json')!.async('string'))
+        assert.equal(manifest.tracks.length, 4)
+        for (const i of manifest.tracks.keys()) {
+            const wav = await zip.file(i + '.wav')!.async('arraybuffer')
+            const header = new DataView(wav)
+            assert.equal(header.getUint16(20,true), 1, 'PCM samples')
+            assert.equal(header.getUint16(22,true), 2, 'stereo channels')
+            assert.equal(header.getUint32(24,true), 48000)
+            assert.equal(header.getUint16(34,true), 24)
+            assert.equal(wav.byteLength, 72000 * 6 + 44, 'tracks are aligned from project zero')
+        }
+        // Converter test double with the Compound File Binary signature.
+        return new Response(new Uint8Array([208,207,17,224,161,177,26,225,1]))
+    }
+    await assert.rejects(exportExchange(roundTrip, 'QA', 'logic', false, AbortSignal.abort(), () => {}), {name:'AbortError'})
+    assert.equal(requests, 0)
+    const result = await exportExchange(roundTrip, 'QA', 'logic', false, signal, () => {})
+    const zip = await JSZip.loadAsync(await result.arrayBuffer(), {checkCRC32:true})
+    assert.deepEqual(Object.keys(zip.files), ['QA.aaf','Master.wav','Notes and Tempo.mid','Read me.txt'])
+    assert.equal(requests, 1)
+} finally {globalThis.fetch = fetchBefore; roundTrip.terminate()}
+
+const {parseDeckTransfer} = await import('../src/flowtu/flowdeck-transfer')
+const {deckChanges, reconcileDeck} = await import('../src/flowtu/FlowDeckTransfer')
+const handoff = {projectKey:'QA', selected:'node', returnUrl:'/projects/qa#canvas',
+    clips:[{id:'a', at:.5, start:.25, end:1.5, sourceEnd:2, track:{label:'Clip', audioUrl:'/qa.wav'}}],
+    files:{a:new Blob([new Uint8Array([1])])}}
+const origin = 'https://studio.example'
+assert.equal(parseDeckTransfer(handoff, origin).returnUrl, origin + '/projects/qa#canvas')
+assert.throws(() => parseDeckTransfer({...handoff, returnUrl:'//foreign.example/qa'}, origin), /invalid/)
+assert.throws(() => parseDeckTransfer({...handoff, files:{}}, origin), /invalid/)
+assert.throws(() => parseDeckTransfer({...handoff, clips:[...handoff.clips, ...handoff.clips]}, origin), /invalid/)
+const hostSnapshot = await Project.loadAnyVersion(env, saved.buffer.slice(0))
+const hostClip = hostSnapshot.rootBoxAdapter.audioUnits.adapters().flatMap(unit => unit.tracks.values())
+    .flatMap(track => track.regions.collection.asArray()).find(region => region.label === 'Recorded')!
+assert.ok(hostClip instanceof AudioRegionBoxAdapter)
+const hostDeck = parseDeckTransfer({...handoff, preserveStudioEdits:true}, origin)
+const anchor = {id:'a', source:'/qa.wav', regionId:UUID.toString(hostClip.uuid),
+    sampleId:UUID.toString(sampleId), at:1.5, start:.25, end:1.5, sourceEnd:2}
+hostSnapshot.editing.modify(() => hostClip.box.position.setValue(3 * Q))
+const reopenedAnchors = await reconcileDeck(hostSnapshot, {} as never, hostDeck, [anchor])
+assert.equal(hostClip.position, 3 * Q, 'a source node opening again preserves the local Studio position')
+hostSnapshot.editing.modify(() => hostClip.box.delete())
+const {changes, regions} = deckChanges(hostSnapshot, reopenedAnchors, true)
+assert.deepEqual(changes, [{id:'a', deleted:true}])
+assert.deepEqual(await reconcileDeck(hostSnapshot, {} as never, hostDeck, regions), [anchor], 'deleted Studio clip is retained as a deletion')
+assert.equal(hostSnapshot.boxGraph.findBox(hostClip.uuid).isEmpty(), true)
+hostSnapshot.terminate()
 console.log('WORK_AREA_RENDER_OK')

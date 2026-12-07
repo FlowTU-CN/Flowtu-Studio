@@ -8,7 +8,7 @@ import {dirname, join} from 'node:path'
 import {buildOfflineWorker} from '../engine/build-offline-worker.mjs'
 import {execFileSync} from 'node:child_process'
 
-test('WASM work-area export prints aligned stereo files with silence, MIDI, and selectable effects', () => {
+test('WASM work-area exports and clip transforms preserve playback, timing, and project history', () => {
     const root = fileURLToPath(new URL('../', import.meta.url))
     const require = createRequire(realpathSync(join(root, 'node_modules/vite/package.json')))
     const dir = mkdtempSync(join(tmpdir(), 'flowtu-render-'))

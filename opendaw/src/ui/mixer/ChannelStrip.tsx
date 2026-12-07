@@ -1,6 +1,7 @@
 import {deleteUnitWithMedia} from "@/flowtu/track-delete"
 import {midiTrackName, setMidiTrackName, watchMidiTrackName} from "@/flowtu/track-name"
 import {memberSwitch, resetSwitches} from "@/flowtu/folder-tree"
+import {tr, watchStudioLanguage} from "@/flowtu/studio-language"
 import css from "./ChannelStrip.sass?inline"
 import {EmptyExec, Lifecycle, Terminable, UUID} from "@opendaw/lib-std"
 import {AudioUnitBoxAdapter, ColorCodes} from "@opendaw/studio-adapters"
@@ -34,10 +35,11 @@ type Construct = {
     service: StudioService
     adapter: AudioUnitBoxAdapter
     compact: boolean
+    monitor?: boolean
     showLabel?: boolean
 }
 
-export const ChannelStrip = ({lifecycle, service, adapter, compact, showLabel}: Construct) => {
+export const ChannelStrip = ({lifecycle, service, adapter, compact, showLabel, monitor = false}: Construct) => {
     const {mute, panning, solo, volume} = adapter.namedParameter
     const {project} = service
     const {editing, mixer, rootBoxAdapter, liveStreamReceiver, midiLearning} = project
@@ -46,7 +48,7 @@ export const ChannelStrip = ({lifecycle, service, adapter, compact, showLabel}: 
     const isOutput = adapter.type === AudioUnitType.Output
     const inputLabel = lifecycle.own(Inject.value("No Input"))
     const isMidiUnit = () => adapter.input.adapter().unwrapOrNull()?.accepts === "midi"
-    const mixerName = () => midiTrackName(adapter.box) ?? adapter.input.label.unwrapOrElse("No Input")
+    const mixerName = () => monitor && isOutput ? tr('Master') : midiTrackName(adapter.box) ?? adapter.input.label.unwrapOrElse("No Input")
     const updateMixerName = () => {inputLabel.value = mixerName()}
     const peaks = new Float32Array(2)
     const volumeLabel: HTMLDivElement = <div className="value-display"/>
@@ -149,6 +151,7 @@ export const ChannelStrip = ({lifecycle, service, adapter, compact, showLabel}: 
                     {panningControl}
                 </Frag>
             )}
+            {compact && monitor && <div className="ft-monitor-pan" aria-label={tr('Pan')}>{panningControl}</div>}
             <div className="twin-layout volume">
                 {volumeLabel}
                 {maxPeakLabel}
@@ -201,6 +204,7 @@ export const ChannelStrip = ({lifecycle, service, adapter, compact, showLabel}: 
         }),
         adapter.input.catchupAndSubscribeLabelChange(updateMixerName),
         watchMidiTrackName(adapter.box, updateMixerName),
+        ...(monitor ? [{terminate: watchStudioLanguage(updateMixerName)}] : []),
         service.subscribeSignal(() => permanentPeak = Number.NEGATIVE_INFINITY, "reset-peaks"),
         Events.subscribe(maxPeakLabel, "pointerdown", (event) => {
             service.resetPeaks()

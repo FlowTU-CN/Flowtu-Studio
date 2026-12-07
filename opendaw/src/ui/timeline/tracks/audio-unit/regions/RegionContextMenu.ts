@@ -27,6 +27,10 @@ import {RegionsShortcuts} from "@/ui/shortcuts/RegionsShortcuts"
 import {TempoDetection} from "@/service/TempoDetection"
 import {AudioMaterialDialog} from "@/ui/analysis/AudioMaterialDialog"
 import {Bounces} from "@/service/Bounces"
+import {analysisMenuItems,analysisFingerprint} from "@/flowtu/analysis-native"
+import {canAnalyze} from "@/flowtu/analysis-capabilities"
+import {openAudioTransform} from "@/flowtu/AudioTransformDialog"
+import {audioTransformLabels,type AudioTransform} from "@/flowtu/audio-transform"
 
 type Construct = {
     element: Element
@@ -49,6 +53,10 @@ export const installRegionContextMenu =
             }
             const region = target.region
             addItems(
+                ...(region instanceof AudioRegionBoxAdapter?analysisMenuItems(service,{region}):[]),
+                ...(region instanceof AudioRegionBoxAdapter ? (Object.keys(audioTransformLabels) as AudioTransform[]).map(kind =>
+                    MenuItem.default({label:tr(audioTransformLabels[kind])}).setTriggerProcedure(() =>
+                        openAudioTransform(service,kind,selection.selected().filter(item => item instanceof AudioRegionBoxAdapter)))) : []),
                 MenuItem.default({label: tr("Delete"), shortcut: "⌫"})
                     .setTriggerProcedure(() => editing.modify(() => selection.selected().slice()
                         .forEach(adapter => deleteScoringRegion(project,adapter)))),
@@ -173,11 +181,13 @@ export const installRegionContextMenu =
                 )),
                 MenuItem.default({
                     label: tr("Detect BPM (AI)..."),
-                    hidden: region.type !== "audio-region" || !Browser.isLocalHost()
+                    hidden: region.type !== "audio-region" || !canAnalyze({kind:'bpm_detection'})
                 }).setTriggerProcedure(() => {
                     if (region.type === "audio-region") {
                         region.file.data.ifSome(async data => {
-                            const bpm = await TempoDetection.runOne(data.frames[0], data.sampleRate, region.label)
+                            const fingerprint=analysisFingerprint({region})
+                            const bpm = await TempoDetection.runOne(data.frames[0], data.sampleRate, region.label,
+                                ()=>service.hasProfile&&service.project===project&&region.box.isAttached()&&analysisFingerprint({region})===fingerprint)
                             // null is cancel or failure, both of which runOne has already reported.
                             if (isNull(bpm)) {return}
                             await RuntimeNotifier.info({headline: region.label, message: `${bpm} bpm`})

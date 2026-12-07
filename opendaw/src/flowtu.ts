@@ -17,6 +17,7 @@ import {importGeneratedSong, importMedia, mediaKind, importTargets, type MediaDe
 import {placeGeneratedAudio, type GeneratedAudioPlacement} from './flowtu/generated-audio'
 import {chooseMediaDestination} from './flowtu/MediaImportDialog'
 import {inScoringWorkspace} from './flowtu/studio-mode'
+import {installAnalysisButton} from './flowtu/analysis-native'
 import {focusScoringTake, readScoring, takeRegion} from './flowtu/scoring-model'
 import {requestScoringCue} from './flowtu/scoring-selection'
 import {chooseVideoImportOptions} from './flowtu/VideoImportDialog'
@@ -48,6 +49,9 @@ import {cloudLibrary, accountOwner, guestOwner, readDeviceProject, saveDevicePro
     cacheCloudProject, syncProject, ProjectConflict, type ProjectEntry} from './flowtu/project-library'
 
 import {setWorkAreaPictureEnd} from "./flowtu/work-area"
+import {deckLaunchId} from './flowtu/flowdeck-transfer'
+import {installFlowDeckTransfer} from './flowtu/FlowDeckTransfer'
+import {openDawExport} from './flowtu/DawExportDialog'
 
 export function installFlowtu(service: StudioService, ground: Element) {
     // Third-party exporters, including DAWproject, delegate their final write to this SDK entry.
@@ -58,7 +62,7 @@ export function installFlowtu(service: StudioService, ground: Element) {
       <button data-action="library" aria-expanded="false">Library</button><button data-action="devices" aria-expanded="false">Inserts</button><button data-action="new">New Project</button><select aria-label="Audio import track"></select>
       <button data-action="audio">Import audio or MIDI</button><button data-action="video">Video</button>
       <button data-action="save">Save</button>
-      <button data-action="open">Open project</button><button data-action="save-copy">Save as copy</button><button data-action="import-project">Import project file…</button><button data-action="export-project">Export project copy…</button><button data-action="wav">Export WAV</button>
+      <button data-action="open">Open project</button><button data-action="save-copy">Save as copy</button><button data-action="import-project">Import project file…</button><button data-action="export-project">Export project copy…</button><button data-action="export-daw">Export to DAW…</button><button data-action="wav">Export WAV</button>
       <span class="flowtu-status" role="status">Starting audio engine…</span><button data-action="help">Help</button>
       <a href="${import.meta.env.BASE_URL}source.html" target="_blank" rel="noopener">Source</a>`
     const home = document.createElement('a')
@@ -78,6 +82,10 @@ export function installFlowtu(service: StudioService, ground: Element) {
     home.textContent = 'Home'
     bar.querySelector('.flowtu-brand')!.before(home)
     ground.prepend(bar)
+    const analysisAnchor=document.createElement('span')
+    bar.append(analysisAnchor)
+    const analysisButtons=installAnalysisButton(analysisAnchor,service)
+    window.addEventListener('pagehide',()=>{analysisButtons.terminate();analysisAnchor.remove()},{once:true})
     const routing = document.createElement('button')
     routing.textContent = 'Routing'
     routing.title = 'Open audio routing canvas'
@@ -549,10 +557,11 @@ export function installFlowtu(service: StudioService, ground: Element) {
         scoring?.showAssets()
         projectStatus(tr('Generated audio added to the timeline. Full audio remains in Assets.'))
     }
-    async function openProject(file: Blob, native = false, entry?: ProjectEntry) {
+    async function openProject(file: Blob, native = false, entry?: ProjectEntry, prepare?: (project: Project) => Promise<void>) {
         projectStatus(tr('Opening project…'))
         const data = await decodeProjectArchive(file, native)
         const profile = await ProjectBundle.decode(service, data.odb)
+        try {await prepare?.(profile.project)} catch (error) {profile.project.terminate(); throw error}
         if (data.title) {
             profile.updateMetaData('name',data.title.name)
             profile.updateMetaData('modified',data.title.modified)
@@ -567,6 +576,25 @@ export function installFlowtu(service: StudioService, ground: Element) {
         lastLocation=entry ? entry.owner===guestOwner ? 'device' : 'cloud' : file instanceof File ? 'file' : undefined
         checkpoint()
         lite?.refresh(); refreshTracks(); projectStatus(tr('Project restored · Ready to edit'))
+    }
+    async function openFlowDeck(archive: Blob | undefined, name: string, prepare: (project: Project) => Promise<void>) {
+        if (!await service.projectProfileService.approveLosingChanges()) return
+        const previous = service.hasProfile ? service.project : undefined
+        const guarded = async (project: Project) => {
+            await prepare(project)
+            if ((service.hasProfile ? service.project : undefined) !== previous) throw new Error('The open project changed.')
+        }
+        if (archive) await openProject(archive, false, undefined, guarded)
+        else {
+            const project = Project.new(service)
+            try {await guarded(project)} catch (error) {project.terminate(); throw error}
+            service.engine.stop(true)
+            service.projectProfileService.setProject(project, name)
+            setTimeSettings({display:'time', fps:'25'})
+            await setVideo()
+            checkpoint(); refreshTracks()
+        }
+        return service.project
     }
     const importProjectFile = () => choose('.flowtu,.zip,.odb', async file => {
         if (await service.projectProfileService.approveLosingChanges()) await openProject(file, file.name.toLowerCase().endsWith('.odb'))
@@ -675,6 +703,9 @@ export function installFlowtu(service: StudioService, ground: Element) {
     bar.querySelector<HTMLButtonElement>('[data-action=save-copy]')!.onclick = () => void run(() => saveProject(true))
     bar.querySelector<HTMLButtonElement>('[data-action=import-project]')!.onclick = importProjectFile
     bar.querySelector<HTMLButtonElement>('[data-action=export-project]')!.onclick = () => void run(exportProjectCopy)
+    bar.querySelector<HTMLButtonElement>('[data-action=export-daw]')!.onclick = () => void run(async () => {
+        openDawExport(service, projectStatus)
+    })
     bar.querySelector<HTMLButtonElement>('[data-action=wav]')!.onclick = () => void run(() => service.exportMixdown())
     for (const [action, type] of [['library', PanelType.BrowserPanel], ['devices', PanelType.DevicePanel]] as const) {
         const button = bar.querySelector<HTMLButtonElement>(`[data-action=${action}]`)!
@@ -749,7 +780,7 @@ export function installFlowtu(service: StudioService, ground: Element) {
     fileMenu.element.classList.add('flowtu-workspace-menu','ft-lite-file-menu')
     importMenu.element.classList.add('flowtu-workspace-menu')
     const actions = (...names: string[]) => names.map(name => bar.querySelector<HTMLElement>(`[data-action=${name}]`)!)
-    fileMenu.panel.append(...actions('new', 'open', 'save', 'save-copy', 'import-project', 'export-project', 'wav'))
+    fileMenu.panel.append(...actions('new', 'open', 'save', 'save-copy', 'import-project', 'export-project', 'export-daw', 'wav'))
     fileMenu.panel.append(document.createElement('hr'), ...actions('library', 'devices'))
     const disposeSettings = installStudioSettings(fileMenu.panel)
     fileMenu.panel.append(document.createElement('hr'), ...actions('help'))
@@ -837,10 +868,15 @@ export function installFlowtu(service: StudioService, ground: Element) {
     tell('Audio engine ready')
     return {start: async () => {
         const fresh = !service.hasProfile
-        if (fresh) await run(() => newProject(!startInLite,!startInLite))
+        const transfer = deckLaunchId ? installFlowDeckTransfer(service, deckLaunchId, {
+            open:openFlowDeck, snapshot, checkpoint
+        }) : undefined
+        if (transfer) await run(async () => {await transfer.open()})
+        const needsProject = fresh && !service.hasProfile
+        if (needsProject) await run(() => newProject(!startInLite,!startInLite))
         scoring?.restoreMode()
         lite?.activate(startInLite)
-        if (fresh && startWithLiteDemo && canLoadLiteDemo(service,!!videoFile)) {
+        if (needsProject && startWithLiteDemo && canLoadLiteDemo(service,!!videoFile)) {
             await lite?.loadExample()
             if (showExampleEdit && service.hasProfile) {
                 const project=service.project, cue=readScoring(project).cues[1], take=cue?.takes?.[0]

@@ -1,6 +1,6 @@
 import {setMidiTrackName} from "./track-name"
 import {UUID, Progress} from '@opendaw/lib-std'
-import {PPQN} from '@opendaw/lib-dsp'
+import {PPQN, TimeBase} from '@opendaw/lib-dsp'
 import {MidiFile} from '@opendaw/lib-midi'
 import {AudioFileBox} from '@opendaw/studio-boxes'
 import {AudioRegionBoxAdapter, InstrumentFactories, MetaData, NoteRegionBoxAdapter, TrackBoxAdapter, TrackType, type Sample} from '@opendaw/studio-adapters'
@@ -48,7 +48,7 @@ export function importTargets(project: Project, kind: Kind) {
         .map(({unit, track}) => ({id: UUID.toString(track.uuid), name: unit.label + (track.listIndex > 0 ? ' · ' + (track.listIndex + 1) : '')}))
 }
 
-function readMidi(data: ArrayBuffer) {
+export function readMidi(data: ArrayBuffer) {
     const format = MidiFile.decoder(data).decode()
     if (format.timeDivision <= 0 || format.timeDivision & 0x8000) throw new Error('MIDI import requires beat-based timing. SMPTE time division is unsupported.')
     if (format.formatType !== 0 && format.formatType !== 1) throw new Error('Choose a type 0 or type 1 Standard MIDI File.')
@@ -88,6 +88,26 @@ async function readAudio(service: StudioService, title: string, data: ArrayBuffe
     if (!Number.isFinite(sample.duration) || sample.duration <= 0) throw new Error('This audio file has no playable duration.')
     await service.sampleManager.getAudioData(UUID.parse(sample.uuid))
     return {kind: 'audio' as const, sample}
+}
+
+export async function prepareFlowDeckAudio(service: StudioService, project: Project, title: string, audio: Blob) {
+    const {sample} = await readAudio(service, title, await audio.arrayBuffer())
+    project.trackUserCreatedSample(UUID.parse(sample.uuid))
+    return sample
+}
+
+export function placeFlowDeckAudio(project: Project, title: string, sample: Sample, at: number, start: number, end: number) {
+    const position = Math.round(project.tempoMap.secondsToPPQN(at))
+    const complete = Math.ceil(project.tempoMap.secondsToPPQN(at + end - start))
+    if (!Number.isSafeInteger(complete) || complete > 0x7fffffff || complete <= position)
+        throw new Error('The import exceeds the timeline duration limit.')
+    const {trackBox} = project.api.createInstrument(InstrumentFactories.Tape, {name: title})
+    const region = placeAudio(project, project.boxAdapters.adapterFor(trackBox, TrackBoxAdapter), title, sample, position, false)
+    region.box.timeBase.setValue(TimeBase.Seconds)
+    region.box.waveformOffset.setValue(start)
+    region.box.duration.setValue(end - start)
+    region.box.loopDuration.setValue(end - start)
+    return region
 }
 
 export async function importMedia(service: StudioService, file: File, destination: MediaDestination, requestedPosition?: number): Promise<string> {
@@ -150,11 +170,11 @@ export async function importMedia(service: StudioService, file: File, destinatio
     }, true).unwrap()
 }
 
-function placeAudio(project: Project, track: TrackBoxAdapter, title: string, sample: Sample, position: number) {
+function placeAudio(project: Project, track: TrackBoxAdapter, title: string, sample: Sample, position: number, trackSample = true) {
     const id = UUID.parse(sample.uuid)
     const audioFileBox = project.boxGraph.findBox<AudioFileBox>(id).unwrapOrElse(() =>
         AudioFileBox.create(project.boxGraph, id, box => {box.fileName.setValue(title); box.endInSeconds.setValue(sample.duration)}))
-    project.trackUserCreatedSample(id)
+    if (trackSample) project.trackUserCreatedSample(id)
     const region = AudioContentFactory.createNotStretchedRegion({boxGraph: project.boxGraph, targetTrack: track.box, sample, audioFileBox, name: title, position})
     return project.boxAdapters.adapterFor(region, AudioRegionBoxAdapter)
 }

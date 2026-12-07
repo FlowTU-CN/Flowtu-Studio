@@ -1,0 +1,3 @@
+.ft-flowdeck-transfer {position:fixed; inset-inline-end:12px; inset-block-end:30px; z-index:1200; display:flex; align-items:center; gap:10px; max-width:calc(100vw - 24px); padding:8px 12px; border:1px solid #576a80; border-radius:8px; background:#131e2c; color:#dbe8f5; font:13px/1.4 system-ui}
+.ft-flowdeck-transfer button {border:1px solid #78aa9f; border-radius:5px; padding:5px 8px; background:#214736; color:#e5fff1; cursor:pointer}
+.ft-flowdeck-transfer button:disabled {opacity:.55; cursor:wait}

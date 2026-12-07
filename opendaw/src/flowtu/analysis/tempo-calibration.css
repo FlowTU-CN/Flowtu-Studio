@@ -1,0 +1,51 @@
+/* Migrated from FlowTU Studio Beta 1.0.0-beta.1; native dependencies are supplied by analysis-native.ts. */
+@import url('./chord-analysis.css');
+.ft-tempo-dialog { position:fixed; inset:0; margin:auto; width:min(560px,calc(100vw - 28px)); height:fit-content; max-height:min(88vh,760px); box-sizing:border-box; overflow:auto; padding:22px; border:1px solid #4b515b; border-radius:12px; background:#202329; color:#e6e9ee; box-shadow:0 16px 80px #08090c99; font:14px/1.5 system-ui,sans-serif; color-scheme:dark; }
+.ft-tempo-dialog[open] { transform:none; translate:none; }
+.ft-tempo-dialog::backdrop { background:#0910189c; }
+.ft-tempo-dialog [hidden] { display:none!important; }
+.ft-tempo-dialog h2 { margin:0; font:600 21px/1.3 system-ui,sans-serif; }
+.ft-tempo-dialog h3 { margin:0 0 8px; font:600 14px/1.5 system-ui,sans-serif; }
+.ft-tempo-dialog header,.ft-tempo-dialog footer,.ft-tempo-dialog .ft-tempo-row { display:flex; align-items:center; gap:9px; }
+.ft-tempo-dialog header { justify-content:space-between; }
+.ft-tempo-dialog .ft-tempo-source { margin:4px 0 14px; color:#bbc4cd; overflow-wrap:anywhere; }
+.ft-tempo-dialog .ft-tempo-status { margin:8px 0; color:#d3dde4; white-space:pre-line; }
+.ft-tempo-dialog section { border-top:1px solid #3d434b; padding:14px 0 0; margin:13px 0 0; }
+.ft-tempo-dialog .ft-tempo-options { display:grid; gap:8px; }
+.ft-tempo-dialog label { color:inherit; font:inherit; }
+.ft-tempo-dialog input[type=radio],.ft-tempo-dialog input[type=checkbox],.ft-tempo-dialog input[type=range] { accent-color:#95d5ce; }
+.ft-tempo-dialog :is(button,input[type=number]) { border:1px solid #565d68; border-radius:5px; padding:5px 10px; color:inherit; background:#30353d; font:inherit; line-height:1.4; height:auto; width:auto; cursor:pointer; }
+.ft-tempo-dialog input[type=number] { cursor:text; width:64px; }
+.ft-tempo-dialog button:hover:not(:disabled) { background:#414851; }
+.ft-tempo-dialog button[aria-pressed=true],.ft-tempo-dialog button.ft-tempo-primary { background:#b2e1d8; color:#142425; border-color:#b2e1d8; font-weight:600; }
+.ft-tempo-dialog button.ft-tempo-primary:hover:not(:disabled),.ft-tempo-dialog button[aria-pressed=true]:hover:not(:disabled) { background:#c4ece4; }
+.ft-tempo-dialog button:disabled { opacity:.45; cursor:default; }
+.ft-tempo-dialog :focus-visible { outline:2px solid #b2e1d8; outline-offset:2px; }
+.ft-tempo-dialog .ft-tempo-row { flex-wrap:wrap; }
+.ft-tempo-dialog .ft-tempo-clock { font-variant-numeric:tabular-nums; color:#b9c1cc; font-size:12px; }
+.ft-tempo-dialog input[type=range] { flex:1; min-width:60px; width:100%; }
+.ft-tempo-dialog .ft-tempo-seek { margin-top:10px; }
+.ft-tempo-dialog .ft-tempo-meter { margin-left:auto; }
+.ft-tempo-dialog summary { cursor:pointer; color:#c0d9d7; }
+.ft-tempo-dialog output { color:inherit; }
+.ft-tempo-dialog .ft-tempo-notice { color:#e6ceaa; margin:8px 0 0; white-space:pre-line; }
+.ft-tempo-dialog .ft-tempo-summary { font-size:17px; font-weight:600; margin:2px 0 8px; }
+.ft-tempo-dialog .ft-tempo-segments { max-height:140px; overflow:auto; font-size:13px; font-variant-numeric:tabular-nums; padding:3px 0; }
+.ft-tempo-dialog .ft-tempo-segments button { display:block; text-align:left; background:transparent; border:0; padding:3px 4px; font-size:13px; }
+.ft-tempo-dialog footer { margin-top:18px; justify-content:flex-end; flex-wrap:wrap; }
+.ft-tempo-dialog .ft-tempo-note { color:#bec6cf; margin:5px 0 0; font-size:13px; }
+.ft-tempo-dialog [role=tablist] { display:flex; gap:2px; margin:14px 0; border-bottom:1px solid #454c57; }
+.ft-tempo-dialog [role=tab] { border:0; border-bottom:2px solid transparent; border-radius:3px 3px 0 0; padding:6px 12px; background:transparent; color:#bcc5d0; }
+.ft-tempo-dialog [role=tab][aria-selected=true] { border-bottom-color:#9cd9cf; color:#c7ede5; }
+.ft-tempo-dialog .ft-reference-picker { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:8px 0; }
+.ft-tempo-dialog select { max-width:100%; min-width:0; color:inherit; background:#30353d; border:1px solid #565d68; padding:5px 8px; border-radius:5px; font:inherit; }
+
+.ft-tempo-dialog [role=tabpanel][data-analysis-ready] .ft-tempo-source { margin-bottom:6px; }
+.ft-tempo-dialog [data-analysis-ready] section { margin-top:8px; padding-top:8px; }
+.ft-tempo-dialog [data-analysis-ready] footer { margin-top:10px; }
+.ft-tempo-dialog [data-analysis-ready] .ft-tempo-status:empty { display:none; }
+.ft-tempo-dialog .ft-analysis-details { flex:1; min-width:0; }
+.ft-tempo-dialog .ft-analysis-details[open] { flex-basis:100%; }
+.ft-tempo-dialog .ft-analysis-details > summary { width:fit-content; }
+.ft-tempo-dialog .ft-analysis-details > :not(summary,[hidden]) { margin:5px 0; }
+.ft-tempo-dialog [data-analysis-ready] [data-impact] { margin:6px 0; font-size:13px; }

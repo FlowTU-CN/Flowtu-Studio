@@ -45,6 +45,7 @@ import {timelinePosition,seekTimeline} from "@/flowtu/timeline-seek"
 import {installEnvelopeEditing,isEnvelopeTrack} from "@/flowtu/EnvelopeTools"
 import {loopTimelineSelection} from "@/flowtu/timeline-selection"
 import {installRangeSelection} from "@/flowtu/RangeSelection"
+import {installStretchGesture} from "@/flowtu/StretchGesture"
 
 const className = Html.adoptStyleSheet(css, "RegionsArea")
 
@@ -89,6 +90,7 @@ export const RegionsArea = ({lifecycle, service, manager, scrollModel, scrollCon
     )
     TourAnchors.registerRect(lifecycle, element, () => firstTrackRect(element, manager), "regions")
     const capturing: ElementCapturing<RegionCaptureTarget> = RegionCapturing.create(element, manager, range, project.audioUnitFreeze)
+    lifecycle.own(installStretchGesture(element, service, manager, range, capturing))
     installCrossfadeZones(element, manager, range, lifecycle)
     const isEnvelopeStroke = installEnvelopeEditing(element, service, capturing, range, manager, lifecycle)
     installRangeSelection(element, service, capturing, range, manager, lifecycle)
@@ -306,6 +308,10 @@ export const RegionsArea = ({lifecycle, service, manager, scrollModel, scrollCon
         }, {passive: false}),
         installCursor(element, capturing, {
             get: (target: Nullable<RegionCaptureTarget>, event: CursorEvent) => {
+                if (editingTool.getValue() === 'stretch') {
+                    markerPosition.setValue(null)
+                    return target?.type === 'region' && target.region.type === 'audio-region' ? 'ew-resize' : null
+                }
                 const track = target?.type === "track" ? target.track.trackBoxAdapter : target?.region.trackBoxAdapter.unwrapOrUndefined()
                 if (editingTool.getValue() === 'select' && track && isEnvelopeTrack(track)) {
                     markerPosition.setValue(null)

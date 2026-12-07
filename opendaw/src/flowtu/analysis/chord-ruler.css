@@ -1,0 +1,36 @@
+/* Migrated from FlowTU Studio Beta 1.0.0-beta.1; native dependencies are supplied by analysis-native.ts. */
+.ft-chord-ruler {
+  position: relative;
+  flex: 0 0 23px;
+  min-width: 0;
+  overflow: hidden;
+  box-shadow: inset 0 -1px #304449;
+  background: #16232a;
+  color: #d7eee9;
+  font: 11px/18px system-ui,sans-serif;
+}
+.ft-chord-ruler .ft-chord-marker {
+  position: absolute;
+  top: 2px;
+  height: 18px;
+  box-sizing: border-box;
+  overflow: hidden;
+  white-space: nowrap;
+  text-indent: 4px;
+  border-left: 1px solid #83b7a8;
+  box-shadow: inset -1px 0 #182b2e;
+  background: #2e4847;
+  font-weight: 600;
+}
+.ft-chord-ruler .ft-chord-start,
+.ft-ruler-labels .ft-chord-analyze {
+  background: transparent;
+  border: 0;
+  padding: 0 4px;
+  color: #a8cfc5;
+  font: inherit;
+  cursor: pointer;
+}
+.ft-chord-ruler .ft-chord-start { height: 22px; padding-inline: 7px; }
+.ft-chord-ruler .ft-chord-start:hover,
+.ft-ruler-labels .ft-chord-analyze:hover { color: #e8fff7; text-decoration: underline; }

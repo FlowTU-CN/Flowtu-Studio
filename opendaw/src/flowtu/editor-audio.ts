@@ -59,7 +59,7 @@ export function installAudioEditorTools(canvas:HTMLCanvasElement,project:Project
     const hint=()=>{
         const mode=editingTool.getValue()
         delete canvas.dataset.fadeHandle
-        canvas.style.cursor=mode==='cut'?'crosshair':mode==='range'?'text':mode==='trim'?'ew-resize':mode==='fade'?'crosshair':mode==='erase'?'not-allowed':'default'
+        canvas.style.cursor=mode==='cut'?'crosshair':mode==='range'?'text':mode==='trim'?'ew-resize':mode==='fade'?'crosshair':mode==='erase'||mode==='stretch'?'not-allowed':'default'
         if (keyProfile() !== 'flowtu') {
             const keys = [toolKeyLabel('select') + ' Smart', toolKeyLabel('range') + ' Range', splitKeyLabel() + ' Split', 'Space Play']
             notice.title = keys.join(' · '); tell(notice.title); return
@@ -159,6 +159,7 @@ export function installAudioEditorTools(canvas:HTMLCanvasElement,project:Project
     const pointerdown=(event:PointerEvent)=>{
         if(event.button!==0||event.altKey||event.metaKey||event.ctrlKey)return
         event.preventDefault();event.stopImmediatePropagation();cancelDrag?.()
+        if(editingTool.getValue()==='stretch')return
         run(()=>{
             const restoreSelection = rememberTimelineSelection(project)
             focus()

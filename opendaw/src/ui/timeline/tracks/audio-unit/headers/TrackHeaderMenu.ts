@@ -25,6 +25,7 @@ import {GlobalShortcuts} from "@/ui/shortcuts/GlobalShortcuts"
 import {MenuItems} from "@/ui/devices/menu-items"
 import {trackFolderMenu} from "@/flowtu/track-folders"
 import {trackHeightMenu} from "../TrackHeight"
+import {analysisMenuItems} from "@/flowtu/analysis-native"
 
 // The unit's menu. `optTrackBoxAdapter` is empty on the synthetic unit lane (a unit without a notes/audio
 // track), where only the track-scoped entries drop out — everything else acts on the unit and stays reachable.
@@ -48,6 +49,7 @@ export const installTrackHeaderMenu = (service: StudioService,
         procedure(item)
     }
     return parent.addMenuItem(
+        ...optTrackBoxAdapter.mapOr(track=>analysisMenuItems(service,{track}),[]),
         ...(rename ? [MenuItem.default({label: tr("Rename…"), shortcut: "F2"}).setTriggerProcedure(guarded(rename))] : []),
         ...optTrackBoxAdapter.mapOr(track => [
             ...([TrackType.Audio, TrackType.Notes].includes(track.type) ? [

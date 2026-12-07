@@ -8,7 +8,9 @@ import {openReplacement} from './RangeReplacement'
 import {UUID} from '@opendaw/lib-std'
 import {cutWithCrossfade} from "./crossfades"
 import {StudioService} from '../service/StudioService'
-import {AudioUnitBoxAdapter,UnionAdapterTypes} from '@opendaw/studio-adapters'
+import {AudioRegionBoxAdapter,AudioUnitBoxAdapter,UnionAdapterTypes} from '@opendaw/studio-adapters'
+import {openAudioTransform} from './AudioTransformDialog'
+import {audioTransformLabels, type AudioTransform} from './audio-transform'
 import {editingTool,toolHints,type EditingTool} from './editing-state'
 import {installEnvelopeTools} from './EnvelopeTools'
 import './editing-toolbar.css'
@@ -59,6 +61,7 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
     const modes: {id: EditingTool, label: string, icon: string}[] = [
         {id:'select', label:'Smart', icon:'M5 3v17l5-5 4 6 3-2-4-6 7-1Z'},
         {id:'trim', label:'Trim', icon:'M8 3v18M16 3v18M2 12h4m-4 0 3-3m-3 3 3 3m17-3h-4m4 0-3-3m3 3-3 3'},
+        {id:'stretch', label:'Time Stretch', icon:'M3 5v14m18-14v14M5 12h14m-11-3-3 3 3 3m8-6 3 3-3 3'},
         {id:'range', label:'Range selection', icon:'M5 5v14h14V5ZM2 9v6m20-6v6'},
         {id:'cut', label:'Blade', icon:'M8.5 8.5 20 20M8.5 15.5 20 4M9 6.5a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0ZM9 17.5a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0Z'},
         {id:'fade', label:'Fade', icon:'M3 19 14 5h7M3 19h18'},
@@ -124,6 +127,15 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
     button('Paste',paste)
     button('Split at Cursor',()=>{const regions=editable().filter(UnionAdapterTypes.isLoopableRegion),position=service.engine.position.getValue();if(!regions.some(r=>r.position<position&&r.complete>position))throw new Error('Place the playhead inside the selected clips to split them.');service.project.editing.modify(()=>regions.forEach(r=>cutWithCrossfade(service.project, r,position,true)),true)},true)
     button('Duplicate',()=>duplicateRegions(service.project,editable()),true)
+    const transformButtons = (Object.keys(audioTransformLabels) as AudioTransform[]).map(kind => {
+        const control = document.createElement('button')
+        control.type = 'button'; control.disabled = true
+        control.textContent = audioTransformLabels[kind]
+        control.dataset.editAction = audioTransformLabels[kind]
+        control.onclick = () => openAudioTransform(service, kind, selected().filter(region => region instanceof AudioRegionBoxAdapter))
+        commands.append(control)
+        return control
+    })
     button('Delete',()=>{if(editEnvelopeRange(service.project,'delete'))return;if(getAudioRange(service.project)){performAudioRangeEdit(service.project,'delete');return}const regions=editable();service.project.editing.modify(()=>regions.forEach(r=>deleteScoringRegion(service.project,r)),true)},true)
     const loop = button('Loop Selection',()=>{loopTimelineSelection(service.project)})
     const undo=button('Undo',()=>service.project.editing.undo()),redo=button('Redo',()=>service.project.editing.redo())
@@ -210,9 +222,13 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
     let selectionSignature = ''
     const timer = setInterval(() => {
         refreshEditor()
-        if (!service.hasProfile) return
+        if (!service.hasProfile) {
+            transformButtons.forEach(control => {control.disabled = true})
+            return
+        }
         const project = service.project, list = selected(), explicit = getExplicitTimelineSelection(project)
         const timelineOnly = explicit && !explicit.track
+        for (const control of transformButtons) control.disabled = !list.some(region => region instanceof AudioRegionBoxAdapter) || !!timelineOnly
         loop.disabled = !getTimelineSelection(project)
         replace.disabled=(explicit?.tracks?.length ?? 0)>1 || !list.length && !explicit?.track
         actions.panel.querySelectorAll<HTMLButtonElement>('[data-selection]').forEach(button => {

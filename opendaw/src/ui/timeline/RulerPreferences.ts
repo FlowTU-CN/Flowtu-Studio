@@ -1,17 +1,18 @@
 import {FRAME_RATES} from "@/flowtu/time-format"
 
 export const rulerNames = {
+    chords: "Chords",
     loop: "Work Area / Loop", notes: "Notes", seconds: "Seconds", timecode: "Timecode",
     samples: "Samples", user: "User frame rate"
 } as const
 export type RulerId = keyof typeof rulerNames
-export type ClockRulerId = Exclude<RulerId, "loop" | "notes">
+export type ClockRulerId = Exclude<RulerId, "loop" | "notes" | "chords">
 const storageKey = "flowtu.arrangementRulers.v1"
 
 // Ruler visibility is a workstation preference. Notes themselves are part of the project.
 export class RulerPreferences extends EventTarget {
     readonly visible: Record<RulerId, boolean> = {
-        loop: true, notes: false, seconds: true, timecode: true, samples: false, user: false
+        chords:false, loop: true, notes: false, seconds: true, timecode: true, samples: false, user: false
     }
     userRate = "60"
 

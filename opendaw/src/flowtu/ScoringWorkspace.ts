@@ -19,6 +19,7 @@ import {installCreationFieldSizes} from './creation-field-sizes'
 import type {AudioTimeRange} from './audio-range'
 import {projectExtent, projectDurationSeconds} from './work-area'
 import {createVideoTransport} from './VideoTransport'
+import {installProjectMonitor} from './ProjectMonitor'
 import {navigateTransport} from './transport-navigation'
 import transportCSS from './video-transport.css?inline'
 import {createAssetLibrary} from './AssetLibrary'
@@ -116,6 +117,7 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
     const clock = stage.querySelector<HTMLElement>('.ft-score-readout')!
     const clockUnit = stage.querySelector<HTMLElement>('.ft-score-detached small')!
     const monitor = stage.parentElement!
+    const projectMonitor = installProjectMonitor(stage, service)
     const players = new Set<ReturnType<typeof createVideoTransport>>()
     let fillPicture = false
     const start = root.querySelector<HTMLInputElement>('[data-field=start]')!, end = root.querySelector<HTMLInputElement>('[data-field=end]')!
@@ -147,6 +149,7 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
     const position = () => service.hasProfile ? service.project.tempoMap.ppqnToSeconds(timelinePosition(service.project)) : 0
     const updateClock = () => {
         if (disposed || ((!active || collapsed) && players.size < 2)) return
+        projectMonitor.refresh(active && !collapsed)
         const seconds = position()
         const contentEnd = service.hasProfile ? projectDurationSeconds(service.project) : 0
         const maximum = contentEnd > 0 ? contentEnd : 8
@@ -518,6 +521,7 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
     }
     const refresh = () => {
         if (disposed) return
+        projectMonitor.refresh(active && !collapsed)
         refreshRetrieval()
         const external = api.isVideoWindowOpen(), info = api.getVideo()
         const monitorState = external ? 'clock' : info.name ? 'picture' : 'empty'
@@ -725,6 +729,7 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
     window.addEventListener('keydown', markKey, true)
     const timer = setInterval(refresh, 200)
     return {setComposerActive:composer.setActive, showAssets() {if (collapsed) open(); library.refresh(); showMedia(true)}, markCueAtPlayhead: markCue, open, restoreMode, refreshVideo, attachTransport, dispose() {
+        projectMonitor.dispose()
         cloudPanel?.dispose()
         retrievers.melodyArrangement.clear(); retrievers.emotionStyle.clear()
         composer.dispose()

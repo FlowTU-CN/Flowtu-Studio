@@ -1,0 +1,7 @@
+/* Migrated from FlowTU Studio Beta 1.0.0-beta.1; native dependencies are supplied by analysis-native.ts. */
+.ft-tempo-dialog [data-chords] { list-style:none; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); padding:7px 0; margin:10px 0; max-height:200px; overflow:auto; border-block:1px solid #454c57; }
+.ft-tempo-dialog [data-chords] li { display:flex; align-items:center; gap:9px; padding:2px 0; font-variant-numeric:tabular-nums; }
+.ft-tempo-dialog [data-chords] strong { overflow-wrap:anywhere; }
+.ft-tempo-dialog [data-chords] span,.ft-tempo-dialog [data-impact] { color:#bbc4cd; }
+.ft-tempo-dialog [data-key-summary] { margin:0 0 6px; font-weight:600; }
+.ft-tempo-dialog [data-key-regions] ul { list-style:none; margin:4px 0; padding:0; max-height:130px; overflow:auto; color:#bbc4cd; font-variant-numeric:tabular-nums; }

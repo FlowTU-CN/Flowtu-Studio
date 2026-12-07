@@ -1,0 +1,17 @@
+.ft-project-monitor-tabs {display:flex; gap:4px; padding-bottom:5px; min-width:0; overflow-x:auto; scrollbar-width:thin}
+.ft-score .ft-project-monitor-tabs button {flex:none; padding:4px 8px; font-size:11px; white-space:nowrap}
+.ft-project-monitor-tabs [aria-selected="true"] {background:#24425c; color:#ecf5ff; border-color:#5e89a9}
+.ft-score-stage[data-project-monitor-view]:not([data-project-monitor-view="video"]) {container-type:size}
+.ft-score-stage[data-project-monitor-view]:not([data-project-monitor-view="video"]) > :is(video,.ft-score-empty,.ft-score-detached) {display:none}
+.ft-project-monitor-panel,.ft-project-monitor-mixer {position:absolute; inset:0; min-width:0; min-height:0}
+.ft-project-monitor-panel [hidden],.ft-project-monitor-panel[hidden] {display:none!important}
+.ft-project-monitor-clock {height:100%; display:grid; place-content:center; justify-items:center; gap:8px; color:#c9d8e6}
+.ft-project-monitor-clock output {font:400 clamp(16px,min(10cqw,45cqh),88px)/1 ui-monospace,monospace; white-space:nowrap; font-variant-numeric:tabular-nums}
+.ft-project-monitor-clock small {color:#8da9c2; font:500 11px/1.2 ui-monospace,monospace}
+.ft-project-monitor-mixer {overflow:auto}
+.ft-project-monitor-mixer .monitor-mixer.compact-mixer {height:100%; min-height:116px}
+.ft-project-monitor-mixer .monitor-mixer.compact-mixer > .channel-strips-wrapper > .channel-strips > .compact {
+    grid-template-rows:16px 24px minmax(0,1fr)
+}
+.ft-monitor-pan {grid-column:span 2; display:grid; place-items:center; min-height:0}
+.ft-monitor-pan [data-ft-knob] {width:22px; height:22px}

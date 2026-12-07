@@ -481,7 +481,7 @@ function mountTouchTimeline(service: StudioService, project: Project, timelineHe
         selectedId=applyLiteToolbarEdit(p,selectedId,action as LiteClipAction,pulse);schedule()
     }
     function updateMenu(){
-        const selected=copyDrag?tr('Copy on drag'):tr(({select:'Smart',range:'Range selection',cut:'Blade',trim:'Trim',fade:'Fade',mute:'Mute',erase:'Erase'} as const)[editingTool.getValue()])
+        const selected=copyDrag?tr('Copy on drag'):tr(({select:'Smart',range:'Range selection',cut:'Blade',trim:'Trim',stretch:'Time Stretch',fade:'Fade',mute:'Mute',erase:'Erase'} as const)[editingTool.getValue()])
         operations.options[0].textContent=tr('Edit')+' · '+selected
     }
     function updateEditButtons(position:number) {

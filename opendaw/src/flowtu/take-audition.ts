@@ -8,13 +8,19 @@ import type {StudioService} from '../service/StudioService'
 import {readScoring, takeMembers, takeRegion} from './scoring-model'
 
 export async function renderAsset(project: Project, id: string, sampleRate: number, signal: AbortSignal, parts: readonly string[] = [id],
-                                  range?: {start:number; end:number}, dry = false): Promise<AudioData> {
+                                  range?: {start:number; end:number}, dry = false,
+                                  prepare?: (region: AudioRegionBoxAdapter) => void): Promise<AudioData> {
     const region = takeRegion(project, id)
     if (!region) throw new Error('This asset is no longer in the project.')
     const copy = project.copy()
     try {
         const fragments = parts.flatMap(part => takeRegion(copy,part) ?? [])
-        copy.editing.modify(()=>prepareStoredAudition(copy,fragments))
+        copy.editing.modify(() => {
+            prepareStoredAudition(copy, fragments)
+            if (prepare) for (const fragment of fragments) {
+                if (fragment instanceof AudioRegionBoxAdapter) prepare(fragment)
+            }
+        })
         const job = AudioBounce.collectJobs(fragments, true, false)[0]
         if (!job) throw new Error('This asset is no longer in the project.')
         AudioBounce.prepareCopy(copy, job)

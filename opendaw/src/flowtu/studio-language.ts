@@ -8,6 +8,7 @@ import {workspaceMessages} from './workspace-messages'
 
 import {guideMessages} from './guide-messages'
 import {editingMessages} from './editing-messages'
+import {analysisMessages,analysisTaskMessages} from './analysis-messages'
 
 export const studioLanguages = {
     en: 'English', 'zh-CN': '简体中文', es: 'Español', pt: 'Português', ja: '日本語', ko: '한국어'
@@ -15,7 +16,7 @@ export const studioLanguages = {
 export type StudioLanguage = keyof typeof studioLanguages
 const locales = Object.keys(studioLanguages) as StudioLanguage[]
 const storageKey = 'flowtu.studio.language'
-const messages = new Map([studioMessages, workspaceMessages, editingMessages, guideMessages, nativeMessages, routingDeleteMessages, litePanelMessages, liteMessages, projectLibraryMessages].join('\n').split('\n').map(row => {
+const messages = new Map([analysisMessages, analysisTaskMessages, studioMessages, workspaceMessages, editingMessages, guideMessages, nativeMessages, routingDeleteMessages, litePanelMessages, liteMessages, projectLibraryMessages].join('\n').split('\n').map(row => {
     const words = row.split('|')
     if (words.length !== locales.length) throw new Error('Incomplete Studio translation: ' + words[0])
     return [words[0], words] as const

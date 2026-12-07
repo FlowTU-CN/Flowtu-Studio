@@ -223,6 +223,52 @@ The Smart tool divides audio clips into editing zones: upper waveform/title for 
 
 Validation includes real native graph range splitting/deletion/paste/undo, preservation of source offsets and gaps, unchanged project bytes after copying, floating-video pointer-event wiring and preservation of media state. This is not browser-layout, audible playback or real-mouse validation: the browser testing connection was unavailable during this update.
 
+### Beta audio analysis migration (first batch, 2026-12-04)
+
+The current source tree remains the baseline. The Beta chord, tempo-calibration and MIDI modules live in `opendaw/src/flowtu/analysis/`; `analysis-native.ts` supplies public SDK classes and the existing native audio renderer. Fixed-hash imports and calls to the old local Python routes have been removed. The native analysis progress/history view uses the Beta trace data without requiring the separate Vue host; the full Vue Loom visualization and FlowDeck round trip are not part of this batch.
+
+### FlowDeck 与 Studio 同源交接
+
+宿主与 Studio 共享站点 origin。从宿主引用或同步 `opendaw/src/flowtu/flowdeck-transfer.ts`，用 `createStudioLaunch(transfer)` 生成 `/studio/create?mode=pro&flowdeck=<uuid>`，再在同一标签页导航。宿主先用现有授权流程取得音频 Blob，交接时提供 `projectKey`、`selected`、`studioScope`、`clips`、按片段 ID 索引的 `files`、`fullLengthIds` 和 `returnUrl`。登录工程提供当前 `accountId`。`viewport` 可选，`track.sourceKey` 可以使用稳定的音频版本 ID，便于签名 URL 刷新后继续编辑。
+
+启动记录只在同源 IndexedDB 中，查询串只携带临时 UUID。Studio 返回前按账号、工程和节点或编排范围保存完整工程快照。同一范围的多个标签页用快照版本检查冲突。宿主调用 `readStudioReturn(projectKey, accountId)`，在当前工程应用片段的起点、源裁剪区间和删除标记，成功写入后调用 `acknowledgeStudioReturn(projectKey, accountId)`。复杂拉伸、变调、倒放和新增 MIDI 随 Studio 快照恢复。宿主需要保留原有音源和自己的工程编辑语义。
+
+仅作为原始素材入口的宿主可传 `preserveStudioEdits: true`。该模式回传节点与视口供宿主定位。音源版本标识相同时，Studio 快照保留位移、裁剪与删除，宿主无需改写节点数据。音源或宿主选段发生变化时，宿主更新 `track.sourceKey`。
+
+### DAW 工程导出
+
+从 Studio 的「文件 → 导出到 DAW…」可以生成 Cubase DAWproject 或附带独立 Audio 文件夹的 ZIP。交换文件包含可编辑音频／MIDI、速度、拍号、源素材及 48 kHz／24 位的立体声轨道和主混音。效果器和特殊音频处理通过轨道渲染保留听感。仍可用「导出工程副本」保留 Studio 原生工程。
+
+Logic Pro 和 Pro Tools 共用同源 AAF 转换接口。部署独立转换服务并接通 `POST /api/daw-exchange/aaf` 后，构建时设置 `VITE_FLOWTU_AAF_EXPORT=true`。该路由接收未压缩 `application/zip`，包含 `tracks.json`、`0.wav`、`1.wav` 等从工程零点对齐的立体声 PCM 文件，返回 AAF 二进制。前端打包 AAF、主混音和独立 MIDI。站点转换服务负责鉴权和资源限制。
+
+All six analysis features use the draft product-ext task contract in `studio-audio-analysis.ts`: capability lookup, 44.1 kHz PCM16 WAV upload, idempotent submission, polling and independent cancellation. Neural Demux downloads and validates four aligned WAVs before creating tracks as one undo step. AI BPM uses server results and capability-driven menu visibility. Chord and MIDI writeback retain source-time anchors; source/project/account changes invalidate pending results. Existing video analysis and generated-audio placement remain in place.
+
+**The business routes have not been verified against a deployed backend.** The handoff does not define the capability JSON structure, so this is the explicit frontend draft to confirm with product-ext:
+
+```json
+{
+  "ok": true,
+  "data": {
+    "capabilities": [
+      {"kind":"chords","enabled":true},
+      {"kind":"tempo","enabled":true},
+      {"kind":"midi","mode":"direct","enabled":true},
+      {"kind":"midi","mode":"stems","enabled":true},
+      {"kind":"stem_separation","model":"htdemucs","enabled":true},
+      {"kind":"stem_separation","model":"htdemucs-jx","enabled":true},
+      {"kind":"bpm_detection","enabled":true}
+    ],
+    "limits":{"maxAudioBytes":536870912,"maxDurationSeconds":3600,"pollIntervalMs":3000,"maxWaitSeconds":1200}
+  }
+}
+```
+
+These limits are frontend fallback bounds, not confirmed backend quotas. Unknown or unavailable capability responses do not enable analysis. Upload is never automatically retried; submission retries retain the request body and clientRequestId. Page departure retires a known task with a best-effort keepalive DELETE. Task keys remain in the running session; automatic task restoration after refresh is not implemented. Final error codes, billing, upload limits, task lifetime and signed-download expiry still require backend confirmation.
+
+The supplied GM preset catalogue and license notices are included under `opendaw/public/sounds/`. The handoff omits `sounds/dettato-gm.sf2`; install the matching bank at that path to enable its automatic sound assignment. Existing project SoundFonts can also provide matching sounds. When no matching sound is available, MIDI preview/download remain available and importing tracks is disabled; no substitute instrument is silently assigned.
+
+Validation and the exact local operation chain are recorded in section 二十三 of `1124期后端联调清单-Flowtu Studio.md`. This batch uses mock task responses; it is not a real inference-service acceptance test.
+
 ### Self-hosted instrument and effect library
 
 The build ships the stock instrument and effect processors in `dist/wasm-engine/wasm/plugins/` and the Tubular factory cartridges in `dist/tubular/`. Serve the entire dist directory on your own host to load these from the Studio origin.

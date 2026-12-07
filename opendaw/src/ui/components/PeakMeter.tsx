@@ -32,6 +32,7 @@ export const PeakMeter = ({lifecycle, peaks, channelWidthInEm, channelOffsetInEm
     const animation = lifecycle.own(new Terminator())
     lifecycle.own(Html.watchResize(element, () => {
         if (!element.isConnected) {return}
+        animation.terminate()
         Html.empty(element)
         const computedStyle = getComputedStyle(element)
         const emInPixels = parseFloat(computedStyle.fontSize)
@@ -46,6 +47,7 @@ export const PeakMeter = ({lifecycle, peaks, channelWidthInEm, channelOffsetInEm
         const width = barsWidth + paddingInPX + emInPixels
         const height = element.clientHeight
         const trackHeight = height - paddingInPX * 2
+        if (trackHeight <= 0) {return}
         const backgroundGradientID = Html.nextID()
         const backgrounds: Array<SVGRectElement> = Arrays.create(channelIndex => {
             const x = (channelWidthPX + channelOffsetPX) * channelIndex + paddingInPX
@@ -128,7 +130,6 @@ export const PeakMeter = ({lifecycle, peaks, channelWidthInEm, channelOffsetInEm
                 </g>}
             </svg>
         )
-        animation.terminate()
         animation.own(AnimationFrame.add(() => {
             const now = Date.now()
             peaks.forEach((db: number, index: int) => {
