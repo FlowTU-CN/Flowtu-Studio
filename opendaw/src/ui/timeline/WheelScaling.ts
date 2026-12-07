@@ -1,6 +1,7 @@
 import {clamp} from "@opendaw/lib-std"
 import {Events} from "@opendaw/lib-dom"
 import {StudioPreferences, TimelineRange} from "@opendaw/studio-core"
+import {timelineZoomAnchor} from "@/flowtu/timeline-zoom"
 
 export namespace WheelScaling {
     const DeltaModeToPixels: ReadonlyArray<number> = [1.0, 33.0, 400.0]
@@ -26,18 +27,19 @@ export namespace WheelScaling {
         return delta / calibration.quantum * StepPerTick * speed
     }
 
-    export const apply = (element: Element, range: TimelineRange, event: WheelEvent): void => {
+    export const apply = (element: Element, range: TimelineRange, event: WheelEvent, playhead?: number): void => {
         const rect = element.getBoundingClientRect()
         // Before the first layout pass the range has no width yet, which maps any x far outside
         // the visible interval and makes scaleBy jump away from the pointer.
-        const anchor = clamp(range.xToValue(event.clientX - rect.left), range.min, range.max)
+        const anchor = playhead === undefined ? clamp(range.xToValue(event.clientX - rect.left), range.min, range.max)
+            : timelineZoomAnchor(range, playhead)
         range.scaleBy(scaleOf(event), anchor)
     }
 
-    export const install = (element: Element, range: TimelineRange) =>
+    export const install = (element: Element, range: TimelineRange, playhead?: () => number) =>
         Events.subscribe(element, "wheel", (event: WheelEvent) => {
             event.preventDefault()
-            apply(element, range, event)
+            apply(element, range, event, playhead?.())
         }, {passive: false})
 }
 

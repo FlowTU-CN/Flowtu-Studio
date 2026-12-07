@@ -6,6 +6,7 @@ import {formatTimelineTime, getFrameRate} from "@/flowtu/time-format"
 import {timeSettings} from "@/flowtu/time-settings"
 import "./TimelineNotes.css"
 import {WheelScaling} from "./WheelScaling"
+import {timelinePosition} from "@/flowtu/timeline-seek"
 
 type TimelineNote = {pulse: number, text: string}
 const origin = "flowtu:timeline-notes:v1"
@@ -105,7 +106,7 @@ export function createNotesLane(project: Project, range: TimelineRange, lifecycl
     lane.ondblclick = e => {
         if (e.target === lane) {editTimelineNote(project, range.xToUnit(e.clientX - lane.getBoundingClientRect().left), lifecycle)}
     }
-    lifecycle.ownAll(range.subscribe(request), Html.watchResize(lane, request), WheelScaling.install(lane, range),
+    lifecycle.ownAll(range.subscribe(request), Html.watchResize(lane, request), WheelScaling.install(lane, range, () => timelinePosition(project)),
         MetaData.catchupAndSubscribe(project.rootBox, origin, () => {notes = read(project); request()}))
     return lane
 }

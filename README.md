@@ -239,11 +239,11 @@ The current source tree remains the baseline. The Beta chord, tempo-calibration 
 
 从 Studio 的「文件 → 导出到 DAW…」可以生成 Cubase DAWproject 或附带独立 Audio 文件夹的 ZIP。交换文件包含可编辑音频／MIDI、速度、拍号、源素材及 48 kHz／24 位的立体声轨道和主混音。效果器和特殊音频处理通过轨道渲染保留听感。仍可用「导出工程副本」保留 Studio 原生工程。
 
-Logic Pro 和 Pro Tools 共用同源 AAF 转换接口。部署独立转换服务并接通 `POST /api/daw-exchange/aaf` 后，构建时设置 `VITE_FLOWTU_AAF_EXPORT=true`。该路由接收未压缩 `application/zip`，包含 `tracks.json`、`0.wav`、`1.wav` 等从工程零点对齐的立体声 PCM 文件，返回 AAF 二进制。前端打包 AAF、主混音和独立 MIDI。站点转换服务负责鉴权和资源限制。
+Logic Pro 和 Pro Tools 共用同源的 `POST /api/e/me/studio/daw-exchange/aaf`。在已接通转换服务的环境，构建时设置 `VITE_FLOWTU_AAF_EXPORT=true`。该路由接收未压缩 `application/zip`，包含 `tracks.json`、`0.wav`、`1.wav` 等从工程零点对齐的立体声 PCM 文件，返回 AAF 二进制。前端打包 AAF、主混音和独立 MIDI。站点转换服务负责鉴权和资源限制。
 
 All six analysis features use the product-ext task flow in `studio-audio-analysis.ts`. The client reads capabilities, uploads 44.1 kHz PCM16 WAV, submits tasks idempotently, polls, and cancels with an independent request. Neural Demux validates four aligned WAVs before creating tracks as one undo step. AI BPM uses server results and capability-driven menu visibility. Chord and MIDI writeback retain source-time anchors. Source, project or account changes invalidate pending results.
 
-The test environment returned this capability format on 2026-12-07. Each of the six entries had `enabled: false`.
+This is the capability format captured before the six entries were enabled in test. The client uses the current response to determine availability.
 
 ```json
 {
@@ -265,7 +265,7 @@ The test environment returned this capability format on 2026-12-07. Each of the 
 
 Studio uses the server's upload limit, per-mode duration and minimum sample rate, and polling settings. Unsupported capability responses leave these actions unavailable. Upload attempts are single-shot. Submission retries retain the request body and clientRequestId. Page departure retires a known task with a best-effort keepalive DELETE. Task restoration after refresh, live task responses, billing and signed-download expiry remain outside this validation.
 
-The supplied GM preset catalogue and license notices are included under `opendaw/public/sounds/`. The handoff omits `sounds/dettato-gm.sf2`; install the matching bank at that path to enable its automatic sound assignment. Existing project SoundFonts can also provide matching sounds. When no matching sound is available, MIDI preview/download remain available and importing tracks is disabled; no substitute instrument is silently assigned.
+The supplied GM bank, preset catalogue and license notices are included under `opendaw/public/sounds/`. Existing project SoundFonts can also provide matching sounds. When no matching sound is available, MIDI preview and download remain available and importing tracks is disabled.
 
 Section 二十三 of `1124期后端联调清单-Flowtu Studio.md` records the simulated task and project writeback checks. Live task acceptance depends on enabling the capabilities on test.
 

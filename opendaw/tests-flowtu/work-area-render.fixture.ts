@@ -135,6 +135,19 @@ assert.equal(wet.numberOfFrames, dry.numberOfFrames)
 assert.ok(dry.frames[0].slice(0,512).some(s=>Math.abs(s)>1e-4), 'note active before In is audible at In')
 assert.ok(wet.frames[0].some((s,i) => Math.abs(s-dry.frames[0][i]) > 1e-4))
 assert.deepEqual(new Uint8Array(project.toArrayBuffer()), saved)
+const {encodeProjectArchive, decodeProjectArchive} = await import('../src/flowtu/project-archive')
+const settings = {display: 'time', fps: '25'} as const
+const masterWav = await exportArea(project, wetArea, 'mix', true, signal, () => {})
+const withMaster = await encodeProjectArchive(saved.buffer, 0, settings, [], undefined, undefined, undefined, masterWav)
+const withoutMaster = await encodeProjectArchive(saved.buffer, 0, settings, [])
+const portable = await JSZip.loadAsync(await withMaster.arrayBuffer(), {checkCRC32:true})
+const printedMaster = WavFile.decodeFloats(await portable.file('Master.wav')!.async('arraybuffer'))
+assert.equal(printedMaster.numberOfFrames, wet.numberOfFrames)
+assert.deepEqual(printedMaster.frames[0], wet.frames[0], 'archive contains the wet work-area mix')
+assert.equal((await JSZip.loadAsync(await withoutMaster.arrayBuffer())).file('Master.wav'), null)
+for (const file of [withMaster, withoutMaster]) {
+    assert.deepEqual(new Uint8Array((await decodeProjectArchive(file)).odb), saved, 'both variants reopen the same project')
+}
 const {createRoutingBus, connectRoute, disconnectRoute, routesOf} = await import('../src/flowtu/routing-graph')
 createRoutingBus(project, EffectFactories.Reverb)
 createRoutingBus(project)
@@ -286,7 +299,7 @@ const fetchBefore = globalThis.fetch
 let requests = 0
 try {
     globalThis.fetch = async (input, init) => {
-        assert.equal(input, '/api/daw-exchange/aaf')
+        assert.equal(input, '/api/e/me/studio/daw-exchange/aaf')
         assert.equal(init?.redirect, 'error')
         assert.equal(init?.method, 'POST')
         requests++
@@ -303,14 +316,24 @@ try {
             assert.equal(wav.byteLength, 72000 * 6 + 44, 'tracks are aligned from project zero')
         }
         // Converter test double with the Compound File Binary signature.
-        return new Response(new Uint8Array([208,207,17,224,161,177,26,225,1]))
+        return new Response(new Uint8Array([208,207,17,224,161,177,26,225,1]), {
+            headers: {'Content-Type':'application/octet-stream'}
+        })
     }
     await assert.rejects(exportExchange(roundTrip, 'QA', 'logic', false, AbortSignal.abort(), () => {}), {name:'AbortError'})
     assert.equal(requests, 0)
-    const result = await exportExchange(roundTrip, 'QA', 'logic', false, signal, () => {})
+    const phases: string[] = []
+    const result = await exportExchange(roundTrip, 'QA', 'logic', false, signal, () => {}, phase => phases.push(phase))
     const zip = await JSZip.loadAsync(await result.arrayBuffer(), {checkCRC32:true})
     assert.deepEqual(Object.keys(zip.files), ['QA.aaf','Master.wav','Notes and Tempo.mid','Read me.txt'])
     assert.equal(requests, 1)
+    assert.deepEqual(phases, ['converting','packaging'])
+    globalThis.fetch = async () => {
+        requests++
+        return new Response(null, {status:429,headers:{'Retry-After':'7'}})
+    }
+    await assert.rejects(exportExchange(roundTrip, 'QA', 'protools', false, signal, () => {}), /Try again in 7 seconds/)
+    assert.equal(requests, 2, 'a busy converter must not repeat the upload')
 } finally {globalThis.fetch = fetchBefore; roundTrip.terminate()}
 
 const {parseDeckTransfer} = await import('../src/flowtu/flowdeck-transfer')

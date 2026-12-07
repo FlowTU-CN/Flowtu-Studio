@@ -23,10 +23,56 @@ function modal(title: string) {
     return dialog
 }
 export type SaveLocation = 'device' | 'cloud' | 'file'
-type SaveChoice = {name:string; location:'device'} | {name:string; location:'cloud'; account:string} | {name:string; location:'file'; destination:FileDestination}
+type FileChoice = {destination: FileDestination; includeMaster: boolean}
+type SaveChoice = {name:string; location:'device'} | {name:string; location:'cloud'; account:string} | ({name:string; location:'file'} & FileChoice)
+
+function masterOption(available: boolean) {
+    const label = el('label'), input = el('input')
+    label.className = 'ft-project-master'
+    input.type = 'checkbox'
+    input.name = 'includeMaster'
+    input.checked = available
+    input.disabled = !available
+    label.append(input, document.createTextNode(tr('Include work-area stereo mix (Master.wav) in the project file')))
+    return {label, input}
+}
+
+async function projectDestination(name: string, extension: '.flowtu' | '.zip', previousFile?: FileSystemFileHandle) {
+    return chooseFileDestination(name + (extension === '.zip' ? '.flowtu.zip' : extension), {
+        id: 'flowtu-project', ...(previousFile ? {startIn: previousFile} : {}),
+        types: [{description: 'Flowtu Studio', accept: {'application/octet-stream': [extension]}}]
+    })
+}
+
+export function chooseProjectCopyFile(name: string, canIncludeMaster: boolean): Promise<FileChoice | undefined> {
+    const dialog = modal('Export project copy…')
+    const form = el('form'), master = masterOption(canIncludeMaster)
+    const submit = el('button', tr('Export')), status = el('small')
+    status.setAttribute('role', 'status')
+    form.append(master.label, status, submit)
+    dialog.append(form)
+    return new Promise(resolve => {
+        let choice: FileChoice | undefined
+        form.onsubmit = async event => {
+            event.preventDefault()
+            submit.disabled = true
+            const includeMaster = master.input.checked
+            try {
+                const destination = await projectDestination(name, '.zip')
+                if (!destination || !dialog.open) return
+                choice = {destination, includeMaster}
+                dialog.close()
+            } catch (error) {
+                status.textContent = error instanceof Error ? error.message : String(error)
+            } finally { submit.disabled = false }
+        }
+        dialog.onclose = () => { dialog.remove(); resolve(choice) }
+        dialog.showModal()
+    })
+}
 
 export function chooseProjectLocation(suggestion:string, copy:boolean, preferred:SaveLocation|undefined,
-    account:Promise<LibraryStatus>, previousFile?:FileSystemFileHandle):Promise<SaveChoice|undefined> {
+    account:Promise<LibraryStatus>, previousFile?:FileSystemFileHandle, canIncludeMaster = false):Promise<SaveChoice|undefined> {
     const dialog = modal(copy ? 'Save as copy' : 'Save project')
     const form = el('form'), label = el('label',tr('Project name')), input = el('input')
     input.name='projectName';input.required=true;input.maxLength=120;input.value=suggestion
@@ -38,14 +84,18 @@ export function chooseProjectLocation(suggestion:string, copy:boolean, preferred
     cloudOption.disabled=true; select.value=preferred==='file'?'file':'device'
     target.append(select)
     const detail=el('small'),submit=el('button',tr('Save'));submit.className='ft-project-primary'
-    form.append(label,target,detail,submit);dialog.append(form)
+    const master = masterOption(canIncludeMaster)
+    const updateMaster = () => { master.label.hidden = select.value !== 'file' }
+    form.append(label,target,master.label,detail,submit);dialog.append(form)
     let accountId:string|undefined, touched=false
-    select.onchange=()=>{touched=true}
+    select.onchange=()=>{touched=true;updateMaster()}
+    updateMaster()
     void account.then(status=>{
         if (!dialog.open) return
         if (status.kind==='online') {
             accountId=status.library.accountId;cloudOption.disabled=false
             if (!touched && (!preferred || preferred==='cloud')) select.value='cloud'
+            updateMaster()
         } else detail.textContent=tr(status.kind==='guest'?'Sign in to sync projects':'Cloud unavailable · Device projects are available.')
     })
     return new Promise(resolve=>{
@@ -57,11 +107,9 @@ export function chooseProjectLocation(suggestion:string, copy:boolean, preferred
             if (select.value==='file') {
                 submit.disabled=true
                 try {
-                    const destination=await chooseFileDestination(name+'.flowtu',{
-                        id:'flowtu-project',...(previousFile ? {startIn:previousFile} : {}),
-                        types:[{description:'Flowtu Studio',accept:{'application/octet-stream':['.flowtu']}}]
-                    })
-                    if (destination && dialog.open) chosen={name,location:'file',destination}
+                    const includeMaster = master.input.checked
+                    const destination=await projectDestination(name, includeMaster ? '.zip' : '.flowtu', previousFile)
+                    if (destination && dialog.open) chosen={name,location:'file',destination,includeMaster}
                 } catch(error) {
                     detail.textContent=error instanceof Error?error.message:String(error)
                     return

@@ -1,5 +1,5 @@
 import {Files} from '@opendaw/lib-dom'
-import {chooseFileDestination, saveCancelled, saveNativeFile} from './flowtu/file-destination'
+import {saveCancelled, saveNativeFile} from './flowtu/file-destination'
 import {seekTimeline, timelinePosition} from './flowtu/timeline-seek'
 import {displayTrack} from "./flowtu/playback-lanes"
 // Flowtu integration for openDAW 0.3.2. Licensed AGPL-3.0-or-later.
@@ -43,7 +43,8 @@ import {PPQN} from '@opendaw/lib-dsp'
 import {AnimationFrame, Browser} from '@opendaw/lib-dom'
 import {resetHint} from './ui/hooks/control-reset'
 import {Surface} from './ui/surface/Surface'
-import {chooseSavedProject, chooseProjectLocation, type SaveLocation, chooseConflictCopy, rememberOpenedProject, type LibraryChoice} from './flowtu/ProjectLibraryDialog'
+import {chooseSavedProject, chooseProjectLocation, chooseProjectCopyFile, type SaveLocation, chooseConflictCopy, rememberOpenedProject, type LibraryChoice} from './flowtu/ProjectLibraryDialog'
+import {canRenderProjectMaster, renderProjectMaster} from './flowtu/ProjectMaster'
 import {decodeProjectArchive, encodeProjectArchive, type SavedProjectTitle} from './flowtu/project-archive'
 import {cloudLibrary, accountOwner, guestOwner, readDeviceProject, saveDeviceProject, readCloudProject,
     cacheCloudProject, syncProject, ProjectConflict, type ProjectEntry} from './flowtu/project-library'
@@ -408,21 +409,28 @@ export function installFlowtu(service: StudioService, ground: Element) {
         return service.project.editing.hasUnsavedChanges() || savedState.metadata !== stateStamp() ||
             savedState.cover !== service.profile.cover.unwrapOrNull() || savedState.videoRevision !== videoRevision
     }
-    async function snapshot(title?:SavedProjectTitle) {
+    async function snapshot(title?:SavedProjectTitle, includeMaster = false) {
+        const profile = service.profile
         const settings = {...timeSettings}, position = offset
         const assets = listProjectVideos(), activeId = getActiveVideoId()
         const files = filesOf(service.project)
         // The player may still be unloading a removed reference. Save the film book's selection.
         const activeFile = activeId ? files.get(activeId) : files.size===0 ? videoFile : undefined
-        const odb = await encodeStudioBundle(service.profile, Progress.Empty)
-        return encodeProjectArchive(odb, position, settings, assets, activeId, activeFile,title)
+        const valid = () => service.hasProfile && service.profile === profile
+        const [odb, master] = await Promise.all([
+            encodeStudioBundle(profile, Progress.Empty),
+            includeMaster ? renderProjectMaster(profile.project, valid) : undefined
+        ])
+        if (includeMaster && !valid()) throw new DOMException('Save cancelled', 'AbortError')
+        return encodeProjectArchive(odb, position, settings, assets, activeId, activeFile, title, master)
     }
     async function saveProject(copy = false) {
         if (!service.hasProfile) throw new Error('Create a project first.')
         const profile = service.profile, stillOpen=()=>service.hasProfile && service.profile===profile
         let base = copy ? undefined : shelfEntry
         const account=cloudLibrary()
-        const choice=await chooseProjectLocation(profile.meta.name + (copy ? ' (copy)' : ''),copy,lastLocation,account,lastProjectFile)
+        const choice=await chooseProjectLocation(profile.meta.name + (copy ? ' (copy)' : ''),copy,lastLocation,account,
+            lastProjectFile, canRenderProjectMaster(profile.project))
         if (!choice || !stillOpen()) return
         const {name,location}=choice
         const validateAccount=location==='cloud' || (location==='device' && base && base.owner!==guestOwner)
@@ -449,8 +457,9 @@ export function installFlowtu(service: StudioService, ground: Element) {
             lite?.refresh()
         }
         try {
-            const blob = await snapshot(title)
+            const blob = await snapshot(title, choice.location === 'file' && choice.includeMaster)
             if (choice.location==='file') {
+                if (!stillOpen()) return
                 try {await choice.destination.write(blob)} catch(error) {if (saveCancelled(error)) return;throw error}
                 if (!stillOpen()) return
                 if (choice.destination.handle) {
@@ -491,6 +500,7 @@ export function installFlowtu(service: StudioService, ground: Element) {
                 }
             } else projectStatus(tr('Saved in the device library.'))
         } catch (error) {
+            if (saveCancelled(error)) {projectStatus(tr('Save cancelled.')); return}
             projectStatus(error instanceof Error ? tr(error.message) : String(error))
             throw error
         } finally {observer.terminate()}
@@ -635,10 +645,14 @@ export function installFlowtu(service: StudioService, ground: Element) {
         if (!service.hasProfile) return
         const name = service.profile.meta.name
         const project = service.project
-        const dest = await chooseFileDestination(name + '.flowtu.zip')
-        if (!dest || !service.hasProfile || service.project !== project) return
+        const choice = await chooseProjectCopyFile(name, canRenderProjectMaster(project))
+        if (!choice || !service.hasProfile || service.project !== project) return
         projectStatus(tr('Exporting project copy…'))
-        try {await dest.write(await snapshot())}
+        try {
+            const blob = await snapshot(undefined, choice.includeMaster)
+            if (!service.hasProfile || service.project !== project) return
+            await choice.destination.write(blob)
+        }
         catch (error) {
             if (!saveCancelled(error)) throw error
             projectStatus(tr('Save cancelled.'))

@@ -7,8 +7,10 @@ import {cubaseProject, storeProjectFiles} from './cubase-project.js'
 import {areaFrames, exportTracks, prepareExportCopy, renderArea, type ExportTrack} from './work-area-render'
 import {projectExtent} from './work-area'
 import {studioAuthHeaders} from './studio-auth'
+import {tr} from './studio-language'
 
 export type ExchangeTarget = 'cubase' | 'logic' | 'protools'
+type ExportPhase = 'converting' | 'packaging'
 type Note = {start: number; end: number; pitch: number; velocity: number}
 type Voice = ExportTrack & {program: number; isDrum: boolean; notes: Note[]}
 type MidiEvent = {tick: number; priority: number; bytes: number[]}
@@ -175,19 +177,46 @@ export async function collectExchange(project: Project, name: string, withClips:
     } finally {snapshot.terminate()}
 }
 
-async function convertAaf(exchange: Exchange, signal: AbortSignal) {
+function retryDelay(value: string | null) {
+    if (!value) return undefined
+    const seconds = /^\d+$/.test(value) ? Number(value) : (Date.parse(value) - Date.now()) / 1000
+    return Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : undefined
+}
+
+async function aafFailure(response: Response) {
+    switch (response.status) {
+        case 401: return tr('Sign in again to export AAF.')
+        case 413: return tr('The AAF service rejected the audio size.')
+        case 429: {
+            const seconds = retryDelay(response.headers.get('retry-after'))
+            return seconds === undefined ? tr('The AAF service is busy. Try again shortly.')
+                : tr('The AAF service is busy. Try again in {0} seconds.', seconds)
+        }
+        case 504: return tr('AAF conversion timed out. Try a shorter project.')
+        default: {
+            const detail = await response.json().catch(() => undefined)
+            return typeof detail?.message === 'string' && detail.message.trim()
+                ? detail.message : tr('The AAF conversion service could not export this project.') + ` (HTTP ${response.status})`
+        }
+    }
+}
+
+async function convertAaf(exchange: Exchange, signal: AbortSignal, converting: () => void) {
     const tracks = exchange.tracks
     const files = new Map<string, Blob | string>([['tracks.json', JSON.stringify({
         name:exchange.name, tracks:tracks.map(({name}) => ({name}))
     })]])
     tracks.forEach(({wav}, index) => files.set(index + '.wav', wav))
     const body = await storeProjectFiles(files, signal)
-    const response = await fetch('/api/daw-exchange/aaf', {
+    if (body.size >= 2 ** 31) throw new Error('The AAF service rejected the audio size.')
+    converting()
+    const response = await fetch('/api/e/me/studio/daw-exchange/aaf', {
         method:'POST', headers:studioAuthHeaders({'Content-Type':'application/zip'}), credentials:'same-origin',
         redirect:'error', body, signal
     })
-    if (response.status === 413) throw new Error('The AAF service rejected the audio size.')
-    if (!response.ok) throw new Error('The AAF conversion service could not export this project.')
+    if (!response.ok) throw new Error(await aafFailure(response))
+    if (response.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/octet-stream')
+        throw new Error('The AAF conversion service returned an invalid file.')
     const format = new Uint8Array([208, 207, 17, 224, 161, 177, 26, 225])
     const media = await response.blob()
     const prefix = new Uint8Array(await media.slice(0, format.length).arrayBuffer())
@@ -197,7 +226,8 @@ async function convertAaf(exchange: Exchange, signal: AbortSignal) {
 }
 
 export async function exportExchange(project: Project, name: string, target: ExchangeTarget, separateMedia: boolean,
-                                     signal: AbortSignal, report: (fraction: number) => void) {
+                                     signal: AbortSignal, report: (fraction: number) => void,
+                                     onPhase: (phase: ExportPhase) => void = () => {}) {
     const exchange = await collectExchange(project, name, target === 'cubase', signal, value => report(.8 * value))
     if (target === 'cubase') {
         const files = new Map<string, Blob>()
@@ -206,8 +236,9 @@ export async function exportExchange(project: Project, name: string, target: Exc
         report(.9)
         return separateMedia ? storeProjectFiles(files, signal) : projectFile
     }
-    const media = await convertAaf(exchange, signal)
+    const media = await convertAaf(exchange, signal, () => onPhase('converting'))
     report(.92)
+    onPhase('packaging')
     const host = target === 'logic' ? 'Logic Pro' : 'Pro Tools'
     const files = new Map<string, Blob | Uint8Array<ArrayBuffer> | string>([
         [exchangeName(name) + '.aaf', media], ['Master.wav', exchange.master], ['Notes and Tempo.mid', exchangeMidi(exchange.score)],

@@ -77,6 +77,7 @@ for(const spec of kinds)test('upload, submit and poll '+JSON.stringify(spec),()=
  const result=await runAudioAnalysis(spec,wav,{...opts(),onState:s=>states.push(s.status)})
  assert.deepEqual(result,{kind:spec.kind});assert.equal(submitted.audioKey,'au-qa-fixture');assert.equal(submitted.clientRequestId.length,36)
  for(const [k,v] of Object.entries(spec))assert.equal(submitted[k],v)
+ assert.equal(submitted.mode,spec.mode??'direct')
  assert.deepEqual(states,['queued','running','succeeded']);assert.equal(calls.filter(c=>c.init.method==='DELETE').length,0)
  assert.equal(calls.filter(c=>c.path.endsWith('/analysis-audios')).length,1)
 }))

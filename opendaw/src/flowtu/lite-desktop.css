@@ -23,7 +23,7 @@
     html.ft-lite-open .flowtu-bar .ft-studio-language {order:6;background:#222225;color:#dedee0;border-color:#454548}
     .flowtu-bar .ft-lite-top-actions button {min-height:29px;padding:4px 10px;font-size:12px;border:1px solid #49494c;background:#252528;color:#f0eff0;border-radius:5px}
     .ft-lite {padding:0;overflow:hidden;background:var(--ft-lite-bg)}
-    .ft-lite-layout {width:100%;height:100%;gap:0;grid-template: "rail inspector viewer" var(--ft-lite-picture-height,clamp(185px,32%,375px)) "rail inspector timeline" minmax(0,1fr) / 48px clamp(238px,20.5vw,320px) minmax(0,1fr)}
+    .ft-lite-layout {width:100%;height:100%;gap:0;grid-template: "rail inspector viewer" var(--ft-lite-picture-height,var(--ft-empty-picture-height,clamp(185px,32%,375px))) "rail inspector timeline" minmax(0,1fr) / 48px clamp(238px,20.5vw,320px) minmax(0,1fr)}
     .ft-lite-layout[data-left-panel="closed"] {grid-template-columns:48px 0 minmax(0,1fr)}
     .ft-lite-layout:not([data-left-panel="direction"]) > .ft-lite-inspector,
     .ft-lite-layout:not([data-left-panel="analysis"]) > .ft-lite-analysis {display:none}
@@ -149,10 +149,15 @@
     .ft-lite .ft-monitor-actions [data-action="popout"]::after {display:none}
 }
 @media (max-width:899px) {
+    .ground[data-empty-monitor] {--ft-empty-picture-height:max(150px, 23dvh)}
     .ft-lite-viewer {align-self:start}
-    .ft-lite-viewer:where([data-picture-resized],:has(video[src])) {height:var(--ft-lite-picture-height,auto)}
-    .ft-lite-viewer:where([data-picture-resized],:has(video[src])) .ft-score-monitor {flex:1 1 0;min-height:0}
-    .ft-lite-viewer:where([data-picture-resized],:has(video[src])) .ft-lite-stage {min-height:0;max-height:none;flex:1 1 0;aspect-ratio:auto}
+    .ft-lite-viewer:where([data-picture-resized],:has(video[src])), .ground[data-empty-monitor] .ft-lite-viewer {height:var(--ft-lite-picture-height,var(--ft-empty-picture-height,auto))}
+    .ft-lite-viewer:where([data-picture-resized],:has(video[src])) .ft-score-monitor,
+    .ground[data-empty-monitor] .ft-lite-viewer .ft-score-monitor {flex:1 1 0;min-height:0}
+    .ft-lite-viewer:where([data-picture-resized],:has(video[src])) .ft-lite-stage,
+    .ground[data-empty-monitor] .ft-lite-viewer .ft-lite-stage {min-height:0;max-height:none;flex:1 1 0;aspect-ratio:auto}
+    .ground[data-empty-monitor] .ft-lite-stage .ft-lite-empty {padding:4px; gap:4px}
+    .ground[data-empty-monitor] .ft-lite-stage .ft-lite-empty > strong {display:none}
 }
 
 @media (max-width:899px) {

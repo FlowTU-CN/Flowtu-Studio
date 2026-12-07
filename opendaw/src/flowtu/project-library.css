@@ -30,3 +30,8 @@
 .ft-project-library form small {color:#adbfce}
 .ft-project-library form small:empty {display:none}
 .ft-project-library form button {margin-top:0}
+.ft-project-library .ft-project-master {display:flex; align-items:center; gap:8px}
+.ft-project-library .ft-project-master[hidden] {display:none}
+.ft-project-library .ft-project-master input {flex:none; margin:0; accent-color:#dc9858}
+.ft-project-library .ft-project-master:has(input:disabled) {opacity:.65}
+.ft-project-library progress {width:100%; accent-color:#dc9858}

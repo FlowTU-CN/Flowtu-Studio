@@ -22,6 +22,8 @@ import {RegionPaintBucket} from "@/ui/timeline/tracks/audio-unit/regions/RegionP
 import {RegionLabel} from "@/ui/timeline/RegionLabel"
 import {TimelineLabels} from "@/ui/timeline/TimelineLabels"
 import {AudioFadingRenderer} from "@/flowtu/FadeHandles"
+import {canGlowNotes, noteGlowTail, paintNoteGlow} from "@/flowtu/midi-note-glow"
+import {TrackType} from "@opendaw/studio-adapters"
 
 export namespace RegionRenderer {
     let audioRenderStrategy: AudioRenderer.Strategy = AudioRenderer.DefaultStrategy
@@ -36,6 +38,10 @@ export namespace RegionRenderer {
         const canvas = context.canvas
         const {width, height} = canvas
         const row = tracks.getByIndex(index).unwrapOrNull()?.trackBoxAdapter
+        const project = tracks.service.project
+        const playback = row?.type === TrackType.Notes && project.engine.isPlaying.getValue() && canGlowNotes(project, row)
+            ? project.engine.position.getValue() : undefined
+        const tail = playback === undefined ? 0 : noteGlowTail(project, playback)
         const tint = trackTint(row)
         const {fontFamily} = getComputedStyle(canvas)
 
@@ -106,8 +112,22 @@ export namespace RegionRenderer {
                     context.clip()
                     region.accept({
                         visitNoteRegionBoxAdapter: (region: NoteRegionBoxAdapter): void =>
-                            region.optCollection.ifSome(collection => loops.forEach(pass =>
-                                NotesRenderer.render(context, range, collection, bound, contentColor, pass))),
+                            region.optCollection.ifSome(collection => loops.forEach(pass => {
+                                NotesRenderer.render(context, range, collection, bound, contentColor, pass)
+                                if (playback === undefined || region.mute || playback < pass.resultStart
+                                    || playback - tail >= pass.resultEnd) return
+                                const from = Math.max(pass.resultStart, playback - tail) - pass.rawStart - collection.maxDuration
+                                const to = Math.min(pass.resultEnd, Math.floor(playback) + 1) - pass.rawStart
+                                for (const note of collection.events.iterateRange(Math.floor(from), to)) {
+                                    const start = pass.rawStart + note.position
+                                    if (!note.velocity || !note.chance || start < pass.regionStart) continue
+                                    const end = Math.min(pass.rawStart + note.complete, pass.resultEnd)
+                                    const x = Math.floor(range.unitToX(start) * dpr)
+                                    const y = bound.top * dpr + 8 + Math.floor(note.normalizedPitch() * ((bound.bottom - bound.top) * dpr - 21))
+                                    paintNoteGlow(context, x, y, Math.floor((range.unitToX(end) - 1) * dpr) - x,
+                                        5, `hsl(${region.hue}, 80%, 80%)`, playback, start, end, tail)
+                                }
+                            })),
                         visitAudioRegionBoxAdapter: (region: AudioRegionBoxAdapter): void =>
                             region.optFile.ifSome(file => {
                                 const tempoMap = region.trackBoxAdapter.unwrap("trackBoxAdapter").context.tempoMap

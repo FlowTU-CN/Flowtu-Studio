@@ -68,7 +68,10 @@ export function openDawExport(service: StudioService, notify: (message: string) 
             status.textContent = tr('Exporting project…')
             progress.hidden = false; progress.removeAttribute('value')
             const {exportExchange} = await import('./daw-exchange')
-            const blob = await exportExchange(project, name, key, separate, signal, value => {progress.value = value})
+            const blob = await exportExchange(project, name, key, separate, signal, value => {progress.value = value}, phase => {
+                status.textContent = tr(phase === 'converting' ? 'Sending tracks and converting to AAF…' : 'Packaging export files…')
+                progress.removeAttribute('value')
+            })
             signal.throwIfAborted()
             if (!stillOpen()) throw new Error('The open project changed.')
             cancel.disabled = true

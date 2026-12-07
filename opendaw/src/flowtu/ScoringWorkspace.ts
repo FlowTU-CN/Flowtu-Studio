@@ -17,7 +17,7 @@ import {getAudioRange, getTimelineSelection, setTimelineSelection, subscribeTime
 import {createCreationRange} from './CreationRange'
 import {installCreationFieldSizes} from './creation-field-sizes'
 import type {AudioTimeRange} from './audio-range'
-import {projectExtent, projectDurationSeconds} from './work-area'
+import {hasTimelineMedia, projectExtent, projectDurationSeconds} from './work-area'
 import {createVideoTransport} from './VideoTransport'
 import {installProjectMonitor} from './ProjectMonitor'
 import {navigateTransport} from './transport-navigation'
@@ -114,6 +114,10 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
         left.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.view === view)))
     }
     const stage = root.querySelector<HTMLElement>('.ft-score-stage')!
+    function updateEmptyMonitor() {
+        stage.closest('.ground')?.toggleAttribute('data-empty-monitor', stage.dataset.monitorState === 'empty' &&
+            (!service.hasProfile || !hasTimelineMedia(service.project)))
+    }
     const clock = stage.querySelector<HTMLElement>('.ft-score-readout')!
     const clockUnit = stage.querySelector<HTMLElement>('.ft-score-detached small')!
     const monitor = stage.parentElement!
@@ -526,6 +530,7 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
         const external = api.isVideoWindowOpen(), info = api.getVideo()
         const monitorState = external ? 'clock' : info.name ? 'picture' : 'empty'
         if (stage.dataset.monitorState !== monitorState) stage.dataset.monitorState = monitorState
+        updateEmptyMonitor()
         updateClock()
         for (const player of players) {
             player.updateControls(service.hasProfile && service.engine.isPlaying.getValue(), info.ready,
@@ -560,7 +565,7 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
             }) : Terminable.Empty
             const updateSelection = () => {useSelection.disabled = !getTimelineSelection(project); updateComposerScope()}
             updateSelection()
-            takeChanges = Terminable.many(project.editing.subscribe(dirtyTakes), project.tempoMap.subscribe(dirtyTakes),
+            takeChanges = Terminable.many(project.editing.subscribe(() => {dirtyTakes(); updateEmptyMonitor()}), project.tempoMap.subscribe(dirtyTakes),
                 subscribeTimelineSelection(project, updateSelection), subscribeTimelineRangeGesture(project, bounds => {
                     if (!active || collapsed || leftView !== 'direction' || document.documentElement.classList.contains('ft-lite-open') || !deck.element.hidden) return
                     run(() => commit(true,{start:project.tempoMap.ppqnToSeconds(bounds.start),end:project.tempoMap.ppqnToSeconds(bounds.end)}))

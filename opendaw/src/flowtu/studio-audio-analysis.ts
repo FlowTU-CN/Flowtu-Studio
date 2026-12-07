@@ -54,10 +54,11 @@ export async function fetchAnalysisCapabilities(signal?:AbortSignal):Promise<Ana
         maxWaitSeconds:firstPositive(limits.maxRunSeconds,limits.maxWaitSeconds)
     }}
 }
+const analysisMode=(spec:AudioAnalysisSpec)=>spec.kind==='midi'?spec.mode:'direct'
 const enabledCapability=(caps:AnalysisCapabilities,spec:AudioAnalysisSpec)=>caps.capabilities.find(c=>
     c.enabled&&c.kind===spec.kind&&
     (!positive(c.minSampleRate)||c.minSampleRate<=analysisSampleRate)&&
-    (spec.kind!=='midi'||c.kind==='midi'&&c.mode===spec.mode)&&
+    (c.mode??(c.kind==='midi'?undefined:'direct'))===analysisMode(spec)&&
     (spec.kind!=='stem_separation'||c.kind==='stem_separation'&&(c.model===spec.model||c.models?.includes(spec.model))))
 export const analysisEnabled=(caps:AnalysisCapabilities,spec:AudioAnalysisSpec):boolean=>!!enabledCapability(caps,spec)
 function validateSpec(spec:AudioAnalysisSpec) {
@@ -133,7 +134,8 @@ export async function runAudioAnalysis<T>(spec:AudioAnalysisSpec,wav:Blob|ArrayB
         check()
         if(!audio||typeof audio.audioKey!=='string'||!/^au-[a-zA-Z0-9_-]+$/.test(audio.audioKey))
             throw new AudioAnalysisError('The service did not return an audio key.',undefined,'invalid_audio')
-        const request=JSON.stringify({...spec,audioKey:audio.audioKey,clientRequestId:options.clientRequestId??crypto.randomUUID()})
+        const request=JSON.stringify({...spec,mode:analysisMode(spec),audioKey:audio.audioKey,
+            clientRequestId:options.clientRequestId??crypto.randomUUID()})
         options.onPhase?.('submitting')
         // Do not abort the small submission response: if cancellation races with
         // acceptance we still need its key to DELETE the created server task.

@@ -45,6 +45,7 @@ const range = {
     scaleBy(scale: number, anchor: number) {this.calls.push({scale, anchor}); this.min += (this.min - anchor) * scale; this.max += (this.max - anchor) * scale}
 }
 const service = {hasProfile: true, timeline: {range}, engine: {position: {getValue: () => 3500}}}
+Object.assign(service, {project: {engine: service.engine}})
 const helper = installTrackpadZoom(service as any)
 assert.deepEqual(documentFixture.options.get('wheel'), {capture: true, passive: false})
 
@@ -52,7 +53,7 @@ assert.deepEqual(documentFixture.options.get('wheel'), {capture: true, passive: 
 // Plain horizontal/vertical trackpad scrolling remains with the native timeline.
 const pan = documentFixture.emit('wheel', {deltaX: 15, deltaY: 2})
 assert.equal(pan.defaultPrevented, false); assert.equal(pan.stopped, false); assert.equal(callbacks.size, 0)
-const initialAnchor = range.xToValue(400), initialRatio = (initialAnchor - range.min) / (range.max - range.min)
+const initialAnchor = .35, initialRatio = (initialAnchor - range.min) / (range.max - range.min)
 const initialSpan = range.max - range.min
 const zoom = documentFixture.emit('wheel', {target: canvas, ctrlKey: true, deltaY: -5})
 documentFixture.emit('wheel', {target: canvas, ctrlKey: true, deltaY: -5})
@@ -116,4 +117,4 @@ helper.dispose(); assert.equal(callbacks.size, 0)
 const beforeDisposed = range.calls.length
 assert.equal(documentFixture.emit('wheel', {ctrlKey: true, deltaY: 1}).stopped, false)
 flush(); assert.equal(range.calls.length, beforeDisposed)
-console.log('TRACKPAD_ZOOM_OK: pan, pointer anchor, workspace anchor, smooth deltas, batching, exclusions, Safari, fullscreen, disposal')
+console.log('TRACKPAD_ZOOM_OK: pan, playhead anchor, smooth deltas, batching, exclusions, Safari, fullscreen, disposal')

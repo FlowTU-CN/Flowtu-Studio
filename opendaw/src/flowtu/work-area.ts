@@ -1,4 +1,4 @@
-import {MetaData, TrackType} from '@opendaw/studio-adapters'
+import {AudioRegionBoxAdapter, MetaData, NoteRegionBoxAdapter, TrackType} from '@opendaw/studio-adapters'
 import type {Project} from '@opendaw/studio-core'
 import {isAssetLane} from './playback-lanes'
 import type {AudioTimeRange} from './audio-range'
@@ -53,6 +53,13 @@ export function projectExtent(project: Project): AudioTimeRange {
         }
     }
     return {start: 0, end}
+}
+
+export function hasTimelineMedia(project: Project) {
+    return project.rootBoxAdapter.audioUnits.adapters().some(unit => unit.tracks.values().some(track =>
+        !isAssetLane(track) && track.regions.collection.asArray().some(region =>
+            region instanceof AudioRegionBoxAdapter || (region instanceof NoteRegionBoxAdapter &&
+                region.optCollection.mapOr(collection => collection.events.asArray().length > 0, false)))))
 }
 
 export const getWorkArea = (project: Project): AudioTimeRange => manualWorkArea(project) ?? projectExtent(project)

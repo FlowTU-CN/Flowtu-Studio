@@ -1,4 +1,6 @@
 import type {StudioService} from '../service/StudioService'
+import {timelineZoomAnchor} from './timeline-zoom'
+import {timelinePosition} from './timeline-seek'
 
 const editingControls = 'input,textarea,select,[contenteditable=true]'
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
@@ -11,7 +13,7 @@ export function pinchZoomLogDelta(deltaY: number, deltaMode = 0): number {
     return clamp(pixels * .006, -.4, .4)
 }
 
-type GestureEvent = Event & {scale: number; clientX?: number; clientY?: number}
+type GestureEvent = Event & {scale: number}
 type WebkitFullscreenDocument = Document & {webkitFullscreenElement?: Element; webkitExitFullscreen?: () => Promise<void> | void}
 type WebkitFullscreenElement = HTMLElement & {webkitRequestFullscreen?: () => Promise<void> | void}
 
@@ -26,18 +28,9 @@ export function installTrackpadZoom(service: StudioService) {
         !(document.documentElement.classList.contains('ft-lite-open') && !(event.target instanceof Element && event.target.closest('[data-lite-native-editor]'))) &&
         !(event.target instanceof Element && event.target.closest(editingControls))
     const consume = (event: Event) => {event.preventDefault(); event.stopImmediatePropagation()}
-    const anchorAt = (event: {target: EventTarget | null; clientX?: number; clientY?: number}): number => {
-        const regionArea = document.querySelector<HTMLElement>('[data-scope=regions]')
-        if (regionArea && range.width > 12 && event.target instanceof Element && regionArea.contains(event.target)) {
-            const rect = regionArea.getBoundingClientRect()
-            if (rect.width > 12 && Number.isFinite(event.clientX)) return clamp(range.xToValue(event.clientX! - rect.left), range.min, range.max)
-        }
-        const playhead = range.normalize(service.engine.position.getValue())
-        return Number.isFinite(playhead) && playhead >= range.min && playhead <= range.max ? playhead : range.center
-    }
-    const queue = (logScale: number, event: {target: EventTarget | null; clientX?: number; clientY?: number}) => {
+    const queue = (logScale: number) => {
         if (!Number.isFinite(logScale) || logScale === 0) return
-        if (!frame) queuedAnchor = anchorAt(event)
+        if (!frame) queuedAnchor = timelineZoomAnchor(range, timelinePosition(service.project))
         queuedLogScale = clamp(queuedLogScale + logScale, -.8, .8)
         if (frame) return
         frame = requestAnimationFrame(() => {
@@ -52,7 +45,7 @@ export function installTrackpadZoom(service: StudioService) {
         if (!event.ctrlKey || event.metaKey || !allowed(event)) return
         consume(event)
         if (gestureScale !== undefined) return // Safari can emit both event families.
-        queue(pinchZoomLogDelta(event.deltaY, event.deltaMode), event)
+        queue(pinchZoomLogDelta(event.deltaY, event.deltaMode))
     }
     const gestureStart = (event: Event) => {
         if (!allowed(event)) return
@@ -65,7 +58,7 @@ export function installTrackpadZoom(service: StudioService) {
         consume(event)
         const gesture = event as GestureEvent
         if (!Number.isFinite(gesture.scale) || gesture.scale <= 0) return
-        if (allowed(event)) queue(clamp(Math.log(gestureScale / gesture.scale), -.4, .4), gesture)
+        if (allowed(event)) queue(clamp(Math.log(gestureScale / gesture.scale), -.4, .4))
         gestureScale = gesture.scale
     }
     const gestureEnd = (event: Event) => {

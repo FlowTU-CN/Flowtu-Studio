@@ -113,7 +113,7 @@ export function createProjectTimeRuler(service: StudioService, lifecycle: Lifecy
     lifecycle.ownAll(
         Html.watchResize(ruler, request), range.subscribe(request), tempoMap.subscribe(request),
         engine.position.subscribe(updateClock), {terminate: subscribeTimeSettings(request)}, prefs.watch(request),
-        WheelScaling.install(ruler, range),
+        WheelScaling.install(ruler, range, () => timelinePosition(service.project)),
         Events.subscribe(ruler, "blur", () => {delete ruler.dataset.keyStep}),
         Events.subscribe(ruler, "keydown", event => {
             if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") {return}

@@ -8,7 +8,7 @@ type ProjectManifest = {title?:SavedProjectTitle; version: number; offset: numbe
     activeVideoId?: string; videos?: VideoInfo[]}
 
 export async function encodeProjectArchive(odb: ArrayBufferLike, offset: number, timeSettings: TimeSettings,
-    assets: readonly VideoAsset[], activeId?: string, activeFile?: File, title?: SavedProjectTitle): Promise<Blob> {
+    assets: readonly VideoAsset[], activeId?: string, activeFile?: File, title?: SavedProjectTitle, master?: Blob): Promise<Blob> {
     const zip = new JSZip()
     zip.file('project.odb', new Uint8Array(odb))
     const videos = assets.slice()
@@ -21,6 +21,14 @@ export async function encodeProjectArchive(odb: ArrayBufferLike, offset: number,
         videos: videos.map(({id,file}) => ({id, name: file.name, type: file.type, lastModified: file.lastModified}))}
     zip.file('flowtu.json', JSON.stringify(meta))
     for (const [index,{file}] of videos.entries()) zip.file('media/video-' + index, file)
+    if (master) {
+        const bytes = videos.reduce((total, {file}) => total + file.size + 256 + file.name.length * 12,
+            odb.byteLength + master.size + 65536)
+        if (bytes >= 0xffffffff) {
+            throw new Error('The project with its stereo mix exceeds the ZIP size limit. Save the project and WAV separately.')
+        }
+        zip.file('Master.wav', master.arrayBuffer())
+    }
     return zip.generateAsync({type: 'blob', compression: 'STORE'})
 }
 export async function decodeProjectArchive(file: Blob, native = false) {

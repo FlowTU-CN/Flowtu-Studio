@@ -17,6 +17,8 @@ import './editing-toolbar.css'
 import {editClipboard,hasEditingClipboard,getEditingClipboard} from './editing-clipboard'
 import {toolForKey, toolKeyLabel, onKeyProfileChange, profileSplit} from './tool-shortcuts'
 import {installTrackpadZoom} from './TrackpadZoom'
+import {timelinePosition} from './timeline-seek'
+import {timelineZoomAnchor} from './timeline-zoom'
 import {createToolbarMenu} from './ToolbarMenu'
 import {PanelType} from '../ui/workspace/PanelType'
 import {TrackBox} from '@opendaw/studio-boxes'
@@ -209,7 +211,12 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
     newFolder.onclick = () => {if (service.hasProfile) openTrackFolderEditor(service.project)}
     view.append(newFolder)
     const zoom=(label:string,action:()=>void)=>{const b=document.createElement('button');b.type='button';b.textContent=label==='−'?'Zoom Out':label==='＋'?'Zoom In':'Fit Selection / Project';if(label!=='Fit')b.dataset.menuKeepOpen='';b.onclick=action;view.append(b)}
-    zoom('−',()=>service.timeline.range.scaleBy(.2,service.timeline.range.center));zoom('＋',()=>service.timeline.range.scaleBy(-.2,service.timeline.range.center));zoom('Fit',()=>{if(!service.hasProfile)return;const range=getTimelineSelection(service.project);if(range)service.timeline.range.zoomRange(range.start,range.end);else service.timeline.range.showAll()})
+    const zoomAtPlayhead = (scale: number) => {
+        if (!service.hasProfile) return
+        const {range} = service.timeline
+        range.scaleBy(scale, timelineZoomAnchor(range, timelinePosition(service.project)))
+    }
+    zoom('−', () => zoomAtPlayhead(.2));zoom('＋', () => zoomAtPlayhead(-.2));zoom('Fit',()=>{if(!service.hasProfile)return;const range=getTimelineSelection(service.project);if(range)service.timeline.range.zoomRange(range.start,range.end);else service.timeline.range.showAll()})
     const gestures=installTrackpadZoom(service)
     const fullscreen=document.createElement('button');fullscreen.type='button';fullscreen.textContent='Full Screen';fullscreen.title='Full screen workspace · Pinch anywhere to zoom the timeline';view.append(fullscreen)
     const refreshFullscreen=()=>{fullscreen.textContent=gestures.isFullscreen()?'Exit Full Screen':'Full Screen';fullscreen.setAttribute('aria-pressed',String(gestures.isFullscreen()))}

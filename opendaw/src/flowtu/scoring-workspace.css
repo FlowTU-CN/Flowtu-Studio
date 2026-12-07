@@ -1,3 +1,4 @@
+.ground[data-empty-monitor] {--ft-empty-picture-height:22dvh}
 .ft-score{font:14px/1.4 Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#e6edf5;box-sizing:border-box}
 .ft-score *{box-sizing:border-box}
 .ft-score[hidden],.ft-score [hidden]{display:none!important}
@@ -118,7 +119,7 @@
   --ft-result-grip: 6px;
   &:has(.ft-score-toolbox > details:not([open])) { --ft-toolbox-column: 36px; --ft-toolbox-grip: 0px; }
   grid-template-columns: var(--ft-cue-column) 6px var(--ft-result-column) var(--ft-result-grip) minmax(var(--ft-picture-min), 1fr) [edit-end] var(--ft-toolbox-grip) var(--ft-toolbox-column);
-  grid-template-rows: auto 45px clamp(min(140px, 21vh), var(--ft-picture-height, var(--ft-picture-auto, 41vh)), max(140px, calc(100vh - 330px))) auto 6px auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto 45px clamp(min(140px, 21vh), var(--ft-picture-height, var(--ft-empty-picture-height, var(--ft-picture-auto, 41vh))), max(140px, calc(100vh - 330px))) auto 6px auto auto auto minmax(0, 1fr) auto;
 
   > .flowtu-bar { grid-area: 1 / 1 / 2 / -1; }
   > .ft-score {

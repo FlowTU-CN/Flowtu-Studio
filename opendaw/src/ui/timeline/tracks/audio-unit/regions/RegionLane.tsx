@@ -21,7 +21,7 @@ type Construct = {
 
 export const RegionLane = ({lifecycle, trackManager, range, adapter}: Construct) => {
     let visible = false
-    const canvas: HTMLCanvasElement = <canvas/>
+    const canvas: HTMLCanvasElement = <canvas data-region-lane-canvas="true"/>
     const element: Element = (<div className={className}>{canvas}</div>)
     const painter = lifecycle.own(new CanvasPainter(canvas, ({context}) => {
         if (visible) {
@@ -30,6 +30,11 @@ export const RegionLane = ({lifecycle, trackManager, range, adapter}: Construct)
     }))
     const requestUpdate = painter.requestUpdate
     if (adapter.type === TrackType.Value) lifecycle.own(subscribeTimelineSelection(trackManager.service.project, requestUpdate))
+    if (adapter.type === TrackType.Notes) {
+        const {engine} = trackManager.service.project
+        lifecycle.ownAll(engine.isPlaying.subscribe(() => {if (visible) requestUpdate()}),
+            engine.position.subscribe(() => {if (visible && engine.isPlaying.getValue()) requestUpdate()}))
+    }
     const {timelineFocus} = trackManager.service.project
     lifecycle.ownAll(
         trackColors(trackManager.service.project).subscribe(requestUpdate),

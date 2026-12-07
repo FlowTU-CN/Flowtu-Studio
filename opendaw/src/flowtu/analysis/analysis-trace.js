@@ -155,7 +155,7 @@ export async function requestAnalysis(spec, wav, signal, trace, valid=()=>true) 
     signal, valid: () => analysisSession() === session && valid(),
     onPhase: phase => trace.step(phase, traceMessage(phase === 'uploading' ? 'Uploading reference audio' : 'Submitting analysis task')),
     onState: task => {
-      const id = task.status === 'queued' ? 'queued' : task.stage || 'request';
+      const id = task.status === 'queued' ? 'queued' : Object.hasOwn(labels, task.stage ?? '') ? task.stage : 'request';
       const detail = Number.isInteger(task.completed) && Number.isInteger(task.total)
         ? traceMessage('Processed {0} / {1} model windows', task.completed, task.total)
         : task.status === 'queued' && Number.isInteger(task.queuePosition) ? () => t('Queue position: {0}', task.queuePosition) : undefined;

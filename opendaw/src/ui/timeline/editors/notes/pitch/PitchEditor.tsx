@@ -38,12 +38,14 @@ import {installContextMenu} from "@/ui/timeline/editors/notes/pitch/PitchContext
 import {NoteEventBox} from "@opendaw/studio-boxes"
 import {NoteCreateModifier} from "@/ui/timeline/editors/notes/NoteCreateModifier.ts"
 import {NoteEventOwnerReader} from "@/ui/timeline/editors/EventOwnerReader.ts"
+import {RegionReader} from "@/ui/timeline/editors/RegionReader"
 import {CssUtils, Dragging, Events, Html, ShortcutManager} from "@opendaw/lib-dom"
 import {ppqn} from "@opendaw/lib-dsp"
 import {Surface} from "@/ui/surface/Surface"
 import {NoteEditorShortcuts} from "@/ui/shortcuts/NoteEditorShortcuts"
 import {NoteDrawDefaults} from "@/ui/timeline/editors/notes/NoteDrawDefaults.ts"
 import {ContentEditorShortcuts} from "@/ui/shortcuts/ContentEditorShortcuts"
+import {canGlowNotes, noteGlowTail, paintNoteGlow} from "@/flowtu/midi-note-glow"
 
 const className = Html.adoptStyleSheet(css, "PitchEditor")
 
@@ -91,7 +93,25 @@ export const PitchEditor = ({
             context.fillRect(x0, y0, x1 - x0, y1 - y0)
         }
         pitchPainter(painter)
+        if (!project.engine.isPlaying.getValue() || reader.mute || !reader.hasContent || reader.loopDuration <= 0) return
+        const track = reader.trackBoxAdapter.unwrapOrNull()
+        if (!track || !canGlowNotes(project, track)) return
+        const tick = project.engine.position.getValue()
+        if (reader instanceof RegionReader && (tick < reader.position || tick >= reader.complete)) return
+        const local = reader.mapPlaybackCursor(tick) - reader.offset
+        const tail = noteGlowTail(project, tick)
+        const scale = devicePixelRatio
+        for (const note of reader.content.events.iterateRange(Math.floor(local - tail - reader.content.maxDuration), Math.floor(local) + 1)) {
+            if (!note.velocity || !note.chance) continue
+            const x = Math.floor(range.unitToX(note.position + reader.offset) * scale)
+            const end = Math.floor(range.unitToX(note.complete + reader.offset) * scale)
+            const y = positioner.pitchToY(note.pitch) * scale
+            paintNoteGlow(painter.context, x + scale, y, end - x - scale, (positioner.noteHeight - 1) * scale,
+                `hsl(${reader.hue}, 80%, 80%)`, local, note.position, note.complete, tail)
+        }
     }))
+    lifecycle.ownAll(project.engine.isPlaying.subscribe(renderer.requestUpdate),
+        project.engine.position.subscribe(() => {if (project.engine.isPlaying.getValue()) renderer.requestUpdate()}))
     const auditionNote = (pitch: byte, duration: ppqn, velocity: unitValue) => {
         if (!StudioPreferences.settings.engine["note-audition-while-editing"]) {return}
         project.engine.noteSignal({

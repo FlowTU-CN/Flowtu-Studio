@@ -7,13 +7,29 @@ import {clipDragSnap} from '../ui/timeline/AudioClipSnap'
 import {editingTool} from './editing-state'
 import {applyAudioTransform, stretchLimits} from './audio-transform'
 import {showRangeNotice} from './RangeSelection'
+import {tr} from './studio-language'
 import './audio-transform.css'
+
+function captureWaveform(source: HTMLCanvasElement | null, view: DOMRect, start: number, end: number) {
+    if (!source?.width || !source.height || end <= start) return
+    const rect = source.getBoundingClientRect()
+    const left = Math.max(view.left + start, view.left, rect.left)
+    const right = Math.min(view.left + end, view.right, rect.right)
+    if (right <= left || !rect.height) return
+    const scale = source.width / rect.width
+    const canvas = source.ownerDocument.createElement('canvas')
+    canvas.width = Math.max(1, Math.round((right - left) * scale))
+    canvas.height = source.height
+    canvas.getContext('2d')!.drawImage(source, (left - rect.left) * scale, 0, (right - left) * scale,
+        source.height, 0, 0, canvas.width, canvas.height)
+    return {canvas, offset: (left - view.left - start) / (end - start), span: (right - left) / (end - start)}
+}
 
 export function installStretchGesture(element: HTMLElement, service: StudioService, manager: TracksManager,
                                       range: TimelineRange, capturing: ElementCapturing<RegionCaptureTarget>) {
     const project = service.project, {snapping} = service.timeline
     const life = new AbortController()
-    let release: (() => void) | undefined, pending: AbortController | undefined
+    let release: ((keepPreview?: boolean) => void) | undefined, pending: AbortController | undefined
     const isActive = () => editingTool.getValue() === 'stretch' && service.hasProfile && service.project === project
     const down = (event: PointerEvent) => {
         if (!isActive() || event.button !== 0 || !event.isPrimary) return
@@ -32,23 +48,38 @@ export function installStretchGesture(element: HTMLElement, service: StudioServi
         const originSeconds = project.tempoMap.intervalToSeconds(originalStart, originalEnd)
         const document = element.ownerDocument, window = document.defaultView!
         const preview = document.createElement('div'), label = document.createElement('output')
-        preview.className = 'ft-stretch-preview'; preview.setAttribute('aria-hidden', 'true'); preview.append(label)
+        const image = document.createElement('div')
+        image.className = 'ft-stretch-waveform'
+        const waveform = captureWaveform(track.element.querySelector('canvas[data-region-lane-canvas]'),
+            element.getBoundingClientRect(), range.unitToX(originalStart), range.unitToX(originalEnd))
+        if (waveform) image.append(waveform.canvas)
+        preview.className = 'ft-stretch-preview'; preview.dataset.edge = side
+        preview.setAttribute('aria-hidden', 'true'); preview.append(image, label)
         document.body.append(preview)
         const events = new AbortController(), options = {capture: true, signal: events.signal}
         let moved = false
         const edits = project.editing.subscribe(() => release?.())
-        release = () => {
-            release = undefined; events.abort(); edits.terminate(); preview.remove(); snapping.guide.setValue(null)
+        release = (keepPreview = false) => {
+            release = undefined; events.abort(); edits.terminate(); snapping.guide.setValue(null)
+            if (!keepPreview) preview.remove()
             if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId)
         }
         const paint = () => {
             const box = element.getBoundingClientRect()
-            const start = Math.max(0, range.unitToX(bounds.start)), end = Math.min(box.width, range.unitToX(bounds.end))
+            const rawStart = range.unitToX(bounds.start), rawEnd = range.unitToX(bounds.end)
+            const start = Math.max(0, rawStart), end = Math.min(box.width, rawEnd)
             const rowTop = track.position - manager.scrollableContainer.scrollTop
             preview.hidden = end <= start || rowTop + track.size <= 0 || rowTop >= box.height
             preview.style.left = `${box.left + start}px`; preview.style.top = `${box.top + Math.max(0, rowTop)}px`
             preview.style.width = `${Math.max(0, end - start)}px`
             preview.style.height = `${Math.min(rowTop + track.size, box.height) - Math.max(0, rowTop)}px`
+            if (waveform) {
+                const span = rawEnd - rawStart
+                waveform.canvas.style.width = `${span * waveform.span}px`
+                waveform.canvas.style.left = `${rawStart - start + span * waveform.offset}px`
+                waveform.canvas.style.height = `${track.size}px`
+                waveform.canvas.style.top = `${Math.min(0, rowTop)}px`
+            }
             const seconds = project.tempoMap.intervalToSeconds(bounds.start, bounds.end)
             label.textContent = `${seconds.toFixed(3)} s · ${Math.round(seconds / originSeconds * 100)}%`
         }
@@ -69,12 +100,16 @@ export function installStretchGesture(element: HTMLElement, service: StudioServi
         }, options)
         window.addEventListener('pointerup', next => {
             if (next.pointerId !== event.pointerId) return
-            next.preventDefault(); next.stopImmediatePropagation(); update(next); release?.()
-            if (!moved || bounds.start === originalStart && bounds.end === originalEnd) return
+            next.preventDefault(); next.stopImmediatePropagation(); update(next)
+            const changed = moved && (bounds.start !== originalStart || bounds.end !== originalEnd)
+            release?.(changed)
+            if (!changed) return
             const controller = pending = new AbortController()
+            label.textContent = tr('Applying audio edit…') + ' · ' + label.textContent
+            controller.signal.addEventListener('abort', () => preview.remove(), {once: true})
             void applyAudioTransform(service, 'stretch', [region], 100, controller.signal, undefined, bounds)
                 .catch(error => {if (!controller.signal.aborted) showRangeNotice(error instanceof Error ? error.message : String(error))})
-                .finally(() => {pending = undefined})
+                .finally(() => {pending = undefined; preview.remove()})
         }, options)
         const pointerLost = (next: PointerEvent) => {if (next.pointerId === event.pointerId) release?.()}
         window.addEventListener('pointercancel', pointerLost, options)

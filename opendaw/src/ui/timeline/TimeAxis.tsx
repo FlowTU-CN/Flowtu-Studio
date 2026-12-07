@@ -1,4 +1,4 @@
-import {seekTimeline} from '@/flowtu/timeline-seek'
+import {seekTimeline, timelinePosition} from '@/flowtu/timeline-seek'
 import css from "./TimeAxis.sass?inline"
 import {clamp, EmptyExec, isDefined, Lifecycle, Nullable, Option} from "@opendaw/lib-std"
 import {createElement} from "@opendaw/lib-jsx"
@@ -98,7 +98,7 @@ export const TimeAxis = ({lifecycle, service, snapping, range, mapper}: Construc
                 clientY: rect.top + 24
             })
         }),
-        WheelScaling.install(canvas, range),
+        WheelScaling.install(canvas, range, mapper ? undefined : () => timelinePosition(service.project)),
         Html.watchResize(canvas, onResize),
         range.subscribe(updateTicks),
         playbackTimestamp.subscribe(painter.requestUpdate),

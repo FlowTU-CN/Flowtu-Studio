@@ -221,6 +221,15 @@ AAF requires a configured conversion service.|AAF 需要站点配置转换服务
 Includes editable clips, source media, tempo, meter and track renders.|包含可编辑片段、源音频、速度、拍号及渲染音轨。|Incluye clips editables, archivos fuente, tempo, compás y pistas renderizadas.|Inclui clipes editáveis, mídias de origem, tempo, compasso e faixas renderizadas.|編集可能なクリップ、元の音声、テンポ、拍子、レンダリング済みトラックを含みます。|편집 가능한 클립, 원본 오디오, 템포, 박자, 렌더링 트랙을 포함합니다.
 Sends rendered tracks to the site conversion service. The ZIP includes the AAF, stereo mix and MIDI.|将渲染音轨发送至站点转换服务。ZIP 包含 AAF、立体声混音及 MIDI。|Envía las pistas renderizadas al servicio. El ZIP incluye AAF, mezcla estéreo y MIDI.|Envia as faixas renderizadas ao serviço. O ZIP inclui AAF, mixagem estéreo e MIDI.|レンダリングしたトラックを変換サービスに送信します。ZIP に AAF、ステレオミックス、MIDI を含みます。|렌더링한 트랙을 변환 서비스로 보냅니다. ZIP에는 AAF, 스테레오 믹스 및 MIDI가 들어 있습니다.
 Exporting project…|正在导出工程…|Exportando proyecto…|Exportando projeto…|プロジェクトを書き出し中…|프로젝트 내보내는 중…
+Sending tracks and converting to AAF…|正在上传分轨并转换为 AAF…|Enviando pistas y convirtiendo a AAF…|Enviando faixas e convertendo para AAF…|トラックを送信して AAF に変換中…|트랙을 보내고 AAF로 변환 중…
+Packaging export files…|正在打包导出文件…|Empaquetando archivos…|Empacotando arquivos…|書き出しファイルをまとめています…|내보낼 파일을 묶는 중…
+Sign in again to export AAF.|请重新登录后导出 AAF。|Inicia sesión de nuevo para exportar AAF.|Entre novamente para exportar AAF.|再ログインして AAF を書き出してください。|다시 로그인한 후 AAF를 내보내세요.
+The AAF service is busy. Try again shortly.|AAF 服务繁忙，请稍后重试。|El servicio AAF está ocupado. Inténtalo en breve.|O serviço AAF está ocupado. Tente novamente em instantes.|AAF サービスが混み合っています。しばらくしてからお試しください。|AAF 서비스가 사용 중입니다. 잠시 후 다시 시도하세요.
+The AAF service is busy. Try again in {0} seconds.|AAF 服务繁忙，请在 {0} 秒后重试。|El servicio AAF está ocupado. Inténtalo en {0} segundos.|O serviço AAF está ocupado. Tente em {0} segundos.|AAF サービスが混み合っています。{0} 秒後にお試しください。|AAF 서비스가 사용 중입니다. {0}초 후 다시 시도하세요.
+AAF conversion timed out. Try a shorter project.|AAF 转换超时。请尝试导出较短的工程。|Se agotó el tiempo de conversión a AAF. Prueba un proyecto más corto.|A conversão para AAF expirou. Tente um projeto mais curto.|AAF 変換がタイムアウトしました。より短いプロジェクトをお試しください。|AAF 변환 시간이 초과되었습니다. 더 짧은 프로젝트로 시도하세요.
+The AAF service rejected the audio size.|分轨包超过 AAF 服务的大小限制。|El paquete de pistas excede el límite del servicio AAF.|O pacote de faixas excede o limite do serviço AAF.|トラックのサイズが AAF サービスの上限を超えています。|트랙 파일이 AAF 서비스 크기 제한을 초과했습니다.
+The AAF conversion service could not export this project.|AAF 转换服务未能导出此工程。|El servicio AAF no pudo exportar este proyecto.|O serviço AAF não conseguiu exportar este projeto.|AAF サービスでこのプロジェクトを書き出せませんでした。|AAF 서비스가 이 프로젝트를 내보내지 못했습니다.
+The AAF conversion service returned an invalid file.|AAF 转换服务返回的文件格式无效。|El servicio AAF devolvió un archivo no válido.|O serviço AAF retornou um arquivo inválido.|AAF サービスから無効なファイルが返されました。|AAF 서비스가 잘못된 파일을 반환했습니다.
 Project exported|工程已导出|Proyecto exportado|Projeto exportado|プロジェクトを書き出しました|프로젝트를 내보냈습니다
 `.trim()
 

@@ -291,7 +291,7 @@ export const RegionsArea = ({lifecycle, service, manager, scrollModel, scrollCon
             if (event.shiftKey) {
                 event.preventDefault()
                 event.stopPropagation()
-                WheelScaling.apply(element, range, event)
+                WheelScaling.apply(element, range, event, timelinePosition(project))
             } else if (event.altKey) {
                 event.preventDefault()
                 event.stopPropagation()

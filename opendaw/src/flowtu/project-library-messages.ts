@@ -12,6 +12,9 @@ Save as copy|另存为副本|Guardar como copia|Salvar como cópia|コピーと�
 Project name|工程名称|Nombre del proyecto|Nome do projeto|プロジェクト名|프로젝트 이름
 Import project file…|导入工程文件…|Importar archivo de proyecto…|Importar arquivo de projeto…|プロジェクトファイルを読み込む…|프로젝트 파일 가져오기…
 Export project copy…|导出工程副本…|Exportar copia del proyecto…|Exportar cópia do projeto…|プロジェクトのコピーを書き出す…|프로젝트 사본 내보내기…
+Include work-area stereo mix (Master.wav) in the project file|在工程文件中附带工作区立体声混音（Master.wav）|Incluir la mezcla estéreo del área de trabajo (Master.wav)|Incluir a mixagem estéreo da área de trabalho (Master.wav)|作業範囲のステレオミックス（Master.wav）を含める|작업 영역 스테레오 믹스(Master.wav) 포함
+Rendering stereo master|正在渲染立体声混音|Renderizando mezcla estéreo|Renderizando mixagem estéreo|ステレオミックスをレンダリング中|스테레오 믹스 렌더링 중
+The project with its stereo mix exceeds the ZIP size limit. Save the project and WAV separately.|工程与混音超过 ZIP 大小限制，请分别保存工程和 WAV。|El proyecto y la mezcla superan el límite ZIP. Guárdalos por separado.|O projeto e a mixagem excedem o limite ZIP. Salve-os separadamente.|プロジェクトとミックスが ZIP の上限を超えました。別々に保存してください。|프로젝트와 믹스가 ZIP 크기 제한을 초과했습니다. 따로 저장하세요.
 Sign in to sync projects|登录以同步工程|Iniciar sesión para sincronizar|Entrar para sincronizar|ログインして同期|로그인하여 동기화
 Loading projects…|正在读取工程…|Cargando proyectos…|Carregando projetos…|プロジェクトを読み込み中…|프로젝트 불러오는 중…
 Refresh|刷新|Actualizar|Atualizar|更新|새로 고침
