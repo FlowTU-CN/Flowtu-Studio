@@ -742,3 +742,15 @@ Chrome 第 20 个标签页用本地同源代理连接 `test-demo` 前端及 Stud
 主站 Vite 构建及本次相关的 9 项测试通过。完整类型检查在干净基线和当前变更上均有 203 条相同诊断。作为补充运行的节点复制测试有一项失败，并已在干净基线复现。Studio 的 WASM 回归覆盖重新打开后保留位置和删除。Studio 生产重打包停在 I/O 后已中止，两端实际部署仍待验收。
 
 2026-12-07 复验通过。主站入口已推送至 `test-demo` 的 `c31c209`。Studio 在临时目录运行完整 `pnpm build`，类型检查、构建与相关 WASM 回归均通过。Chrome 第 39 个标签页从生产产物启动并成功载入 FlowDeck 交接的 1.25 秒选段。两端仍待部署后线上验收。
+
+## 二十七、2026-12-07 FlowDeck、音频分析与 AAF 验收
+
+| 检查项 | 实测结果 |
+| --- | --- |
+| FlowDeck 线上回归 | 在 `test0629.flowtu.cn` 的 Chrome 第 41 个标签页打开同一测试节点。Studio 保留此前的 187.61 秒编辑，返回后恢复原节点与 132% 缩放。 |
+| 主站 test 分支 | 远端 `test` 在 `36af848`，该提交树尚无 `flowdeckStudio.ts`。线上当前版本通过回归，合入后的版本待验。 |
+| 音频分析能力接口 | 已登录测试账号的 `GET /api/e/me/studio/analysis-capabilities` 返回 HTTP 200。真实响应使用 `data.kinds`、`data.upload` 和 `data.limits`。六项能力均为 `enabled: false`。已在本地兼容真实字段与分模式时长限制。Chrome 第 42 个标签页用捕获的实际能力响应核对，六项能力保持关闭，七种参数组合均未发起上传或任务。 |
+| MIDI 音色 | GM 地址返回 HTML，文件头无 SoundFont 的 `RIFF/sfbk` 标识，仍待补交接版本音色。 |
+| AAF 转换 | 同源接口收到含 48 kHz／24 位立体声合成 WAV 的未压缩 ZIP 后返回 HTTP 405，响应为 HTML。线上 Logic Pro 和 Pro Tools 选项处于禁用状态。带模拟转换器的前端渲染与打包回归通过。 |
+
+Studio 本地类型检查、完整 `pnpm build` 及 121 项自动回归通过，环回代理用例单独复跑。真实分析任务、真实 AAF 和桌面导入仍需各自的服务或软件就绪。没有发起生成或分析任务。

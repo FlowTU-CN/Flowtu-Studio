@@ -241,33 +241,33 @@ The current source tree remains the baseline. The Beta chord, tempo-calibration 
 
 Logic Pro 和 Pro Tools 共用同源 AAF 转换接口。部署独立转换服务并接通 `POST /api/daw-exchange/aaf` 后，构建时设置 `VITE_FLOWTU_AAF_EXPORT=true`。该路由接收未压缩 `application/zip`，包含 `tracks.json`、`0.wav`、`1.wav` 等从工程零点对齐的立体声 PCM 文件，返回 AAF 二进制。前端打包 AAF、主混音和独立 MIDI。站点转换服务负责鉴权和资源限制。
 
-All six analysis features use the draft product-ext task contract in `studio-audio-analysis.ts`: capability lookup, 44.1 kHz PCM16 WAV upload, idempotent submission, polling and independent cancellation. Neural Demux downloads and validates four aligned WAVs before creating tracks as one undo step. AI BPM uses server results and capability-driven menu visibility. Chord and MIDI writeback retain source-time anchors; source/project/account changes invalidate pending results. Existing video analysis and generated-audio placement remain in place.
+All six analysis features use the product-ext task flow in `studio-audio-analysis.ts`. The client reads capabilities, uploads 44.1 kHz PCM16 WAV, submits tasks idempotently, polls, and cancels with an independent request. Neural Demux validates four aligned WAVs before creating tracks as one undo step. AI BPM uses server results and capability-driven menu visibility. Chord and MIDI writeback retain source-time anchors. Source, project or account changes invalidate pending results.
 
-**The business routes have not been verified against a deployed backend.** The handoff does not define the capability JSON structure, so this is the explicit frontend draft to confirm with product-ext:
+The test environment returned this capability format on 2026-12-07. Each of the six entries had `enabled: false`.
 
 ```json
 {
   "ok": true,
   "data": {
-    "capabilities": [
-      {"kind":"chords","enabled":true},
-      {"kind":"tempo","enabled":true},
-      {"kind":"midi","mode":"direct","enabled":true},
-      {"kind":"midi","mode":"stems","enabled":true},
-      {"kind":"stem_separation","model":"htdemucs","enabled":true},
-      {"kind":"stem_separation","model":"htdemucs-jx","enabled":true},
-      {"kind":"bpm_detection","enabled":true}
+    "kinds": [
+      {"kind":"chords","mode":"direct","enabled":false},
+      {"kind":"tempo","mode":"direct","enabled":false},
+      {"kind":"midi","mode":"direct","enabled":false},
+      {"kind":"midi","mode":"stems","maxDurationSeconds":600,"enabled":false},
+      {"kind":"stem_separation","mode":"direct","models":["htdemucs","htdemucs-jx"],"enabled":false},
+      {"kind":"bpm_detection","mode":"direct","minSampleRate":11025,"enabled":false}
     ],
-    "limits":{"maxAudioBytes":536870912,"maxDurationSeconds":3600,"pollIntervalMs":3000,"maxWaitSeconds":1200}
+    "limits":{"maxActivePerAccount":2,"maxRunSeconds":2100,"pollIntervalMs":1000},
+    "upload":{"contentType":"audio/wav","maxBytes":268435456,"maxDurationSeconds":900}
   }
 }
 ```
 
-These limits are frontend fallback bounds, not confirmed backend quotas. Unknown or unavailable capability responses do not enable analysis. Upload is never automatically retried; submission retries retain the request body and clientRequestId. Page departure retires a known task with a best-effort keepalive DELETE. Task keys remain in the running session; automatic task restoration after refresh is not implemented. Final error codes, billing, upload limits, task lifetime and signed-download expiry still require backend confirmation.
+Studio uses the server's upload limit, per-mode duration and minimum sample rate, and polling settings. Unsupported capability responses leave these actions unavailable. Upload attempts are single-shot. Submission retries retain the request body and clientRequestId. Page departure retires a known task with a best-effort keepalive DELETE. Task restoration after refresh, live task responses, billing and signed-download expiry remain outside this validation.
 
 The supplied GM preset catalogue and license notices are included under `opendaw/public/sounds/`. The handoff omits `sounds/dettato-gm.sf2`; install the matching bank at that path to enable its automatic sound assignment. Existing project SoundFonts can also provide matching sounds. When no matching sound is available, MIDI preview/download remain available and importing tracks is disabled; no substitute instrument is silently assigned.
 
-Validation and the exact local operation chain are recorded in section 二十三 of `1124期后端联调清单-Flowtu Studio.md`. This batch uses mock task responses; it is not a real inference-service acceptance test.
+Section 二十三 of `1124期后端联调清单-Flowtu Studio.md` records the simulated task and project writeback checks. Live task acceptance depends on enabling the capabilities on test.
 
 ### Self-hosted instrument and effect library
 

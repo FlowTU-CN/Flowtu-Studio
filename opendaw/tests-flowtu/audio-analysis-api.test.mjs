@@ -12,6 +12,18 @@ const {runAudioAnalysis,fetchAnalysisCapabilities,analysisEnabled}=await import(
 test.after(()=>rmSync(dir,{recursive:true,force:true}))
 const kinds=[{kind:'chords'},{kind:'tempo'},{kind:'midi',mode:'direct'},{kind:'midi',mode:'stems'},{kind:'stem_separation',model:'htdemucs'},{kind:'stem_separation',model:'htdemucs-jx'},{kind:'bpm_detection'}]
 const caps={capabilities:kinds.map(s=>({...s,enabled:true})),limits:{maxAudioBytes:10000,maxWaitSeconds:1,pollIntervalMs:250}}
+const liveCaps={
+ kinds:[
+  {kind:'chords',mode:'direct',maxDurationSeconds:900,minSampleRate:8000,enabled:false},
+  {kind:'tempo',mode:'direct',maxDurationSeconds:900,minSampleRate:8000,enabled:false},
+  {kind:'midi',mode:'direct',maxDurationSeconds:900,minSampleRate:8000,enabled:false},
+  {kind:'midi',mode:'stems',maxDurationSeconds:600,minSampleRate:8000,enabled:false},
+  {kind:'stem_separation',mode:'direct',models:['htdemucs','htdemucs-jx'],maxDurationSeconds:900,minSampleRate:8000,enabled:false},
+  {kind:'bpm_detection',mode:'direct',maxDurationSeconds:900,minSampleRate:11025,enabled:false}
+ ],
+ limits:{maxActivePerAccount:2,maxRunSeconds:2100,pollIntervalMs:1000},
+ upload:{contentType:'audio/wav',maxBytes:268435456,maxDurationSeconds:900}
+}
 const env=data=>Response.json({ok:true,data})
 const key='aa-qa-fixture'
 const wav=new ArrayBuffer(48),view=new DataView(wav)
@@ -32,6 +44,30 @@ function mock(calls,handler){globalThis.fetch=async(path,init={})=>{
  return handler(path,init)
 }}
 const opts=()=>({signal:new AbortController().signal,wait:async()=>{}})
+test('the deployed capability shape preserves flags, upload limits and polling settings',()=>fixture(async calls=>{
+ globalThis.fetch=async(path,init)=>{calls.push({path,init});return env(liveCaps)}
+ const parsed=await fetchAnalysisCapabilities()
+ assert.deepEqual(parsed.limits,{maxAudioBytes:268435456,maxDurationSeconds:900,maxWaitSeconds:2100,pollIntervalMs:1000})
+ assert.equal(parsed.capabilities.length,6)
+ for(const spec of kinds){
+  assert.equal(analysisEnabled(parsed,spec),false)
+  await assert.rejects(runAudioAnalysis(spec,wav,{...opts(),capabilities:parsed}),e=>e.code==='unavailable')
+ }
+ assert.equal(calls.length,1)
+ assert.equal(calls[0].path,'/api/e/me/studio/analysis-capabilities')
+}))
+test('a live mode enforces its own duration and a live stem row enables both configured models',()=>fixture(async calls=>{
+ const active={...liveCaps,kinds:liveCaps.kinds.map(c=>({...c,enabled:c.kind==='midi'&&c.mode==='stems'||c.kind==='stem_separation'}))}
+ globalThis.fetch=async(path,init)=>{calls.push({path,init});return env(active)}
+ const parsed=await fetchAnalysisCapabilities()
+ assert.equal(analysisEnabled(parsed,{kind:'midi',mode:'direct'}),false)
+ for(const model of ['htdemucs','htdemucs-jx'])assert.equal(analysisEnabled(parsed,{kind:'stem_separation',model}),true)
+ await assert.rejects(runAudioAnalysis({kind:'midi',mode:'stems'},wav,{...opts(),durationSeconds:650,capabilities:parsed}),e=>e.code==='audio_too_long')
+ const highRate={capabilities:[{kind:'bpm_detection',enabled:true,minSampleRate:48000}]}
+ assert.equal(analysisEnabled(highRate,{kind:'bpm_detection'}),false)
+ await assert.rejects(runAudioAnalysis({kind:'bpm_detection'},wav,{...opts(),capabilities:highRate}),e=>e.code==='unavailable')
+ assert.equal(calls.length,1)
+}))
 for(const spec of kinds)test('upload, submit and poll '+JSON.stringify(spec),()=>fixture(async calls=>{
  let polls=0,submitted,states=[]
  mock(calls,(path,init)=>{
@@ -81,6 +117,8 @@ test('missing capability or upload limits block POST; malformed capabilities sta
   await assert.rejects(runAudioAnalysis({kind:'chords'},wav,{...opts(),...options}))
  assert.equal(calls.filter(c=>c.init.method==='POST').length,0)
  globalThis.fetch=async()=>env({models:[]});await assert.rejects(fetchAnalysisCapabilities(),e=>e.code==='invalid_capabilities')
+ globalThis.fetch=async()=>env({...liveCaps,upload:{contentType:'audio/ogg'}})
+ await assert.rejects(fetchAnalysisCapabilities(),e=>e.code==='invalid_capabilities')
  assert.equal(analysisEnabled(caps,{kind:'midi',mode:'direct'}),true)
 }))
 test('plain 401 and JSON 402 preserve semantic errors and do not retry',()=>fixture(async calls=>{

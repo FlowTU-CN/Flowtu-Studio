@@ -1,8 +1,7 @@
 import {studioAuthHeaders} from './studio-auth'
-import {analysisWavDuration} from './analysis-wav'
+import {analysisSampleRate, analysisWavDuration} from './analysis-wav'
 
-// Draft product-ext contract from the Beta handoff. Keep wire assumptions here;
-// the inference service's /internal routes and credentials never reach Studio.
+// Keep the product-ext wire contract at this boundary.
 export type AudioAnalysisSpec = {kind:'chords'|'tempo'|'bpm_detection'} |
     {kind:'midi';mode:'direct'|'stems'} | {kind:'stem_separation';model:'htdemucs'|'htdemucs-jx'}
 export type AnalysisStatus = 'queued'|'running'|'succeeded'|'failed'|'cancelled'
@@ -10,9 +9,11 @@ export type AnalysisTask<T = unknown> = {
     analysisKey:string;status:AnalysisStatus;kind?:AudioAnalysisSpec['kind'];mode?:string;model?:string
     queuePosition?:number;stage?:string;completed?:number;total?:number;result?:T;errorCode?:string;message?:string
 }
-export type AnalysisCapability = AudioAnalysisSpec & {enabled:boolean;models?:string[]}
-// The handoff does not specify the capability JSON shape yet. This is the
-// frontend's explicit draft shape, to be confirmed by product-ext before rollout.
+export type AnalysisCapability = {
+    kind:AudioAnalysisSpec['kind'];enabled:boolean;mode?:string;model?:string;models?:string[]
+    maxDurationSeconds?:number;minSampleRate?:number
+}
+// Normalized capability data shared by the menus and upload flow.
 export type AnalysisCapabilities = {capabilities:AnalysisCapability[];limits?:{
     maxAudioBytes?:number;maxDurationSeconds?:number;pollIntervalMs?:number;maxWaitSeconds?:number
 }}
@@ -23,8 +24,8 @@ const root='/api/e/me/studio'
 const abortError=()=>new DOMException('Audio analysis cancelled.','AbortError')
 const aborted=(signal?:AbortSignal)=>{if(signal?.aborted)throw signal.reason??abortError()}
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v)
-const positive=(v:unknown)=>typeof v==='number'&&Number.isFinite(v)&&v>0
-const bounded=(value:number|undefined,fallback:number,min:number,max:number)=>positive(value)?Math.max(min,Math.min(max,value!)):fallback
+const positive=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)&&v>0
+const bounded=(value:number|undefined,fallback:number,min:number,max:number)=>positive(value)?Math.max(min,Math.min(max,value)):fallback
 async function call<T>(path:string,init:RequestInit={}):Promise<T> {
     const response=await fetch(root+path,{...init,credentials:'same-origin',
         headers:studioAuthHeaders(init.headers as Record<string,string>),signal:init.signal??AbortSignal.timeout(20000)})
@@ -35,15 +36,30 @@ async function call<T>(path:string,init:RequestInit={}):Promise<T> {
         response.status,typeof detail?.error==='string'?detail.error:undefined)
 }
 export async function fetchAnalysisCapabilities(signal?:AbortSignal):Promise<AnalysisCapabilities> {
-    const data=await call<AnalysisCapabilities>('/analysis-capabilities',{signal})
-    if(!object(data)||!Array.isArray(data.capabilities)||data.capabilities.some(c=>!object(c)||typeof c.enabled!=='boolean'))
-        throw new AudioAnalysisError('The analysis capability response is not supported.',undefined,'invalid_capabilities')
-    return data
+    const data=await call<unknown>('/analysis-capabilities',{signal})
+    const unsupported=()=>new AudioAnalysisError('The analysis capability response is not supported.',undefined,'invalid_capabilities')
+    if(!object(data))throw unsupported()
+    // product-ext publishes kinds and upload limits. Older mocks used capabilities.
+    const capabilities=data.kinds??data.capabilities
+    if(!Array.isArray(capabilities)||capabilities.some(c=>!object(c)||typeof c.kind!=='string'||typeof c.enabled!=='boolean'||
+        c.models!==undefined&&(!Array.isArray(c.models)||c.models.some(model=>typeof model!=='string'))))throw unsupported()
+    const upload=object(data.upload)?data.upload:{}
+    if(upload.contentType!==undefined&&upload.contentType!=='audio/wav')throw unsupported()
+    const limits=object(data.limits)?data.limits:{}
+    const firstPositive=(...values:unknown[])=>values.find(positive)
+    return {capabilities:capabilities as AnalysisCapability[],limits:{
+        maxAudioBytes:firstPositive(upload.maxBytes,limits.maxAudioBytes),
+        maxDurationSeconds:firstPositive(upload.maxDurationSeconds,limits.maxDurationSeconds),
+        pollIntervalMs:firstPositive(limits.pollIntervalMs),
+        maxWaitSeconds:firstPositive(limits.maxRunSeconds,limits.maxWaitSeconds)
+    }}
 }
-export const analysisEnabled=(caps:AnalysisCapabilities,spec:AudioAnalysisSpec):boolean=>caps.capabilities.some(c=>
+const enabledCapability=(caps:AnalysisCapabilities,spec:AudioAnalysisSpec)=>caps.capabilities.find(c=>
     c.enabled&&c.kind===spec.kind&&
+    (!positive(c.minSampleRate)||c.minSampleRate<=analysisSampleRate)&&
     (spec.kind!=='midi'||c.kind==='midi'&&c.mode===spec.mode)&&
     (spec.kind!=='stem_separation'||c.kind==='stem_separation'&&(c.model===spec.model||c.models?.includes(spec.model))))
+export const analysisEnabled=(caps:AnalysisCapabilities,spec:AudioAnalysisSpec):boolean=>!!enabledCapability(caps,spec)
 function validateSpec(spec:AudioAnalysisSpec) {
     if(!['chords','tempo','midi','stem_separation','bpm_detection'].includes(spec.kind)||
         spec.kind==='midi'&&!['direct','stems'].includes(spec.mode)||
@@ -97,14 +113,16 @@ export async function runAudioAnalysis<T>(spec:AudioAnalysisSpec,wav:Blob|ArrayB
     check()
     const caps=options.capabilities??await fetchAnalysisCapabilities(signal)
     check()
-    if(!analysisEnabled(caps,spec))throw new AudioAnalysisError('This audio analysis is not available.',undefined,'unavailable')
+    const capability=enabledCapability(caps,spec)
+    if(!capability)throw new AudioAnalysisError('This audio analysis is not available.',undefined,'unavailable')
     const bytes=wav instanceof Blob?wav.size:wav.byteLength
     if(!bytes||bytes>bounded(caps.limits?.maxAudioBytes,512*1024*1024,44,512*1024*1024))
         throw new AudioAnalysisError('The selected audio exceeds the upload limit.',undefined,'audio_too_large')
     const duration=await analysisWavDuration(wav)
     check()
-    if(duration>bounded(caps.limits?.maxDurationSeconds,3600,.001,3600)||options.durationSeconds!==undefined&&(!positive(options.durationSeconds)||
-        options.durationSeconds>bounded(caps.limits?.maxDurationSeconds,3600,.001,3600)))
+    const maxDuration=Math.min(bounded(caps.limits?.maxDurationSeconds,3600,.001,3600),
+        bounded(capability.maxDurationSeconds,3600,.001,3600))
+    if(duration>maxDuration||options.durationSeconds!==undefined&&(!positive(options.durationSeconds)||options.durationSeconds>maxDuration))
         throw new AudioAnalysisError('The selected audio exceeds the duration limit.',undefined,'audio_too_long')
     signal.addEventListener('abort',cancel,{once:true})
     globalThis.addEventListener?.('pagehide',leave,{once:true})

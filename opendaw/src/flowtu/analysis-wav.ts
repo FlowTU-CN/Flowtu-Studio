@@ -1,3 +1,5 @@
+export const analysisSampleRate=44100
+
 /** The shared upload format is PCM16 at 44.1 kHz; inspect it without decoding audio. */
 export async function analysisWavDuration(wav:Blob|ArrayBuffer):Promise<number> {
     const bytes=wav instanceof Blob?wav.size:wav.byteLength
@@ -11,13 +13,13 @@ export async function analysisWavDuration(wav:Blob|ArrayBuffer):Promise<number> 
         if(p+8+size>bytes)throw invalid()
         if(tag==='fmt '){
             if(size<16||p+24>head.byteLength||view.getUint16(p+8,true)!==1||
-                view.getUint32(p+12,true)!==44100||view.getUint16(p+22,true)!==16)throw invalid()
+                view.getUint32(p+12,true)!==analysisSampleRate||view.getUint16(p+22,true)!==16)throw invalid()
             channels=view.getUint16(p+10,true)
-            if(![1,2].includes(channels)||view.getUint16(p+20,true)!==channels*2||view.getUint32(p+16,true)!==44100*channels*2)throw invalid()
+            if(![1,2].includes(channels)||view.getUint16(p+20,true)!==channels*2||view.getUint32(p+16,true)!==analysisSampleRate*channels*2)throw invalid()
         }
         if(tag==='data'){
             if(!channels||!size||size%(channels*2))throw invalid()
-            return size/channels/2/44100
+            return size/channels/2/analysisSampleRate
         }
         p+=8+size+(size%2)
     }
