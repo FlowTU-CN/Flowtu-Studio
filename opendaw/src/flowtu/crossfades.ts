@@ -1,4 +1,5 @@
 import {copyAssetTo, displayTrack, playbackLanes, overlapLaneOrigin} from "./playback-lanes"
+import {copyLiteClipColor} from "./lite-clip-color"
 import {updateTakeMembership} from './scoring-model'
 import {Curve, UUID} from "@opendaw/lib-std"
 import {type AnyRegionBoxAdapter, AudioRegionBoxAdapter, AudioUnitBoxAdapter, MetaData, RegionEditing, TrackBoxAdapter, TrackType} from "@opendaw/studio-adapters"
@@ -196,6 +197,7 @@ export function cutWithCrossfade<R extends AnyRegionBoxAdapter>(project: Project
     } : undefined
     const right = RegionEditing.cut(region, pulse, consolidate)
     right.ifSome(fragment => {
+        copyLiteClipColor(region, fragment)
         fragment.box.mute.setValue(region.mute)
         updateTakeMembership(project,UUID.toString(region.uuid),UUID.toString(fragment.uuid))
         if (!fade || !(region instanceof AudioRegionBoxAdapter) || !(fragment instanceof AudioRegionBoxAdapter)) return

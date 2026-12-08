@@ -1,6 +1,23 @@
 export const editingMessages = `
 Add and more tools|添加与更多工具|Añadir y más herramientas|Adicionar e mais ferramentas|追加とその他のツール|추가 및 기타 도구
 Editing tools|编辑工具|Herramientas de edición|Ferramentas de edição|編集ツール|편집 도구
+More clip commands|更多片段操作|Más acciones de clip|Mais ações de clipe|その他のクリップ操作|추가 클립 작업
+Clip color|片段颜色|Color del clip|Cor do clipe|クリップの色|클립 색상
+Use track color|沿用轨道颜色|Usar el color de pista|Usar a cor da faixa|トラックの色を使用|트랙 색상 사용
+Custom color|自定义颜色|Color personalizado|Cor personalizada|カスタム色|사용자 지정 색상
+Leaf|叶绿|Verde hoja|Verde folha|リーフグリーン|잎사귀 초록
+Rose|玫瑰色|Rosa|Rosa|ローズ|장미색
+Indigo|靛蓝|Índigo|Índigo|インディゴ|남색
+Open audio clip editor|打开音频片段编辑器|Abrir el editor de audio|Abrir editor do clipe de áudio|オーディオクリップエディターを開く|오디오 클립 편집기 열기
+Audio clip editor opened|已打开音频片段编辑器|Editor de audio abierto|Editor de áudio aberto|オーディオクリップエディターを開きました|오디오 클립 편집기를 열었습니다
+Timeline actions|时间线操作|Acciones de la línea de tiempo|Ações da linha do tempo|タイムライン操作|타임라인 작업
+Top: move · Center: select time · Edges: trim · Corners: fade|顶部移动 · 中间选择时间范围 · 边缘修剪 · 角落淡化|Arriba: mover · Centro: seleccionar tiempo · Bordes: recortar · Esquinas: fundidos|Topo: mover · Centro: selecionar tempo · Bordas: aparar · Cantos: fades|上部で移動 · 中央で範囲選択 · 端でトリム · 角でフェード|위쪽: 이동 · 가운데: 시간 선택 · 가장자리: 트림 · 모서리: 페이드
+Click a clip to split · Snap controls the cut position · Undo to restore|点击片段分割 · 切点跟随吸附 · 可撤销|Haz clic en un clip para dividirlo · El ajuste fija el corte · Deshaz para restaurar|Clique no clipe para dividir · O encaixe define o corte · Desfaça para restaurar|クリップをクリックして分割 · スナップで位置を調整 · 元に戻せます|클립을 클릭해 분할 · 스냅으로 위치 조정 · 실행 취소로 복원
+Drag the left half to trim the start, or the right half to trim the end|拖动片段左半修剪起点，拖动右半修剪终点|Arrastra la mitad izquierda para recortar el inicio o la derecha para recortar el final|Arraste a metade esquerda para aparar o início ou a direita para aparar o fim|左半分をドラッグして先頭、右半分で末尾をトリム|왼쪽 절반을 드래그해 시작점 트림 · 오른쪽 절반으로 끝점 트림
+Drag near the start or end for fade length · Drag the round point to shape its curve|拖动首尾附近调整淡化长度 · 拖动圆点调整曲线|Arrastra cerca de los extremos para ajustar la duración · Arrastra el punto para cambiar la curva|Arraste perto das extremidades para ajustar a duração · Arraste o ponto para mudar a curva|両端付近をドラッグして長さを調整 · 点をドラッグして曲線を変更|양 끝 근처를 드래그해 길이 조절 · 점을 드래그해 곡선 조절
+Click a clip to mute · Click again to unmute|点击片段静音 · 再点一次取消静音|Haz clic para silenciar un clip · Vuelve a hacer clic para activarlo|Clique para silenciar o clipe · Clique novamente para reativá-lo|クリックでミュート · もう一度クリックで解除|클립을 클릭해 음소거 · 다시 클릭해 해제
+Click a clip to delete · Undo to restore|点击片段删除 · 可撤销|Haz clic en un clip para eliminarlo · Deshaz para restaurar|Clique para excluir o clipe · Desfaça para restaurar|クリックで削除 · 元に戻せます|클립을 클릭해 삭제 · 실행 취소로 복원
+Drag across audio to select time · Shift: bypass Snap · Delete: clear selected audio · Esc: clear range|拖过音频选择时间范围 · Shift 暂停吸附 · Delete 清除选中的音频 · Esc 取消选区|Arrastra para seleccionar un intervalo · Mayús: sin ajuste · Supr: borrar audio · Esc: quitar selección|Arraste para selecionar um intervalo · Shift: sem encaixe · Delete: limpar áudio · Esc: limpar seleção|ドラッグで範囲選択 · Shift でスナップ無効 · Delete で音声削除 · Esc で範囲解除|드래그로 시간 범위 선택 · Shift: 스냅 해제 · Delete: 선택 오디오 삭제 · Esc: 범위 해제
 Drag to reorder track|拖动调整轨道顺序|Arrastra para reordenar la pista|Arraste para reordenar a faixa|ドラッグしてトラックを並び替え|드래그하여 트랙 순서 변경
 Audio engine ready|音频引擎已就绪|Motor de audio listo|Motor de áudio pronto|オーディオエンジン準備完了|오디오 엔진 준비됨
 3 audio tracks + 1 MIDI track · Space to play|3 条音频轨 + 1 条 MIDI 轨 · 空格播放|3 pistas de audio + 1 MIDI · Espacio para reproducir|3 faixas de áudio + 1 MIDI · Espaço para reproduzir|オーディオ 3 トラック + MIDI 1 トラック · スペースで再生|오디오 3트랙 + MIDI 1트랙 · 스페이스로 재생
@@ -122,6 +139,7 @@ Drag either half of an audio clip to stretch that side · Shift: bypass Snap|拖
 Project monitor|工程监看|Monitor del proyecto|Monitor do projeto|プロジェクトモニター|프로젝트 모니터
 Bars / Beats|小节 / 拍|Compases / Pulsos|Compassos / Tempos|小節 / 拍|마디 / 박
 Master|主输出|Máster|Master|マスター|마스터
+Master output|总输出|Salida máster|Saída master|マスター出力|마스터 출력
 Pan|声像|Panorámica|Panorama|パン|팬
 `.trim()
 

@@ -1,5 +1,6 @@
 import {AudioUnitBoxAdapter,type AnyRegionBoxAdapter} from '@opendaw/studio-adapters'
 import type {Project} from '@opendaw/studio-core'
+import {copyLiteClipColor} from './lite-clip-color'
 
 export function duplicateRegions(project:Project,regions:ReadonlyArray<AnyRegionBoxAdapter>) {
     if (!regions.length || regions.some(region=>!region.box.isAttached() || region.trackBoxAdapter.flatMap(track=>track.optAudioUnit)
@@ -18,7 +19,10 @@ export function duplicateRegions(project:Project,regions:ReadonlyArray<AnyRegion
     }
     project.editing.modify(()=>{
         const copies:AnyRegionBoxAdapter[]=[]
-        for(const r of regions)project.api.duplicateRegion(r,{position:r.position+offset}).ifSome(c=>copies.push(c))
+        for(const r of regions)project.api.duplicateRegion(r,{position:r.position+offset}).ifSome(copy=>{
+            copyLiteClipColor(r, copy)
+            copies.push(copy)
+        })
         project.regionSelection.deselectAll();project.regionSelection.select(...copies)
     },true)
 }

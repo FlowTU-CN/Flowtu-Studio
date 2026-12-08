@@ -8,6 +8,7 @@ import {installScoreZoom} from './ScoreZoom'
 import {installLiteMediaDrawer} from './LiteMediaDrawer'
 import type {LibraryChoice} from './ProjectLibraryDialog'
 import {tr, watchStudioLanguage} from './studio-language'
+import {installAnalysisButton} from './analysis-native'
 import './lite-studio.css'
 import './lite-picture.css'
 import './lite-desktop.css'
@@ -42,6 +43,7 @@ export function installLiteStudio(bar: HTMLElement, api: LiteAPI) {
     switcher.className='ft-lite-switch'; switcher.setAttribute('aria-label',tr('Studio view'))
     switcher.innerHTML='<button type="button" data-mode="lite" data-i18n>Score Lite</button><button type="button" data-mode="pro" data-i18n>Pro Studio</button>'
     bar.querySelector('.flowtu-brand')!.after(switcher)
+    const analysisButtons = installAnalysisButton(switcher, service)
     const root=document.createElement('section')
     root.hidden=true;root.className='ft-lite'
     root.innerHTML=`<header class="ft-lite-topline"><div><h1></h1></div><div class="ft-lite-top-actions"><button type="button" data-lite="import" data-i18n>Import picture</button><button type="button" data-lite="export" data-i18n>Export WAV</button></div></header>
@@ -89,6 +91,13 @@ export function installLiteStudio(bar: HTMLElement, api: LiteAPI) {
     const analysis=installLiteAnalysis(service,panel.timeline,api.picture)
     const heading=root.querySelector('h1')!
     const desktopViewport=matchMedia('(min-width: 900px)')
+    const resizeDockInset = () => {
+        const bounds = panel.dock.getBoundingClientRect()
+        const inset = bounds.height ? Math.max(0, layout.getBoundingClientRect().bottom - bounds.top) : 0
+        layout.style.setProperty('--ft-lite-dock-inset', `${Math.ceil(inset)}px`)
+    }
+    const dockSize = new ResizeObserver(resizeDockInset)
+    dockSize.observe(panel.dock)
     const zoom=installScoreZoom(service,panel.timeline.querySelector('header')!)
     const desktop=installLiteDesktop(root,bar,panel.inspector,panel.timeline,service)
     const drawer=installLiteMediaDrawer(root,viewer,service,api)
@@ -127,6 +136,7 @@ export function installLiteStudio(bar: HTMLElement, api: LiteAPI) {
             if (previouslyCollapsed && !native.classList.contains('collapsed')) native.querySelector<HTMLButtonElement>('[data-action=collapse]')!.click()
         }
         desktop.activate(on);syncDesktop();panel.setActive(on);refresh()
+        resizeDockInset()
     }
     switcher.querySelectorAll('button').forEach(b=>{
         b.setAttribute('aria-pressed',String(b.dataset.mode==='pro'))
@@ -139,6 +149,6 @@ export function installLiteStudio(bar: HTMLElement, api: LiteAPI) {
     return {activate,refresh,analysis,loadExample,dispose() {
         activate(false);desktopViewport.removeEventListener('change',syncDesktop);api.setProComposerActive(false);zoom.dispose();desktop.dispose();drawer.dispose();analysis.dispose();panel.dispose();statusObserver.disconnect();profileSub.terminate();unlang()
         stage.removeEventListener('dragover',videoDrag);stage.removeEventListener('dragleave',videoLeave);stage.removeEventListener('drop',videoDrop)
-        split.dispose();anchor.remove();empty.remove();switcher.remove();root.remove()
+        dockSize.disconnect();analysisButtons.terminate();split.dispose();anchor.remove();empty.remove();switcher.remove();root.remove()
     }}
 }

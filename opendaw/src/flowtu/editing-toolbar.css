@@ -38,6 +38,7 @@
 .flowtu-editing-toolbar svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linejoin: round; stroke-linecap: round; }
 .flowtu-editing-toolbar .edit-tool-icon { display: inline-flex; color: #9ecaf0; }
 .flowtu-editing-toolbar .edit-tool-picker .flowtu-menu-panel { min-width: 178px; }
+html.ft-lite-open .flowtu-editing-toolbar :is(.edit-clip-shortcut,.edit-more-clip-commands) { display: none; }
 .flowtu-editing-toolbar .flowtu-menu-panel { background: #1b242f; border-color: #405162; padding: 5px; border-radius: 8px; gap: 1px; }
 .flowtu-editing-toolbar .flowtu-menu-panel :is(button,summary) {
     display: flex;

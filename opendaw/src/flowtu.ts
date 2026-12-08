@@ -17,7 +17,6 @@ import {importGeneratedSong, importMedia, mediaKind, importTargets, type MediaDe
 import {placeGeneratedAudio, type GeneratedAudioPlacement} from './flowtu/generated-audio'
 import {chooseMediaDestination} from './flowtu/MediaImportDialog'
 import {inScoringWorkspace} from './flowtu/studio-mode'
-import {installAnalysisButton} from './flowtu/analysis-native'
 import {focusScoringTake, readScoring, takeRegion} from './flowtu/scoring-model'
 import {requestScoringCue} from './flowtu/scoring-selection'
 import {chooseVideoImportOptions} from './flowtu/VideoImportDialog'
@@ -83,10 +82,6 @@ export function installFlowtu(service: StudioService, ground: Element) {
     home.textContent = 'Home'
     bar.querySelector('.flowtu-brand')!.before(home)
     ground.prepend(bar)
-    const analysisAnchor=document.createElement('span')
-    bar.append(analysisAnchor)
-    const analysisButtons=installAnalysisButton(analysisAnchor,service)
-    window.addEventListener('pagehide',()=>{analysisButtons.terminate();analysisAnchor.remove()},{once:true})
     const routing = document.createElement('button')
     routing.textContent = 'Routing'
     routing.title = 'Open audio routing canvas'
@@ -308,10 +303,10 @@ export function installFlowtu(service: StudioService, ground: Element) {
         project.editing.modify(() => {
             project.api.setBpm(120)
             for (let i = 0; i < 3; i++) {
-                const product = project.api.createInstrument(InstrumentFactories.Tape, {name: `${String(i + 1).padStart(2,'0')} · AUDIO`})
+                const product = project.api.createInstrument(InstrumentFactories.Tape, {name: `${String(i + 1).padStart(2,'0')} · ${tr('Audio')}`})
                 product.audioUnitBox.volume.setValue(-9)
             }
-            const product = project.api.createInstrument(InstrumentFactories.Vaporisateur, {name: '04 · MIDI / SYNTH'})
+            const product = project.api.createInstrument(InstrumentFactories.Vaporisateur, {name: `04 · ${tr('MIDI / Synth')}`})
             product.audioUnitBox.volume.setValue(-15)
             if (starterClip) {
                 const region = project.api.createNoteRegion({trackBox: product.trackBox, position: 0, duration: PPQN.Bar * 4, name: tr('Double-click to edit notes')})

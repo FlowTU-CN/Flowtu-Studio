@@ -143,7 +143,7 @@ export function createAnalysisTrace(kind, subject, project) {
 export function analysisTraceButton(trace) {
   const btn = document.createElement('button')
   btn.type = 'button'
-  btn.textContent = t('Analysis progress')
+  btn.textContent = t('Loom · Analysis progress')
   btn.setAttribute('aria-haspopup', 'dialog')
   btn.onclick = () => trace.open(btn)
   return btn

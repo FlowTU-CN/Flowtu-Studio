@@ -8,8 +8,9 @@ import {formatTimelineTime, getFrameRate} from './time-format'
 import {timeSettings} from './time-settings'
 import './project-monitor.css'
 
-const labels = {video:'Video', time:'Time', bars:'Bars / Beats', timecode:'Timecode', samples:'Samples', mixer:'Mixer'} as const
+const labels = {time:'Time', bars:'Bars / Beats', timecode:'Timecode', samples:'Samples', mixer:'Mixer', video:'Video'} as const
 type View = keyof typeof labels
+type NonVideoView = Exclude<View, 'video'>
 const preference = 'flowtu.studio.audioMonitor.view'
 
 export function installProjectMonitor(stage: HTMLElement, service: StudioService) {
@@ -24,11 +25,13 @@ export function installProjectMonitor(stage: HTMLElement, service: StudioService
     mixer.className = 'ft-project-monitor-mixer'; panel.append(clock, mixer)
     stage.before(tabs); stage.append(panel)
     stage.id ||= `${id}-video`
-    let current: View = 'video'
+    let previousView: NonVideoView = 'time'
     try {
         const saved = localStorage.getItem(preference)
-        if (saved && Object.hasOwn(labels, saved)) current = saved as View
+        if (saved && saved !== 'video' && Object.hasOwn(labels, saved)) previousView = saved as NonVideoView
     } catch { /* The monitor also works without persisted preferences. */ }
+    let current: View = previousView
+    let hasPicture = false
     const buttons = new Map<View, HTMLButtonElement>()
     for (const view of Object.keys(labels) as View[]) {
         const button = document.createElement('button')
@@ -77,8 +80,16 @@ export function installProjectMonitor(stage: HTMLElement, service: StudioService
     }
     function select(view: View) {
         current = view
-        try {localStorage.setItem(preference, view)} catch { /* In-memory display still updates. */ }
+        if (view !== 'video') {
+            previousView = view
+            try {localStorage.setItem(preference, view)} catch { /* In-memory display still updates. */ }
+        }
         paint()
+    }
+    function setPicturePresent(present: boolean) {
+        if (hasPicture === present) return
+        hasPicture = present
+        select(present ? 'video' : previousView)
     }
     tabs.onkeydown = event => {
         const views = [...buttons.keys()], index = views.indexOf(current)
@@ -94,5 +105,5 @@ export function installProjectMonitor(stage: HTMLElement, service: StudioService
     }
     const unlang = watchStudioLanguage(translate)
     translate(); paint()
-    return {refresh, dispose() {mixerLife.terminate(); unlang(); tabs.remove(); panel.remove(); delete stage.dataset.projectMonitorView}}
+    return {refresh, setPicturePresent, dispose() {mixerLife.terminate(); unlang(); tabs.remove(); panel.remove(); delete stage.dataset.projectMonitorView}}
 }

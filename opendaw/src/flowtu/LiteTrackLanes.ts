@@ -1,5 +1,5 @@
 import {AudioRegionBoxAdapter, TrackType} from '@opendaw/studio-adapters'
-import {Terminator} from '@opendaw/lib-std'
+import {Terminator, UUID} from '@opendaw/lib-std'
 import type {Project} from '@opendaw/studio-core'
 import {editingTool} from './editing-state'
 import {drawLiteFade,fadeShape,paintLiteClip,type FadePart} from './lite-clip-paint'
@@ -15,6 +15,12 @@ import {assertAudioEditorRegion,changeAudioEditorRegion} from './editor-audio-ac
 import {tr} from './studio-language'
 import {seekTimeline} from './timeline-seek'
 import type {LiteLaneGesture} from './lite-timeline-gestures'
+import type {StudioService} from '../service/StudioService'
+import {bindAnalysisContextMenu} from './analysis-native'
+import {readFolders} from './folder-tree'
+import {setTrackColor, trackPalette} from './track-color'
+import {liteClipColor, setLiteClipColor} from './lite-clip-color'
+import {liteColorSwatch} from './LiteColorPicker'
 import './lite-tracks.css'
 
 type Track = ReturnType<typeof liteTracks>[number]
@@ -22,6 +28,7 @@ type Clip = Track['clips'][number]
 type Op = 'move'|'copy'|'range'|'trim-start'|'trim-end'|FadePart|'cut'|'erase'|'mute'|'reorder'
 interface Options {
     container: HTMLElement
+    service: StudioService
     project(): Project|undefined
     extent(): number
     snap(p: Project,pulse: number): number
@@ -34,7 +41,15 @@ interface Options {
 }
 export function createLiteTrackLanes(o: Options) {
     const thumbnails = new Terminator(), expanded = new Set<string>()
+    const playback = new Terminator()
+    const defaultColors = new WeakMap<Track['unit'], string>()
+    const palette = Object.values(trackPalette)
+    let nextColor = 0
+    let notePainters: Array<(tick?: number) => void> = []
+    let noteFrame = 0
     const {container} = o
+    const heldTouches = new Set<number>()
+    let resumeDraw = 0
     let tracks: Track[] = [], current: Project|undefined
     let drag: {project: Project; row: Track; clip?: Clip; op: Op; x: number; y: number; at: number; rect: DOMRect; target?:HTMLElement; moved: boolean}|undefined
     const overlays: HTMLElement[] = []
@@ -61,13 +76,23 @@ export function createLiteTrackLanes(o: Options) {
     }
     function draw(rows: Track[]) {
         const p = o.project()
-        if (current !== p) {expanded.clear();current=p}
+        if (current !== p) {
+            expanded.clear()
+            nextColor = 0
+            playback.terminate()
+            current = p
+            if (p) playback.ownAll(p.engine.position.subscribe(() => {
+                if (p.engine.isPlaying.getValue()) requestNotePaint()
+            }), p.engine.isPlaying.subscribe(requestNotePaint))
+        }
         tracks = rows
-        // Keep capture and feedback intact while a pointer is down.
-        if (drag || container.querySelector('.ft-clip-gain.dragging')) return
-        const focusedGain=document.activeElement instanceof HTMLElement ? document.activeElement.dataset.liteGain : undefined
+        // Keep the long-press target and its menu subscription alive until the finger lifts.
+        if (heldTouches.size || drag || container.querySelector('.ft-clip-gain.dragging')) return
+        const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset : undefined
         thumbnails.terminate(); container.replaceChildren()
+        notePainters = []
         const pairs=p?crossfades(p):[]
+        const folderState = p && readFolders(p)
         for (const row of rows) {
             const wrapper = document.createElement('section'), head = document.createElement('div')
             const toggle = document.createElement('button'), grip = document.createElement('button'), lane = document.createElement('div')
@@ -75,11 +100,25 @@ export function createLiteTrackLanes(o: Options) {
             wrapper.dataset.liteTrack=row.id;wrapper.className='ft-lite-track';head.className='ft-lite-track-head'
             toggle.type=grip.type='button';grip.className='ft-lite-track-grip';grip.textContent='⠿';grip.title=tr('Drag to reorder track')
             grip.setAttribute('aria-label',grip.title)
-            toggle.textContent=`${large ? '▾' : '▸'}  ${row.label || (row.track.type===TrackType.Audio ? 'Audio' : 'MIDI')}`
+            const label = row.label || (row.track.type === TrackType.Audio ? tr('Audio') : 'MIDI')
+            toggle.textContent=`${large ? '▾' : '▸'}  ${label}`
             toggle.setAttribute('aria-expanded',String(large))
-            toggle.title=row.label || (row.track.type===TrackType.Audio ? 'Audio' : 'MIDI')
+            toggle.title=label
             toggle.onclick=()=>{if(large)expanded.delete(row.id);else expanded.add(row.id);row.track.box.isAttached() && p?.timelineFocus.focusTrack(row.track);draw(tracks)}
             head.append(grip,toggle);lane.className='ft-lite-clip-lane'
+            const unitId = UUID.toString(row.unit.uuid)
+            if (!defaultColors.has(row.unit)) defaultColors.set(row.unit, palette[nextColor++ % palette.length])
+            const trackOverride = folderState?.colors[unitId]
+            const trackColor = trackOverride ?? folderState?.folders.find(folder => folder.members.includes(unitId))?.color
+                ?? defaultColors.get(row.unit)!
+            head.style.setProperty('--track-color', trackColor)
+            if (p) head.append(liteColorSwatch(thumbnails, head, {kind:'track', id:row.id, label, color:trackColor,
+                override:trackOverride, apply:color => {
+                    if (o.project() === p && row.unit.box.isAttached() && color !== trackOverride) setTrackColor(p, unitId, color)
+                }}))
+            if (row.track.type === TrackType.Audio) {
+                bindAnalysisContextMenu(thumbnails, head, o.service, {track: row.track})
+            }
             const ends: number[]=[]
             for(const clip of row.clips) {
                 const button=document.createElement('button'), canvas=document.createElement('canvas'), caption=document.createElement('small')
@@ -90,10 +129,22 @@ export function createLiteTrackLanes(o: Options) {
                 let i=ends.findIndex(end=>end<=clip.start+.000001)
                 if(i<0)i=ends.length
                 ends[i]=clip.end
-                button.style.cssText=`left:${clip.start/o.extent()*100}%;width:${(clip.end-clip.start)/o.extent()*100}%;top:${step*i}px;height:${step-4}px`
-                button.append(canvas,caption);lane.append(button)
+                const holder = document.createElement('div')
+                holder.className = 'ft-lite-clip-holder'
+                holder.style.cssText=`left:${clip.start/o.extent()*100}%;width:${(clip.end-clip.start)/o.extent()*100}%;top:${step*i}px;height:${step-4}px`
+                const override = liteClipColor(clip.region), color = override ?? trackColor
+                button.style.setProperty('--clip-color', color)
+                button.append(canvas,caption);holder.append(button);lane.append(holder)
+                if (p) holder.append(liteColorSwatch(thumbnails, button, {kind:'clip', id:clip.id, label:caption.textContent,
+                    color, override, apply:value => {if (o.project() === p) setLiteClipColor(p, clip.region, value)}}))
+                if (clip.region instanceof AudioRegionBoxAdapter) {
+                    bindAnalysisContextMenu(thumbnails, button, o.service, {region: clip.region})
+                }
                 button.onclick=event=>{if(!event.detail && p){o.pick(p,clip);o.changed(clip.id)}}
-                if(p)paintLiteClip(button,canvas,p,clip.region,thumbnails)
+                if (p) {
+                    const paintNote = paintLiteClip(button, canvas, p, clip.region, color, thumbnails)
+                    if (paintNote) notePainters.push(paintNote)
+                }
                 if (p && clip.region instanceof AudioRegionBoxAdapter && o.selected()===clip.id) {
                     const {control}=gainFader(p,clip.region,thumbnails,()=>p.timelineFocus.focusTrack(row.track))
                     control.dataset.liteGain=clip.id
@@ -120,8 +171,31 @@ export function createLiteTrackLanes(o: Options) {
             lane.style.height=`${Math.max(1,ends.length)*step}px`;wrapper.append(head,lane);container.append(wrapper)
         }
         paintSelection()
-        if(focusedGain)container.querySelector<HTMLElement>(`[data-lite-gain="${focusedGain}"]`)?.focus({preventScroll:true})
+        if (p?.engine.isPlaying.getValue()) requestNotePaint()
+        if (focused?.liteGain) container.querySelector<HTMLElement>(`[data-lite-gain="${focused.liteGain}"]`)?.focus({preventScroll:true})
+        if (focused?.liteColor) container.querySelector<HTMLElement>(`[data-lite-color="${focused.liteColor}"]`)?.focus({preventScroll:true})
     }
+    function requestNotePaint() {
+        if (noteFrame || !notePainters.length) return
+        noteFrame = requestAnimationFrame(() => {
+            noteFrame = 0
+            const tick = current?.engine.isPlaying.getValue() ? current.engine.position.getValue() : undefined
+            for (const paint of notePainters) paint(tick)
+        })
+    }
+    const holdTouchTarget = (event: PointerEvent) => {
+        if (!(event.target instanceof Element)) return
+        if (event.target.closest('.ft-lite-color-swatch') || event.pointerType === 'touch' &&
+            event.target.closest('.ft-lite-track-head,.ft-lite-clip')) heldTouches.add(event.pointerId)
+    }
+    const releaseTouchTarget = (event: PointerEvent) => {
+        if (!heldTouches.delete(event.pointerId) || heldTouches.size) return
+        cancelAnimationFrame(resumeDraw)
+        resumeDraw = requestAnimationFrame(() => draw(tracks))
+    }
+    container.addEventListener('pointerdown', holdTouchTarget, true)
+    window.addEventListener('pointerup', releaseTouchTarget, true)
+    window.addEventListener('pointercancel', releaseTouchTarget, true)
     function operation(e:PointerEvent,target:HTMLElement,clip:Clip):Op {
         const box=target.getBoundingClientRect(), top=e.clientY-box.top, left=e.clientX-box.left, mode=editingTool.getValue()
         if(e.altKey || o.copyDrag())return 'copy'
@@ -149,7 +223,7 @@ export function createLiteTrackLanes(o: Options) {
     container.addEventListener('pointermove',hover)
     function begin(e: PointerEvent) {
         const el = e.target instanceof Element ? e.target : null, row=rowAt(el), p=o.project()
-        if (!row || !p || el?.closest('.ft-lite-crossfade')) return false
+        if (!row || !p || el?.closest('.ft-lite-crossfade,.ft-lite-color-swatch')) return false
         const target=el?.closest<HTMLElement>('[data-region-id]'), id=target?.dataset.regionId, clip=row.clips.find(c=>c.id===id)
         const reordering=!!el?.closest('.ft-lite-track-grip')
         if (!reordering && !el?.closest('.ft-lite-clip-lane')) return false
@@ -253,5 +327,17 @@ export function createLiteTrackLanes(o: Options) {
         })
     }
     const gesture:LiteLaneGesture={begin,move,end,cancel}
-    return {gesture, draw, paintSelection, dispose(){container.removeEventListener('pointermove',hover);cancel();expanded.clear();thumbnails.terminate()}}
+    return {gesture, draw, paintSelection, dispose() {
+        container.removeEventListener('pointermove', hover)
+        container.removeEventListener('pointerdown', holdTouchTarget, true)
+        window.removeEventListener('pointerup', releaseTouchTarget, true)
+        window.removeEventListener('pointercancel', releaseTouchTarget, true)
+        cancelAnimationFrame(resumeDraw)
+        cancelAnimationFrame(noteFrame)
+        playback.terminate()
+        heldTouches.clear()
+        cancel()
+        expanded.clear()
+        thumbnails.terminate()
+    }}
 }

@@ -110,9 +110,10 @@ export const Header = ({lifecycle, service}: Construct) => {
             <hr/>
             <div className="panel-selector" onInit={element => TourAnchors.register(lifecycle, element, "screens")}>
                 <RadioGroup lifecycle={lifecycle}
+                            activateOnRepeat={true}
                             model={new class implements ObservableValue<Nullable<Workspace.ScreenKeys>> {
                                 setValue(value: Nullable<Workspace.ScreenKeys>): void {
-                                    if (service.hasProfile) {service.switchScreen(value)}
+                                    if (value !== null) service.toggleWorkspaceScreen(value)
                                 }
                                 getValue(): Nullable<Workspace.ScreenKeys> {
                                     return service.layout.screen.getValue()

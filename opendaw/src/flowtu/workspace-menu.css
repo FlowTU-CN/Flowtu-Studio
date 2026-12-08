@@ -18,10 +18,6 @@
 @media(max-width:780px) {
   .flowtu-bar .flowtu-status.flowtu-status {order:1}
 }
-@media(max-width:520px) {
-  .flowtu-bar.flowtu-bar {display:grid;grid-template-columns:auto auto minmax(0,1fr);justify-items:start}
-  .flowtu-bar > .flowtu-home {grid-area:1 / 1}
-  .flowtu-bar > .flowtu-brand {grid-area:1 / 2}
-  .flowtu-bar > .ft-studio-language {grid-area:1 / 3;justify-self:end}
-  .flowtu-bar > .flowtu-status.flowtu-status {grid-column:1 / -1;max-width:100%}
+@media(max-width:1024px) {
+  html:not(.ft-lite-open) .flowtu-bar.flowtu-bar {flex-wrap:wrap}
 }

@@ -1,0 +1,16 @@
+.ft-lite-color-picker {
+    width: min(300px, calc(100vw - 32px)); box-sizing: border-box; padding: 16px;
+    border: 1px solid #536372; border-radius: 12px; background: #1b232c; color: #f0f4f8;
+    font: 13px/1.4 system-ui, sans-serif;
+}
+.ft-lite-color-picker::backdrop {background: #06090d8c}
+.ft-lite-color-picker h2 {margin: 0 0 12px; font-size: 16px}
+.ft-lite-color-options {display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px}
+.ft-lite-color-options button {
+    min-height: 38px; border-radius: 7px; border: 2px solid transparent; background: var(--swatch);
+    cursor: pointer;
+}
+.ft-lite-color-options button[aria-pressed=true] {border-color: #fbf3dc; box-shadow: inset 0 0 0 1px #161c23}
+.ft-lite-color-picker :is(button,input):focus-visible {outline: 2px solid #9fdafa; outline-offset: 2px}
+.ft-lite-color-picker :is(label,footer) {display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 13px}
+.ft-lite-color-picker footer button {min-height: 32px; padding: 4px 9px; color: inherit; background: #2a3946; border: 1px solid #586978; border-radius: 5px}

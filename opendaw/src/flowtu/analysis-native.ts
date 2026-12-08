@@ -1,7 +1,7 @@
 import {AudioRegionBoxAdapter,NoteRegionBoxAdapter,TrackType,MetaData,InstrumentFactories} from '@opendaw/studio-adapters'
 import {AudioFileBox,SoundfontFileBox,SoundfontDeviceBox,SignatureEventBox,AudioTimeStretchBox,WarpMarkerBox} from '@opendaw/studio-boxes'
 import {SoundfontStorage,SampleStorage,AudioContentFactory,ContextMenu,MenuItem} from '@opendaw/studio-core'
-import {UUID} from '@opendaw/lib-std'
+import {UUID, type Lifecycle} from '@opendaw/lib-std'
 import {WavFile,Interpolation,TimeBase} from '@opendaw/lib-dsp'
 import {deferNextFrame,Html} from '@opendaw/lib-dom'
 import JSZip from 'jszip'
@@ -10,7 +10,8 @@ import {takeRegion} from './scoring-model'
 import {displayTrack,playbackLanes} from './playback-lanes'
 import {setMidiTrackName} from './track-name'
 import {readMidi} from './media-import'
-import {configureAnalysis} from './analysis/entry.js'
+import {analysisMenuItems, configureAnalysis, type AnalysisTarget} from './analysis/entry.js'
+import type {StudioService} from '../service/StudioService'
 
 configureAnalysis({uuid:UUID,AudioRegion:AudioRegionBoxAdapter,NoteRegion:NoteRegionBoxAdapter,audioType:TrackType.Audio,
     contextMenu:ContextMenu,menu:MenuItem,parentLane:displayTrack,trackLanes:playbackLanes,render:renderAsset,wave:WavFile,
@@ -28,3 +29,12 @@ configureAnalysis({uuid:UUID,AudioRegion:AudioRegionBoxAdapter,NoteRegion:NoteRe
     {metadata:MetaData,frame:deferNextFrame,resize:Html.watchResize})
 
 export {analysisMenuItems,installAnalysisButton,createChordRuler,analysisFingerprint} from './analysis/entry.js'
+
+export function bindAnalysisContextMenu(lifecycle: Lifecycle, element: HTMLElement, service: StudioService, target: AnalysisTarget) {
+    const project = service.project
+    lifecycle.own(ContextMenu.subscribe(element, menu => {
+        if (service.hasProfile && service.project === project && (target.region ?? target.track)?.box.isAttached()) {
+            menu.addItems(...analysisMenuItems(service, target))
+        }
+    }))
+}

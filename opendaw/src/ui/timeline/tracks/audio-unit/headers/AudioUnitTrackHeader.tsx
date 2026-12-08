@@ -4,6 +4,7 @@ import {chooseTrackSound} from "@/flowtu/TrackSoundMenu"
 import {chooseTrackSample} from "@/flowtu/track-samples"
 import {tr, watchStudioLanguage} from "@/flowtu/studio-language"
 import {trackColorPicker} from "@/flowtu/TrackColorPicker"
+import {bindAnalysisContextMenu} from "@/flowtu/analysis-native"
 import {DefaultObservableValue, Errors, Lifecycle, Option, panic, Terminator, UUID} from "@opendaw/lib-std"
 import {createElement, Group, replaceChildren} from "@opendaw/lib-jsx"
 import {Icon} from "@/ui/components/Icon.tsx"
@@ -64,6 +65,9 @@ export const AudioUnitTrackHeader = ({lifecycle, service, trackManager, trackBox
             {controlLabel}
         </div>
     )
+    if (trackBoxAdapter.type === TrackType.Audio) {
+        bindAnalysisContextMenu(lifecycle, labels, service, {track: trackBoxAdapter})
+    }
     const element: HTMLElement = (
         <div className={Html.buildClassList(TrackHeaderClassName, "is-primary")} tabindex={-1} data-flowtu-track-header="">
             {iconContainer}

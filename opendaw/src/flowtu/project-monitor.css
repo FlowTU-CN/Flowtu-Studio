@@ -2,7 +2,7 @@
 .ft-score .ft-project-monitor-tabs button {flex:none; padding:4px 8px; font-size:11px; white-space:nowrap}
 .ft-project-monitor-tabs [aria-selected="true"] {background:#24425c; color:#ecf5ff; border-color:#5e89a9}
 .ft-score-stage[data-project-monitor-view]:not([data-project-monitor-view="video"]) {container-type:size}
-.ft-score-stage[data-project-monitor-view]:not([data-project-monitor-view="video"]) > :is(video,.ft-score-empty,.ft-score-detached) {display:none}
+.ft-score-stage[data-project-monitor-view]:not([data-project-monitor-view="video"]) > :is(video,.ft-score-empty,.ft-lite-empty,.ft-score-detached) {display:none}
 .ft-project-monitor-panel,.ft-project-monitor-mixer {position:absolute; inset:0; min-width:0; min-height:0}
 .ft-project-monitor-panel [hidden],.ft-project-monitor-panel[hidden] {display:none!important}
 .ft-project-monitor-clock {height:100%; display:grid; place-content:center; justify-items:center; gap:8px; color:#c9d8e6}

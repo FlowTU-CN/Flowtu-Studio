@@ -9,12 +9,17 @@
 .ft-loom-card::backdrop {background:#05090e24}
 .ft-loom-card [hidden] {display:none}
 .ft-loom-row {display:grid; grid-template-columns:80px minmax(0,1fr) 24px; align-items:center; gap:10px}
-.ft-loom-thumb {display:grid; place-items:center; height:66px; border-radius:8px; background:radial-gradient(ellipse at center,#22333a,#10151a)}
-.ft-loom-thumb svg {display:block; width:68px; height:52px}
-.ft-loom-thumb polyline {fill:none; stroke:#587985; stroke-width:1}
-.ft-loom-thumb circle {fill:#91c4d1}
-.ft-loom-thumb circle[data-state="active"] {fill:#e6bd89; filter:drop-shadow(0 0 3px #f1b372)}
-.ft-loom-thumb circle:is([data-state="error"],[data-state="cancelled"]) {fill:#ecac86}
+.ft-loom-thumb {position:relative; height:66px; border-radius:8px; overflow:hidden; background:#10151a}
+.ft-loom-thumb canvas {display:block; width:80px; height:66px}
+.ft-loom-thumb::after {content:''; position:absolute; left:47px; top:33px; width:14px; height:14px;
+    border:1px solid #ffe0a3; border-radius:50%; translate:-50% -50%; opacity:0; pointer-events:none}
+@media (prefers-reduced-motion: no-preference) {
+    .ft-loom-card[data-state="active"] .ft-loom-thumb::after {animation:ft-loom-pulse 1.6s ease-out infinite}
+}
+@keyframes ft-loom-pulse {
+    from {scale:.5; opacity:.68}
+    to {scale:1.9; opacity:0}
+}
 .ft-loom-body h2 {font:600 15px/1.3 system-ui,sans-serif; margin:0}
 .ft-loom-body p {margin:4px 0 0}
 .ft-loom-subject {color:#bec7ce; font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}

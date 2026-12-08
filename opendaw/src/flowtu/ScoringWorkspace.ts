@@ -530,6 +530,7 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
         const external = api.isVideoWindowOpen(), info = api.getVideo()
         const monitorState = external ? 'clock' : info.name ? 'picture' : 'empty'
         if (stage.dataset.monitorState !== monitorState) stage.dataset.monitorState = monitorState
+        projectMonitor.setPicturePresent(!!info.name)
         updateEmptyMonitor()
         updateClock()
         for (const player of players) {

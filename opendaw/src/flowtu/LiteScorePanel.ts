@@ -10,6 +10,7 @@ import {installLiteTimelineGestures} from './lite-timeline-gestures'
 import {snapTimePosition} from './time-snap'
 import {requestLiteGuide} from './lite-model'
 import {createLiteTrackLanes} from './LiteTrackLanes'
+import {mountLiteMasterTrack} from './LiteMasterTrack'
 import {installLiteMediaDrop} from './lite-media-drop'
 import {installAssetDrag} from './asset-drag'
 import {installCloudGenerationPanel} from './CloudGenerationPanel'
@@ -298,6 +299,7 @@ export function createLiteScorePanel(service: StudioService, api: LitePanelAPI) 
         }) : undefined
         schedule()
     }
+    let lastUnselectedPlayhead: number | undefined
     function refresh() {
         if (!active || disposed) return
         const next = service.hasProfile ? service.project : undefined
@@ -331,7 +333,12 @@ export function createLiteScorePanel(service: StudioService, api: LitePanelAPI) 
         const v = api.getVideo(), sig = `${v.duration}:${v.offset}:${v.ready}`
         if (sig !== videoSignature) {videoSignature = sig; schedule()}
         updateAudition()
-        if (project && !getTimelineSelection(project) && !selected(readScoring(project))) schedule()
+        const playhead = project && !getTimelineSelection(project) && !selected(readScoring(project))
+            ? timelinePosition(project) : undefined
+        if (playhead !== lastUnselectedPlayhead) {
+            lastUnselectedPlayhead = playhead
+            schedule()
+        }
     }
     function labels() {
         title.textContent = tr('Music direction'); timelineTitle.textContent = tr('Score timeline'); takesTitle.textContent = tr('Music takes')
@@ -376,6 +383,7 @@ function mountTouchTimeline(service: StudioService, project: Project, timelineHe
     playDomain.append(playhead)
     rulerRow.append(axisLabel,ruler);cueRow.append(cueLabelCell,cueLane)
     lanes.append(cueRow,clipLane,playDomain);arrangement.append(rulerRow,lanes);timelineHead.after(arrangement)
+    mountLiteMasterTrack(clipLane, service, life)
     const clipTools = node('nav','clip-tools'), selectionLabel = node('strong','selected-label')
     arrangement.after(clipTools); clipTools.append(selectionLabel)
     const editCaptions = {split:'Split','trim-start':'Trim left','trim-end':'Trim right',duplicate:'Duplicate',delete:'Delete',replace:'Replace range…',undo:'Undo',redo:'Redo'} as const
@@ -399,7 +407,7 @@ function mountTouchTimeline(service: StudioService, project: Project, timelineHe
     }
     clipTools.append(operations)
     let selectedId: string | undefined
-    const trackLanes = createLiteTrackLanes({container:clipLane,project:()=>project,extent:()=>extent,snap:snapped,clock,
+    const trackLanes = createLiteTrackLanes({container:clipLane,service,project:()=>project,extent:()=>extent,snap:snapped,clock,
         selected:()=>selectedId,copyDrag:()=>copyDrag,run,
         pick:(p,clip)=>{
             beforeEdit()

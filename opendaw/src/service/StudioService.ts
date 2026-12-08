@@ -364,6 +364,18 @@ export class StudioService implements ProjectEnv {
 
     switchScreen(key: Nullable<Workspace.ScreenKeys>): void {this.#navigation.switchScreen(key)}
 
+    toggleWorkspaceScreen(view: Workspace.ScreenKeys): void {
+        if (!this.hasProfile) return
+        const current = this.layout.screen.getValue()
+        if (current === "default" && view === "default") {
+            this.panelLayout.toggleVisibility(PanelType.Timeline)
+            return
+        }
+        const target = current === view && view !== "dashboard" ? "default" : view
+        this.switchScreen(target)
+        if (target === "default") this.panelLayout.showIfAvailable(PanelType.Timeline)
+    }
+
     registerFooter(factory: Provider<FooterLabel>): void {
         this.#factoryFooterLabel = Option.wrap(factory)
     }

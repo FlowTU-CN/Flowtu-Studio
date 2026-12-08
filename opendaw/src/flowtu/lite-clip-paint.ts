@@ -1,9 +1,10 @@
 import {AudioRenderer, NotesRenderer, TimelineRange, type Project} from '@opendaw/studio-core'
 import {LoopableRegion} from '@opendaw/lib-dsp'
 import {AudioRegionBoxAdapter, type NoteRegionBoxAdapter} from '@opendaw/studio-adapters'
-import type {Terminator} from '@opendaw/lib-std'
+import {Color, type Terminator} from '@opendaw/lib-std'
 import {curveProgress} from './crossfades'
 import {tr} from './studio-language'
+import {canGlowNotes, noteGlowTail, paintNoteGlow} from './midi-note-glow'
 
 export type FadePart='fade-in'|'fade-out'|'curve-in'|'curve-out'
 type Clip=AudioRegionBoxAdapter|NoteRegionBoxAdapter
@@ -25,8 +26,10 @@ class ClipRange extends TimelineRange {
     }
 }
 
-export function paintLiteClip(button:HTMLButtonElement,canvas:HTMLCanvasElement,project:Project,region:Clip,owner:Terminator) {
+export function paintLiteClip(button:HTMLButtonElement,canvas:HTMLCanvasElement,project:Project,region:Clip,color:string,owner:Terminator) {
     const range=owner.own(new ClipRange(project,region))
+    const {h, s, l} = Color.hexToHsl(color)
+    const ink = l < .42 ? Color.hslToHex(h, s, .62) : color
     const draw=()=>{
         const w=canvas.clientWidth, h=canvas.clientHeight
         if(w<1 || h<1)return
@@ -40,8 +43,8 @@ export function paintLiteClip(button:HTMLButtonElement,canvas:HTMLCanvasElement,
         for (const pass of cycles) {
             if(region instanceof AudioRegionBoxAdapter)
                 region.optFile.ifSome(file=>AudioRenderer.render(ctx,range,file,project.tempoMap,region.observableOptPlayMode,
-                    region.waveformOffset.getValue(),region.gain.getValue(),bounds,'#96cce6',pass))
-            else region.optCollection.ifSome(collection=>NotesRenderer.render(ctx,range,collection,bounds,'#e8b47e',pass))
+                    region.waveformOffset.getValue(),region.gain.getValue(),bounds,ink,pass))
+            else region.optCollection.ifSome(collection=>NotesRenderer.render(ctx,range,collection,bounds,ink,pass))
         }
         const layer=button.querySelector<HTMLElement>('.ft-lite-fades')
         if(layer && region instanceof AudioRegionBoxAdapter)drawLiteFade(layer,region,project,fadeShape(region))
@@ -54,9 +57,47 @@ export function paintLiteClip(button:HTMLButtonElement,canvas:HTMLCanvasElement,
         const grip=document.createElement('i');grip.className='ft-lite-trim-edge';grip.dataset.clipEdge=edge
         grip.title=tr(edge==='trim-start'?'Trim start':'Trim end');button.append(grip)
     }
-    if(!(region instanceof AudioRegionBoxAdapter))return
+    if (!(region instanceof AudioRegionBoxAdapter)) return liteNoteOverlay(button, canvas, project, region, range, ink)
     const layer=document.createElement('span');layer.className='ft-lite-fades';button.append(layer)
     drawLiteFade(layer,region,project,fadeShape(region))
+    return undefined
+}
+
+function liteNoteOverlay(button: HTMLButtonElement, base: HTMLCanvasElement, project: Project,
+                         region: NoteRegionBoxAdapter, range: ClipRange, color: string) {
+    const overlay = document.createElement('canvas')
+    overlay.className = 'ft-lite-note-glow'
+    overlay.setAttribute('aria-hidden', 'true')
+    base.after(overlay)
+    const ctx = overlay.getContext('2d')
+    let painted = false
+    return (tick?: number) => {
+        if (!ctx) return
+        if (painted) {ctx.clearRect(0, 0, overlay.width, overlay.height); painted = false}
+        if (tick === undefined || tick < region.position || region.mute || region.loopDuration <= 0 || !button.clientHeight) return
+        const tail = noteGlowTail(project, tick)
+        if (tick - tail >= region.complete) return
+        const track = region.trackBoxAdapter.unwrapOrNull(), collection = region.optCollection.unwrapOrNull()
+        if (!track || !collection || !canGlowNotes(project, track)) return
+        const dpr = devicePixelRatio
+        if (overlay.width !== base.width) overlay.width = base.width
+        if (overlay.height !== base.height) overlay.height = base.height
+        const h = overlay.height / dpr, top = Math.min(15, h * .34) * dpr
+        for (const pass of LoopableRegion.locateLoops(region, Math.max(region.position, Math.floor(tick - tail)),
+            Math.min(region.complete, Math.floor(tick) + 1))) {
+            const from = Math.floor(Math.max(pass.resultStart, tick - tail) - pass.rawStart) - collection.maxDuration
+            const to = Math.floor(Math.min(pass.resultEnd, tick + 1) - pass.rawStart)
+            for (const note of collection.events.iterateRange(from, to)) {
+                const start = pass.rawStart + note.position
+                if (!note.velocity || !note.chance || start < pass.regionStart) continue
+                const end = Math.min(pass.rawStart + note.complete, pass.regionEnd)
+                const x = Math.floor(range.unitToX(start) * dpr)
+                const y = top + 8 + Math.floor(note.normalizedPitch() * ((h - 1) * dpr - top - 21))
+                paintNoteGlow(ctx, x, y, Math.floor((range.unitToX(end) - 1) * dpr) - x, 5, color, tick, start, end, tail)
+                painted = true
+            }
+        }
+    }
 }
 
 export function drawLiteFade(layer:HTMLElement,region:AudioRegionBoxAdapter,p:Project,shape:FadeShape) {

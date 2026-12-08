@@ -10,6 +10,7 @@ import {cutWithCrossfade} from "./crossfades"
 import {StudioService} from '../service/StudioService'
 import {AudioRegionBoxAdapter,AudioUnitBoxAdapter,UnionAdapterTypes} from '@opendaw/studio-adapters'
 import {openAudioTransform} from './AudioTransformDialog'
+import {assertAudioEditorRegion} from './editor-audio-actions'
 import {audioTransformLabels, type AudioTransform} from './audio-transform'
 import {editingTool,toolHints,type EditingTool} from './editing-state'
 import {installEnvelopeTools} from './EnvelopeTools'
@@ -20,6 +21,7 @@ import {installTrackpadZoom} from './TrackpadZoom'
 import {timelinePosition} from './timeline-seek'
 import {timelineZoomAnchor} from './timeline-zoom'
 import {createToolbarMenu} from './ToolbarMenu'
+import {tr, watchStudioLanguage} from './studio-language'
 import {PanelType} from '../ui/workspace/PanelType'
 import {TrackBox} from '@opendaw/studio-boxes'
 import {trackHeights} from '../ui/timeline/tracks/audio-unit/TrackHeight'
@@ -36,7 +38,6 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
     const toolMenu = createToolbarMenu('Smart'), actions = createToolbarMenu('Actions'), snapMenu = createToolbarMenu('Snap')
     const menus = [toolMenu, actions, snapMenu]
     toolMenu.element.classList.add('edit-tool-picker')
-    actions.trigger.setAttribute('aria-label', 'Timeline actions')
     snapMenu.trigger.setAttribute('aria-label', 'Snap options')
     snapMenu.trigger.title = 'Snap targets and grid'
     const info = document.createElement('div'), status = document.createElement('output')
@@ -79,8 +80,6 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
         button.type = 'button'
         button.dataset.tool = mode.id
         button.innerHTML = svg(mode.icon) + `<span>${mode.label}</span><kbd></kbd>`
-        button.title = toolHints[mode.id]
-        button.setAttribute('aria-label', mode.label + ' tool')
         button.onclick = () => editingTool.setValue(mode.id)
         toolMenu.panel.append(button)
         return {mode, button}
@@ -90,18 +89,26 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
         for (const {mode, button} of choices) {
             const key = toolKeyLabel(mode.id)
             button.querySelector('kbd')!.textContent = key
+            button.title = tr(toolHints[mode.id])
+            button.setAttribute('aria-label', tr(mode.label))
             if (key) button.setAttribute('aria-keyshortcuts',key)
             else button.removeAttribute('aria-keyshortcuts')
             button.setAttribute('aria-pressed', String(mode.id === active))
             if (mode.id !== active) continue
             triggerIcon.innerHTML = svg(mode.icon)
             toolMenu.setLabel(mode.label)
-            toolMenu.trigger.title = `${mode.label}${key ? " (" + key + ")" : ""} · ${toolHints[active]}`
-            toolMenu.trigger.setAttribute('aria-label', 'Editing tools · ' + mode.label)
+            toolMenu.trigger.title = `${tr(mode.label)}${key ? " (" + key + ")" : ""} · ${tr(toolHints[active])}`
+            toolMenu.trigger.setAttribute('aria-label', tr('Editing tools') + ' · ' + tr(mode.label))
         }
     }
     const toolSubscription = editingTool.catchupAndSubscribe(refreshTool)
     const unwatchProfile = onKeyProfileChange(refreshTool)
+    const translateTools = () => {
+        actions.trigger.setAttribute('aria-label', tr('Timeline actions'))
+        refreshTool()
+    }
+    translateTools()
+    const unwatchLanguage = watchStudioLanguage(translateTools)
     const selected=()=>service.hasProfile?service.project.regionSelection.selected().slice():[]
     const editable=()=>{const list=selected();if(!list.length)throw new Error('Select clips in the timeline first.');if(list.some(r=>r.trackBoxAdapter.flatMap(t=>t.optAudioUnit).mapOr(u=>service.project.audioUnitFreeze.isFrozen(service.project.boxAdapters.adapterFor(u,AudioUnitBoxAdapter)),false)))throw new Error('Unfreeze the track first.');return list}
     const run=(action:()=>void,message:string)=>{try{action();status.textContent=message;status.dataset.error='false'}catch(e){status.textContent=e instanceof Error?e.message:String(e);status.dataset.error='true';if (e instanceof RepeatedAutomationError || service.hasProfile && (getEnvelopeRange(service.project) || hasEditingClipboard())) showRangeNotice(status.textContent)}status.title=status.textContent??''}
@@ -226,16 +233,66 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
     installEnvelopeTools(service,automation)
     installRangeTools(service,selection)
     const inspector=bar.querySelector<HTMLButtonElement>('[data-action=audio-tools]')!;inspector.textContent='Clip Inspector · Fades / Gain';commands.append(inspector)
+    const clipCommands = document.createElement('details')
+    const clipSummary = document.createElement('summary')
+    clipSummary.textContent = 'More clip commands'
+    clipCommands.className = 'edit-more-clip-commands'
+    const clipBody = document.createElement('div')
+    clipBody.className = 'edit-commands'
+    clipCommands.append(clipSummary, clipBody)
+    const editActions = new Map(Array.from(actions.panel.querySelectorAll<HTMLButtonElement>('button[data-edit-action]'))
+        .map(control => [control.dataset.editAction, control]))
+    const aliases = new Map<HTMLButtonElement, HTMLButtonElement>()
+    const addAlias = (parent: HTMLElement, source: HTMLButtonElement, label: string) => {
+        const alias = document.createElement('button')
+        alias.type = 'button'
+        alias.textContent = label
+        alias.disabled = true
+        alias.onclick = () => source.click()
+        parent.append(alias)
+        aliases.set(alias, source)
+        return alias
+    }
+    for (const kind of ['pitch', 'reverse'] as const) {
+        const label = audioTransformLabels[kind]
+        addAlias(toolMenu.panel, editActions.get(label)!, label).classList.add('edit-clip-shortcut')
+    }
+    toolMenu.panel.append(clipCommands)
+    const stretchLabel = audioTransformLabels.stretch
+    addAlias(clipBody, editActions.get(stretchLabel)!, stretchLabel)
+    const clipEditor = document.createElement('button')
+    clipEditor.type = 'button'
+    clipEditor.textContent = 'Open audio clip editor'
+    clipEditor.disabled = true
+    clipEditor.onclick = () => run(() => {
+        const [region] = selected()
+        if (!(region instanceof AudioRegionBoxAdapter)) return
+        const project = service.project
+        assertAudioEditorRegion(project, region)
+        project.editing.modify(() => project.userEditingManager.timeline.edit(region.box))
+        service.panelLayout.showIfAvailable(PanelType.ContentEditor)
+    }, 'Audio clip editor opened')
+    clipBody.append(clipEditor)
+    const inspectorAlias = addAlias(clipBody, inspector, 'Clip Inspector · Fades / Gain')
+    for (const label of ['Cut', 'Copy', 'Paste', 'Split at Cursor', 'Duplicate', 'Replace selection…', 'Delete',
+        'Split Range', 'Delete Range', 'Loop Range', 'Clear Range', 'Undo', 'Redo']) {
+        addAlias(clipBody, editActions.get(label)!, label)
+    }
     let selectionSignature = ''
-    const timer = setInterval(() => {
+    const refreshCommands = () => {
         refreshEditor()
         if (!service.hasProfile) {
             transformButtons.forEach(control => {control.disabled = true})
+            aliases.forEach((_source, alias) => {alias.disabled = true})
+            clipEditor.disabled = true
             return
         }
         const project = service.project, list = selected(), explicit = getExplicitTimelineSelection(project)
         const timelineOnly = explicit && !explicit.track
-        for (const control of transformButtons) control.disabled = !list.some(region => region instanceof AudioRegionBoxAdapter) || !!timelineOnly
+        const audio = list.filter(region => region instanceof AudioRegionBoxAdapter)
+        const audioCanEdit = audio.length > 0 && !timelineOnly && audio.every(region => region.trackBoxAdapter.flatMap(t => t.optAudioUnit)
+            .mapOr(unit => !project.audioUnitFreeze.isFrozen(project.boxAdapters.adapterFor(unit, AudioUnitBoxAdapter)), false))
+        for (const control of transformButtons) control.disabled = !audioCanEdit
         loop.disabled = !getTimelineSelection(project)
         replace.disabled=(explicit?.tracks?.length ?? 0)>1 || !list.length && !explicit?.track
         actions.panel.querySelectorAll<HTMLButtonElement>('[data-selection]').forEach(button => {
@@ -244,6 +301,9 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
         })
         undo.disabled = !project.editing.canUndo()
         redo.disabled = !project.editing.canRedo()
+        aliases.forEach((source, alias) => {alias.disabled = source.disabled})
+        clipEditor.disabled = !audioCanEdit || list.length !== 1
+        inspectorAlias.disabled = !audio.length || !!timelineOnly || inspector.disabled
         const sig = explicit ? `range ${explicit.start} ${explicit.end}` : list.map(r => r.label+':'+r.position+':'+r.duration).join('|')
         if (sig === selectionSignature) return
         selectionSignature = sig
@@ -256,7 +316,16 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
             status.textContent = list.length ? `${list.length} clips selected` : 'Ready'
         }
         status.title = status.textContent
-    }, 200)
+    }
+    const timer = setInterval(refreshCommands, 200)
+    const prepareTools = () => {
+        if (toolMenu.trigger.getAttribute('aria-expanded') === 'false') clipCommands.open = false
+        refreshCommands()
+    }
+    toolMenu.trigger.addEventListener('click', prepareTools, true)
+    toolMenu.trigger.addEventListener('keydown', event => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') prepareTools()
+    }, true)
     const keys=(e:KeyboardEvent)=>{
         if(e.defaultPrevented||e.isComposing||document.querySelector('dialog[open]')||!(e.target instanceof HTMLElement)||e.target.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),[role=slider]'))return
         // A focused track header owns Delete even when a previous waveform range is still highlighted.
@@ -333,6 +402,6 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
     }
     document.addEventListener('keydown',keys,true)
     root.addEventListener('keydown',e=>{if(e.key!=='Tab'&&e.target instanceof HTMLElement&&e.target.closest('input,select,textarea'))e.stopPropagation()})
-    window.addEventListener('pagehide',()=>{unwatchProfile();clearInterval(timer);toolSubscription.terminate();snapSubscription.terminate();document.removeEventListener('keydown',keys,true);gestures.dispose();menus.forEach(menu=>menu.dispose());document.removeEventListener('fullscreenchange',refreshFullscreen);document.removeEventListener('webkitfullscreenchange',refreshFullscreen)},{once:true})
+    window.addEventListener('pagehide',()=>{unwatchProfile();unwatchLanguage();clearInterval(timer);toolSubscription.terminate();snapSubscription.terminate();document.removeEventListener('keydown',keys,true);gestures.dispose();menus.forEach(menu=>menu.dispose());document.removeEventListener('fullscreenchange',refreshFullscreen);document.removeEventListener('webkitfullscreenchange',refreshFullscreen)},{once:true})
     return root
 }

@@ -1,5 +1,6 @@
 import {deleteUnitWithMedia} from "@/flowtu/track-delete"
 import {trackColorPicker} from "@/flowtu/TrackColorPicker"
+import {tr, watchStudioLanguage} from "@/flowtu/studio-language"
 import {Arrays, DefaultObservableValue, Lifecycle, Option, Terminator, UUID} from "@opendaw/lib-std"
 import {Events, Html, Keyboard} from "@opendaw/lib-dom"
 import {createElement, Group, replaceChildren} from "@opendaw/lib-jsx"
@@ -81,6 +82,15 @@ export const UnitLane = ({lifecycle, service, audioUnitBoxAdapter}: Construct) =
     )
     element.style.setProperty("--guide-display", "none")
     element.setAttribute("role", "group")
+    if (audioUnitBoxAdapter.isOutput) {
+        element.dataset.masterTrack = ""
+        const refreshOutputLabel = () => {
+            nameLabel.textContent = tr("Master output")
+            element.setAttribute("aria-label", nameLabel.textContent)
+        }
+        refreshOutputLabel()
+        lifecycle.own({terminate: watchStudioLanguage(refreshOutputLabel)})
+    }
     // Synthetic lanes are not in RegionCapturing's TrackContext list. Let their
     // otherwise-empty cells receive clicks above the shared timeline capture layer.
     for (const area of [regionArea, clipArea]) {
@@ -143,6 +153,7 @@ export const UnitLane = ({lifecycle, service, audioUnitBoxAdapter}: Construct) =
             leave: () => header.classList.remove("accept-drop")
         }),
         audioUnitBoxAdapter.input.catchupAndSubscribeLabelChange(option => {
+            if (audioUnitBoxAdapter.isOutput) return
             nameLabel.textContent = option.unwrapOrElse("")
             element.setAttribute("aria-label", option.unwrapOrElse("Audio unit"))
         }),

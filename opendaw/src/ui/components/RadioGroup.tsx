@@ -16,9 +16,10 @@ type Construct<VALUE> = {
     style?: Partial<CSSStyleDeclaration>
     className?: string
     appearance?: Appearance
+    activateOnRepeat?: boolean
 }
 
-export const RadioGroup = <T, >({lifecycle, model, elements, style, className, appearance}: Construct<T>) => {
+export const RadioGroup = <T, >({lifecycle, model, elements, style, className, appearance, activateOnRepeat}: Construct<T>) => {
     const name = Html.nextID()
     const map = new Map<T, HTMLInputElement>()
     const children: ReadonlyArray<[HTMLInputElement, HTMLLabelElement]> =
@@ -30,6 +31,9 @@ export const RadioGroup = <T, >({lifecycle, model, elements, style, className, a
                        name={name}
                        className={className}
                        checked={value === model.getValue()}
+                       onclick={() => {
+                           if (activateOnRepeat && value === model.getValue()) model.setValue(value)
+                       }}
                        oninput={() => {
                            model.setValue(value)
                            input.checked = value === model.getValue()

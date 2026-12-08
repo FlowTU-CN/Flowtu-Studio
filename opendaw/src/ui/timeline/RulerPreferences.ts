@@ -12,7 +12,7 @@ const storageKey = "flowtu.arrangementRulers.v1"
 // Ruler visibility is a workstation preference. Notes themselves are part of the project.
 export class RulerPreferences extends EventTarget {
     readonly visible: Record<RulerId, boolean> = {
-        chords:false, loop: true, notes: false, seconds: true, timecode: true, samples: false, user: false
+        chords: true, loop: true, notes: false, seconds: true, timecode: true, samples: false, user: false
     }
     userRate = "60"
 

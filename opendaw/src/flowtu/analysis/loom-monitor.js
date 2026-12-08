@@ -1,24 +1,61 @@
-import {t} from '../analysis-language.ts'
+import {t, w as watchLanguage} from '../analysis-language.ts'
 import './loom-monitor.css'
 
 const opened = new WeakSet()
-const svgNamespace = 'http://www.w3.org/2000/svg'
+const colors = {pending: '#708490', active: '#ffe0a3', done: '#9ce8d7', error: '#ff977f', cancelled: '#d2a5bc'}
 
-function drawThumbnail(svg, stages) {
-  // Use the reported steps as the signal path. Older steps stay in the detail list.
-  const recent = stages.slice(-5)
-  const doc = svg.ownerDocument
-  const points = recent.map((stage, index) => {
-    const node = doc.createElementNS(svgNamespace, 'circle')
-    node.setAttribute('cx', String(10 + index * 12))
-    node.setAttribute('cy', index % 2 ? '19' : '32')
-    node.setAttribute('r', '3.3')
-    node.dataset.state = stage.state
-    return node
+function drawThumbnail(canvas, stages) {
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.save()
+  ctx.scale(2, 2)
+  ctx.clearRect(0, 0, 80, 66)
+  const center = {x: 47, y: 33}
+  const atmosphere = ctx.createRadialGradient(center.x, center.y, 4, center.x, center.y, 33)
+  atmosphere.addColorStop(0, '#39505a')
+  atmosphere.addColorStop(.62, '#243744')
+  atmosphere.addColorStop(1, '#10151a')
+  ctx.fillStyle = atmosphere
+  ctx.fillRect(0, 0, 80, 66)
+  for (const radius of [17, 21, 25, 28]) {
+    ctx.beginPath()
+    ctx.ellipse(center.x, center.y, radius, radius * .91, -.19, 0, Math.PI * 2)
+    ctx.strokeStyle = radius === 25 ? '#829eb9a6' : '#5d77895e'
+    ctx.lineWidth = radius === 25 ? .8 : .5
+    ctx.stroke()
+  }
+  for (let index = 0; index < 20; index++) {
+    const angle = index * Math.PI / 10
+    ctx.fillStyle = '#c3d8ec99'
+    ctx.fillRect(center.x + 25 * Math.cos(angle), center.y + 23 * Math.sin(angle), .8, .8)
+  }
+  const recent = stages.slice(-7)
+  recent.forEach((stage, index) => {
+    const y = 33 + (index - (recent.length - 1) / 2) * 6
+    const angle = Math.PI - (y - 33) / 18
+    const x = center.x + 25 * Math.cos(angle), end = center.y + 23 * Math.sin(angle)
+    const color = colors[stage.state] ?? colors.pending
+    ctx.strokeStyle = color
+    ctx.globalAlpha = stage.state === 'active' ? .9 : .46
+    ctx.lineWidth = stage.state === 'active' ? 1.35 : .7
+    ctx.beginPath()
+    ctx.moveTo(5, y)
+    ctx.bezierCurveTo(14, y, x - 8, end, x, end)
+    ctx.bezierCurveTo(x + 9, end, center.x - 9, center.y, center.x, center.y)
+    ctx.stroke()
+    ctx.globalAlpha = 1
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.arc(x, end, stage.state === 'active' ? 2.1 : 1.25, 0, Math.PI * 2)
+    ctx.fill()
   })
-  const path = doc.createElementNS(svgNamespace, 'polyline')
-  path.setAttribute('points', points.map(node => node.getAttribute('cx') + ',' + node.getAttribute('cy')).join(' '))
-  svg.replaceChildren(path, ...points)
+  ctx.fillStyle = colors[stages.at(-1)?.state] ?? colors.pending
+  ctx.shadowColor = ctx.fillStyle
+  ctx.shadowBlur = 9
+  ctx.beginPath()
+  ctx.arc(center.x, center.y, 3.3, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
 }
 
 export async function openLoomMonitor(run, opener) {
@@ -28,17 +65,15 @@ export async function openLoomMonitor(run, opener) {
   const dialog = doc.createElement('dialog')
   dialog.className = 'ft-loom-card'
   dialog.innerHTML = `<div class="ft-loom-row">
-    <div class="ft-loom-thumb" aria-hidden="true"><svg viewBox="0 0 68 52"></svg></div>
+    <div class="ft-loom-thumb" aria-hidden="true"><canvas width="160" height="132"></canvas></div>
     <div class="ft-loom-body"><h2></h2><p class="ft-loom-subject"></p><p role="status"></p></div>
     <button type="button" class="ft-loom-close" autofocus>×</button>
   </div><p class="ft-loom-result" hidden></p><details hidden><summary></summary><ol></ol></details>`
   const title = dialog.querySelector('h2'), subject = dialog.querySelector('.ft-loom-subject')
-  const status = dialog.querySelector('[role=status]'), thumbnail = dialog.querySelector('svg')
+  const status = dialog.querySelector('[role=status]'), thumbnail = dialog.querySelector('canvas')
   const result = dialog.querySelector('.ft-loom-result'), details = dialog.querySelector('details')
   const list = details.querySelector('ol'), close = dialog.querySelector('button')
-  close.ariaLabel = t('Close')
   close.onclick = () => dialog.close()
-  details.querySelector('summary').textContent = t('Analysis details')
   const follow = run.snapshot.state === 'active'
   let timer
   const update = () => {
@@ -46,6 +81,8 @@ export async function openLoomMonitor(run, opener) {
     const latest = snapshot.stages.at(-1)
     const running = snapshot.state === 'active'
     title.textContent = dialog.ariaLabel = snapshot.title
+    close.ariaLabel = t('Close')
+    details.querySelector('summary').textContent = t('Analysis details')
     subject.textContent = subject.title = snapshot.subject
     const message = running ? latest.label : latest.status
     if (status.textContent !== message) status.textContent = message
@@ -65,9 +102,11 @@ export async function openLoomMonitor(run, opener) {
       timer = setTimeout(() => {if (dialog.open) dialog.close()}, 600)
     }
   }
+  const unwatch = watchLanguage(update)
   const dispose = () => {
     clearTimeout(timer)
     opened.delete(run)
+    unwatch()
     run.removeEventListener('change', update)
     parent?.removeAttribute('data-loom-parent')
     dialog.remove()

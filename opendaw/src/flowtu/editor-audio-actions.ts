@@ -4,6 +4,7 @@ import {AudioRegionBoxAdapter,AudioUnitBoxAdapter} from '@opendaw/studio-adapter
 import type {Project} from '@opendaw/studio-core'
 import {mod} from '@opendaw/lib-std'
 import {fitFade} from './fades'
+import {copyLiteClipColor} from './lite-clip-color'
 
 /** Bottom-editor actions always address its reader, never an unrelated arrangement selection. */
 export function assertAudioEditorRegion(project:Project,region:AudioRegionBoxAdapter):void {
@@ -31,6 +32,7 @@ export function duplicateAudioEditorRegion(project:Project,region:AudioRegionBox
     return project.editing.modify(()=>{
         // The explicit-position API resolves overlaps by trimming existing clips. Free-space duplication preserves them.
         const copy=project.api.duplicateRegion(region,{findFreeSpace:true}).unwrap('Unable to duplicate this clip') as AudioRegionBoxAdapter
+        copyLiteClipColor(region, copy)
         selectAudioEditorRegion(project,copy)
         project.userEditingManager.timeline.edit(copy.box)
         return copy

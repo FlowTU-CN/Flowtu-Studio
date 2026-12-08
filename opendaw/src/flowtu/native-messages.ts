@@ -95,6 +95,8 @@ Infinite|无限|Infinito|Infinito|無限|무한
 Track folder|轨道文件夹|Carpeta de pistas|Pasta de faixas|トラックフォルダー|트랙 폴더
 Remove from folder|从文件夹移出|Quitar de la carpeta|Remover da pasta|フォルダーから外す|폴더에서 제거
 Track color|轨道颜色|Color de pista|Cor da faixa|トラックの色|트랙 색상
+Chords|和声轨|Acordes|Acordes|コードトラック|코드 트랙
+MIDI / Synth|MIDI / 合成器|MIDI / Sintetizador|MIDI / Sintetizador|MIDI / シンセ|MIDI / 신시사이저
 Default / folder color|默认 / 文件夹颜色|Color predeterminado / de carpeta|Cor padrão / da pasta|デフォルト / フォルダーの色|기본 / 폴더 색상
 Color|颜色|Color|Cor|色|색상
 Blue|蓝色|Azul|Azul|青|파랑

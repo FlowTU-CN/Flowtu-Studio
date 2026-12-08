@@ -138,6 +138,12 @@ export const boot = async ({workersUrl, workletsUrl, wasmProcessorUrl, wasmOffli
         Dropbox: "jtehjzxaxf3bf1l",
         GoogleDrive: "628747153367-gt1oqcn3trr9l9a7jhigja6l1t3f1oik.apps.googleusercontent.com"
     })
+    // Adopt the Studio default once, then leave the visibility preference to the user.
+    const outputTrackDefault = "flowtu:master-track-default:v1"
+    if (localStorage.getItem(outputTrackDefault) !== "1") {
+        StudioPreferences.settings.visibility["show-output-track"] = true
+        localStorage.setItem(outputTrackDefault, "1")
+    }
     const service: StudioService = new StudioService(context, audioWorklets.value, audioDevices,
         sampleManager, soundfontManager, chainedSampleProvider, chainedSoundfontProvider, chainedWclapProvider,
         cloudAuthManager, buildInfo)

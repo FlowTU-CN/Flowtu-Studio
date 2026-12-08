@@ -4,13 +4,19 @@ import type {AudioUnitBoxAdapter} from "@opendaw/studio-adapters"
 import {createToolbarMenu} from "./ToolbarMenu"
 import {setTrackColor, trackPalette} from "./track-color"
 import {readFolders} from "./folder-tree"
+import {tr, watchStudioLanguage} from "./studio-language"
 
 export function trackColorPicker(lifecycle: Lifecycle, project: Project, unit: AudioUnitBoxAdapter, icon: HTMLElement) {
     const member = UUID.toString(unit.uuid), menu = createToolbarMenu("Track color")
     menu.element.classList.add("ft-track-color")
-    menu.trigger.setAttribute("aria-label", "Track color · " + unit.label)
-    menu.trigger.title = "Track color"
-    menu.panel.setAttribute("aria-label", "Track color options")
+    const translate = () => {
+        const label = tr("Track color")
+        menu.trigger.setAttribute("aria-label", label + " · " + unit.label)
+        menu.trigger.title = label
+        menu.panel.setAttribute("aria-label", label)
+    }
+    translate()
+    lifecycle.own({terminate: watchStudioLanguage(translate)})
     for (const [label, hex] of Object.entries({...trackPalette, "Default / folder color": ""})) {
         const option = document.createElement("button")
         option.type = "button"

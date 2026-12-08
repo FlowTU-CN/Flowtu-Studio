@@ -1,10 +1,12 @@
 import {type AnyRegionBoxAdapter, AudioRegionBoxAdapter, NoteRegionBoxAdapter, AudioUnitBoxAdapter, MetaData, TrackBoxAdapter, TrackType} from "@opendaw/studio-adapters"
 import {UUID} from "@opendaw/lib-std"
+import {copyLiteClipColor} from "./lite-clip-color"
 
 type AssetRegion = AudioRegionBoxAdapter | NoteRegionBoxAdapter
 
 export function copyAssetTo<T extends AssetRegion>(source: T, target: TrackBoxAdapter, position: number): T {
     const copy = source.copyTo({position, target: target.box.regions, consolidate: true})
+    copyLiteClipColor(source, copy)
     if (source instanceof AudioRegionBoxAdapter && copy instanceof AudioRegionBoxAdapter) {
         // The SDK's fade clone carries length and slope. Copy the equal-power flags as well.
         copy.box.fading.inEqualPower.setValue(source.box.fading.inEqualPower.getValue())

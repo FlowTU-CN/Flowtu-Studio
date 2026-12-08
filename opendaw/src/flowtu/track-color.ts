@@ -3,7 +3,8 @@ import {MetaData, type TrackBoxAdapter} from "@opendaw/studio-adapters"
 import {Project} from "@opendaw/studio-core"
 import {changeFolders, folderOrigin, readFolders} from "./folder-tree"
 
-export const trackPalette = {Blue: "#609cc7", Teal: "#4caa9b", Violet: "#a488d4", Coral: "#d68572", Amber: "#c49b56"}
+export const trackPalette = {Blue: "#609cc7", Teal: "#4caa9b", Violet: "#a488d4", Coral: "#d68572", Amber: "#c49b56",
+    Leaf: "#91ab69", Rose: "#c980a3", Indigo: "#7d8bd1"}
 
 export function setTrackColor(project: Project, member: string, color?: string) {
     changeFolders(project, state => {

@@ -180,13 +180,13 @@ export namespace StudioShortcutManager {
                 }
             ),
             gc.register(gs["workspace-screen-dashboard"].shortcut, () => service.switchScreen("dashboard")),
-            gc.register(gs["workspace-screen-default"].shortcut, () => service.runIfProject(() => service.switchScreen("default"))),
-            gc.register(gs["workspace-screen-mixer"].shortcut, () => service.runIfProject(() => service.switchScreen("mixer"))),
-            gc.register(gs["workspace-screen-modulation"].shortcut, () => service.runIfProject(() => service.switchScreen("modulation"))),
-            gc.register(gs["workspace-screen-piano"].shortcut, () => service.runIfProject(() => service.switchScreen("piano"))),
-            gc.register(gs["workspace-screen-project"].shortcut, () => service.runIfProject(() => service.switchScreen("project"))),
-            gc.register(gs["workspace-screen-shadertoy"].shortcut, () => service.runIfProject(() => service.switchScreen("shadertoy"))),
-            gc.register(gs["workspace-screen-tap"].shortcut, () => service.runIfProject(() => service.switchScreen("tap"))),
+            gc.register(gs["workspace-screen-default"].shortcut, () => service.toggleWorkspaceScreen("default")),
+            gc.register(gs["workspace-screen-mixer"].shortcut, () => service.toggleWorkspaceScreen("mixer")),
+            gc.register(gs["workspace-screen-modulation"].shortcut, () => service.toggleWorkspaceScreen("modulation")),
+            gc.register(gs["workspace-screen-piano"].shortcut, () => service.toggleWorkspaceScreen("piano")),
+            gc.register(gs["workspace-screen-project"].shortcut, () => service.toggleWorkspaceScreen("project")),
+            gc.register(gs["workspace-screen-shadertoy"].shortcut, () => service.toggleWorkspaceScreen("shadertoy")),
+            gc.register(gs["workspace-screen-tap"].shortcut, () => service.toggleWorkspaceScreen("tap")),
             gc.register(gs["show-preferences"].shortcut, () => RouteLocation.get().navigateTo("/preferences"))
         )
     }

@@ -2,8 +2,8 @@
 .ft-floating-composer[hidden],.ft-floating-composer [hidden] { display: none !important }
 @media (min-width:900px) {
     :root { --ft-folded-composer-height: calc(21px + 3mm) }
-    body:has(.ft-lite-dock.ft-composer-folded:not([hidden])) .ft-lite-native {
-        padding-bottom:var(--ft-folded-composer-height);
+    .ft-lite-native {
+        padding-bottom:var(--ft-lite-dock-inset,0px);
     }
     .ft-floating-composer:not([hidden]) {
         position:fixed;
