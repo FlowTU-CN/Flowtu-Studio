@@ -32,6 +32,7 @@ export type DeckSnapshot = {archive: Blob; regions: DeckAnchor[]; revision: stri
 export type DeckChange = {id: string; deleted: true} | {id: string; at: number; start: number; end: number}
 export type DeckReturn = {
     projectKey: string; nodeId: string | null; accountId?: string; viewport?: DeckTransfer['viewport']
+    studioScope?: string[]; transferId?: string
     clips: DeckClip[]; changes: DeckChange[]
 }
 export const deckReturnKey = 'flowtu.studio.return'
@@ -74,7 +75,8 @@ export function parseDeckTransfer(data: unknown, origin: string): DeckTransfer {
         /^\/studio(?:\/|$)/i.test(destination.pathname)) throw invalid()
     const scope = data.studioScope ?? (data.selected ? ['node', data.selected] : ['arrangement'])
     if (!list(scope) || !(scope.length === 1 && scope[0] === 'arrangement' ||
-        scope.length === 2 && scope[0] === 'node' && scope[1] === data.selected)) throw invalid()
+        scope[0] === 'node' && scope[1] === data.selected && (scope.length === 2 ||
+            scope.length === 3 && scope[2] === 'stems'))) throw invalid()
     const fullLengthIds = data.fullLength === true ? data.clips.map(clip => clip?.id) : data.fullLengthIds ?? []
     if (!list(fullLengthIds) || fullLengthIds.length > 64) throw invalid()
     const ids = new Set<string>()

@@ -362,4 +362,25 @@ assert.deepEqual(changes, [{id:'a', deleted:true}])
 assert.deepEqual(await reconcileDeck(hostSnapshot, {} as never, hostDeck, regions), [anchor], 'deleted Studio clip is retained as a deletion')
 assert.equal(hostSnapshot.boxGraph.findBox(hostClip.uuid).isEmpty(), true)
 hostSnapshot.terminate()
+const arrangementProject = Project.fromSkeleton(env, ProjectSkeleton.empty({createDefaultUser:true, createOutputMaximizer:false}))
+const arrangementService = {
+    sampleService: {importFile: async () => ({...sample, duration:2})},
+    sampleManager: {getAudioData: async () => tone}
+} as never
+const secondClip = {id:'b', at:2, start:0, end:.75, sourceEnd:2, track:{label:'Second', audioUrl:'/second.wav'}}
+const arranged = parseDeckTransfer({...handoff, studioScope:['arrangement'],
+    clips:[{...handoff.clips[0], end:0}, secondClip], files:{...handoff.files,b:handoff.files.a},
+    fullLengthIds:['a']}, origin)
+const arrangementAnchors = await reconcileDeck(arrangementProject, arrangementService, arranged, [])
+assert.deepEqual(arrangementAnchors.map(({id,at,start,end}) => ({id,at,start,end})), [
+    {id:'a', at:.5, start:.25, end:2}, {id:'b', at:2, start:0, end:.75}
+])
+const moved = parseDeckTransfer({...arranged, clips:[{...arranged.clips[0], at:1}, secondClip]}, origin)
+const movedAnchors = await reconcileDeck(arrangementProject, arrangementService, moved, arrangementAnchors)
+assert.equal(movedAnchors[0].regionId, arrangementAnchors[0].regionId, 'moving a full-length arrangement clip reuses its sound')
+assert.deepEqual(deckChanges(arrangementProject, movedAnchors).changes, [
+    {id:'a', at:1, start:.25, end:2}, {id:'b', at:2, start:0, end:.75}
+])
+assert.deepEqual(parseDeckTransfer({...arranged, studioScope:['node','node','stems']}, origin).studioScope, ['node','node','stems'])
+arrangementProject.terminate()
 console.log('WORK_AREA_RENDER_OK')

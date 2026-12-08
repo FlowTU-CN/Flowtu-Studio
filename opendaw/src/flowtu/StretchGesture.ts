@@ -2,6 +2,7 @@ import type {ElementCapturing, TimelineRange} from '@opendaw/studio-core'
 import {AudioRegionBoxAdapter} from '@opendaw/studio-adapters'
 import type {StudioService} from '../service/StudioService'
 import type {TracksManager} from '../ui/timeline/tracks/audio-unit/TracksManager'
+import type {TrackContext} from '../ui/timeline/tracks/audio-unit/TrackContext'
 import type {RegionCaptureTarget} from '../ui/timeline/tracks/audio-unit/regions/RegionCapturing'
 import {clipDragSnap} from '../ui/timeline/AudioClipSnap'
 import {editingTool} from './editing-state'
@@ -28,25 +29,57 @@ function captureWaveform(source: HTMLCanvasElement | null, view: DOMRect, start:
 export function installStretchGesture(element: HTMLElement, service: StudioService, manager: TracksManager,
                                       range: TimelineRange, capturing: ElementCapturing<RegionCaptureTarget>) {
     const project = service.project, {snapping} = service.timeline
-    const life = new AbortController()
+    const document = element.ownerDocument, window = document.defaultView!
+    const life = new AbortController(), lifetime = {signal: life.signal}
+    const hover = document.createElement('div')
+    hover.className = 'ft-stretch-hover'
+    hover.setAttribute('aria-hidden', 'true')
+    hover.hidden = true
+    const hideHover = () => {hover.hidden = true}
     let release: ((keepPreview?: boolean) => void) | undefined, pending: AbortController | undefined
     const isActive = () => editingTool.getValue() === 'stretch' && service.hasProfile && service.project === project
-    const down = (event: PointerEvent) => {
-        if (!isActive() || event.button !== 0 || !event.isPrimary) return
-        event.preventDefault(); event.stopImmediatePropagation()
+    const hit = (event: PointerEvent) => {
         if (release || pending || project.engine.isRecording.getValue() || project.engine.isCountingIn.getValue()) return
         const target = capturing.captureEvent(event)
         if (target?.type !== 'region' || !(target.region instanceof AudioRegionBoxAdapter)) return
         const {region} = target, originalStart = region.position, originalEnd = Math.round(region.complete)
         if (originalEnd <= originalStart) return
-        const track = manager.tracks().find(row => manager.playbackLanes(row.trackBoxAdapter).includes(region.trackBoxAdapter.unwrap()))
+        const lane = region.trackBoxAdapter.unwrapOrNull()
+        const track = lane && manager.tracks().find(row => manager.playbackLanes(row.trackBoxAdapter).includes(lane))
         if (!track) return
         const x = event.clientX - element.getBoundingClientRect().left
         const side = x < (range.unitToX(originalStart) + range.unitToX(originalEnd)) / 2 ? 'start' : 'end'
+        return {region, originalStart, originalEnd, track, side, x} as const
+    }
+    const positionOverlay = (overlay: HTMLElement, track: TrackContext, from: number, to: number) => {
+        const box = element.getBoundingClientRect()
+        const rawStart = range.unitToX(from), rawEnd = range.unitToX(to)
+        const start = Math.max(0, rawStart), end = Math.min(box.width, rawEnd)
+        const rowTop = track.position - manager.scrollableContainer.scrollTop
+        const top = Math.max(0, rowTop), bottom = Math.min(rowTop + track.size, box.height)
+        overlay.hidden = end <= start || bottom <= top
+        overlay.style.left = `${box.left + start}px`; overlay.style.top = `${box.top + top}px`
+        overlay.style.width = `${Math.max(0, end - start)}px`; overlay.style.height = `${Math.max(0, bottom - top)}px`
+        return {rawStart, rawEnd, start, end, rowTop}
+    }
+    const move = (event: PointerEvent) => {
+        const target = event.pointerType !== 'touch' && !event.buttons && isActive() ? hit(event) : undefined
+        if (!target) {hideHover(); return}
+        const {track, originalStart, originalEnd, side} = target
+        const {rawStart, rawEnd, start, end} = positionOverlay(hover, track, originalStart, originalEnd)
+        hover.dataset.edge = side
+        hover.toggleAttribute('data-edge-visible', side === 'start' ? start === rawStart : end === rawEnd)
+        if (!hover.isConnected) document.body.append(hover)
+    }
+    const down = (event: PointerEvent) => {
+        if (!isActive() || event.button !== 0 || !event.isPrimary) return
+        event.preventDefault(); event.stopImmediatePropagation(); hideHover()
+        const target = hit(event)
+        if (!target) return
+        const {region, originalStart, originalEnd, track, side, x} = target
         const snap = clipDragSnap(project, snapping, [region], region, side, range.xToUnit(x))
         const limits = stretchLimits(region), bounds = {start: originalStart, end: originalEnd}
         const originSeconds = project.tempoMap.intervalToSeconds(originalStart, originalEnd)
-        const document = element.ownerDocument, window = document.defaultView!
         const preview = document.createElement('div'), label = document.createElement('output')
         const image = document.createElement('div')
         image.className = 'ft-stretch-waveform'
@@ -65,14 +98,7 @@ export function installStretchGesture(element: HTMLElement, service: StudioServi
             if (element.hasPointerCapture(event.pointerId)) element.releasePointerCapture(event.pointerId)
         }
         const paint = () => {
-            const box = element.getBoundingClientRect()
-            const rawStart = range.unitToX(bounds.start), rawEnd = range.unitToX(bounds.end)
-            const start = Math.max(0, rawStart), end = Math.min(box.width, rawEnd)
-            const rowTop = track.position - manager.scrollableContainer.scrollTop
-            preview.hidden = end <= start || rowTop + track.size <= 0 || rowTop >= box.height
-            preview.style.left = `${box.left + start}px`; preview.style.top = `${box.top + Math.max(0, rowTop)}px`
-            preview.style.width = `${Math.max(0, end - start)}px`
-            preview.style.height = `${Math.min(rowTop + track.size, box.height) - Math.max(0, rowTop)}px`
+            const {rawStart, rawEnd, start, rowTop} = positionOverlay(preview, track, bounds.start, bounds.end)
             if (waveform) {
                 const span = rawEnd - rawStart
                 waveform.canvas.style.width = `${span * waveform.span}px`
@@ -117,11 +143,18 @@ export function installStretchGesture(element: HTMLElement, service: StudioServi
         window.addEventListener('blur', () => release?.(), options)
         document.addEventListener('scroll', paint, options)
     }
-    element.addEventListener('pointerdown', down, {capture: true, signal: life.signal})
-    element.ownerDocument.defaultView!.addEventListener('keydown', event => {
+    element.addEventListener('pointerdown', down, {capture: true, ...lifetime})
+    element.addEventListener('pointermove', move, lifetime)
+    element.addEventListener('pointerleave', hideHover, lifetime)
+    document.addEventListener('scroll', hideHover, {capture: true, ...lifetime})
+    window.addEventListener('blur', hideHover, lifetime)
+    window.addEventListener('keydown', event => {
         if (event.key !== 'Escape' || !release && !pending) return
         event.preventDefault(); event.stopImmediatePropagation(); release?.(); pending?.abort()
-    }, {capture: true, signal: life.signal})
-    const mode = editingTool.subscribe(() => release?.())
-    return {terminate() {life.abort(); mode.terminate(); release?.(); pending?.abort()}}
+    }, {capture: true, ...lifetime})
+    const mode = editingTool.subscribe(() => {hideHover(); release?.()})
+    const edit = project.editing.subscribe(hideHover), zoom = range.subscribe(hideHover)
+    return {terminate() {
+        life.abort(); mode.terminate(); edit.terminate(); zoom.terminate(); hover.remove(); release?.(); pending?.abort()
+    }}
 }

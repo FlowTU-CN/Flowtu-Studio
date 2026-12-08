@@ -9,6 +9,7 @@ import {cloudLibrary} from './project-library'
 import {deckReturnKey, readDeckSnapshot, readDeckTransfer, removeDeckTransfer, saveDeckSnapshot,
     type DeckAnchor, type DeckChange, type DeckClip, type DeckTransfer} from './flowdeck-transfer'
 import {tr, watchStudioLanguage} from './studio-language'
+import {projectExtent} from './work-area'
 import './flowdeck-transfer.css'
 
 const sourceOf = (clip: DeckClip) => clip.track.sourceKey || clip.track.audioUrl
@@ -18,7 +19,7 @@ const audioRegion = (project: Project, id: string) => {
 }
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-5
 type ImportPlan = {
-    clip: DeckClip; source: string; full: boolean; saved?: DeckAnchor; original?: AudioRegionBoxAdapter
+    clip: DeckClip; source: string; preserve: boolean; saved?: DeckAnchor; original?: AudioRegionBoxAdapter
     reuse?: AudioRegionBoxAdapter; sample?: Sample; start: number; end: number; tick: number
 }
 
@@ -66,18 +67,21 @@ export async function reconcileDeck(project: Project, service: StudioService, de
         const source = sourceOf(clip)
         const saved = indexed.get(clip.id)
         const original = saved && audioRegion(project, saved.regionId)
-        const preserve = deck.preserveStudioEdits && saved?.source === source
+        const sameSource = saved?.source === source
+        const preserve = !!deck.preserveStudioEdits && sameSource
         if (preserve && saved && !original) {deleted.push(saved); continue}
-        const full = deck.fullLengthIds.includes(clip.id) || preserve === true
-        const reuse = saved && saved.source === source &&
-            (full || near(saved.start, clip.start) && near(saved.end, clip.end)) ? original : undefined
+        const full = deck.fullLengthIds.includes(clip.id)
+        const requestedEnd = full ? saved?.sourceEnd : clip.end
+        const reuse = saved && sameSource && (preserve || requestedEnd !== undefined &&
+            near(saved.start, clip.start) && near(saved.end, requestedEnd)) ? original : undefined
         const sample = reuse ? undefined : await prepareFlowDeckAudio(service, project, clip.track.label, deck.files[clip.id])
-        const start = full ? saved?.source === source ? saved.start : 0 : clip.start
-        const end = full ? sample?.duration ?? saved?.end ?? clip.end : sample ? Math.min(clip.end, sample.duration) : clip.end
+        const start = preserve && saved ? saved.start : clip.start
+        const sourceEnd = sample?.duration ?? saved?.sourceEnd ?? clip.sourceEnd
+        const end = preserve && saved ? saved.end : full ? sourceEnd : Math.min(clip.end, sourceEnd)
         if (end <= start) throw new Error('The FlowDeck clip lies outside its source audio.')
         const tick = Math.round(project.tempoMap.secondsToPPQN(clip.at))
         if (!Number.isSafeInteger(tick) || tick >= 0x7fffffff) throw new Error('The import exceeds the timeline duration limit.')
-        plans.push({clip, source, full, saved, original, reuse, sample, start, end, tick})
+        plans.push({clip, source, preserve, saved, original, reuse, sample, start, end, tick})
     }
     return project.editing.modify(() => {
         const keep = new Set(plans.flatMap(plan => plan.reuse ?? []))
@@ -86,12 +90,12 @@ export async function reconcileDeck(project: Project, service: StudioService, de
             if (region && !keep.has(region)) deleteScoringRegion(project, region, false)
         }
         const length = project.timelineBox.durationInPulses
-        return [...deleted, ...plans.map(({clip, full, saved, original, source, sample, start, end, tick}) => {
+        return [...deleted, ...plans.map(({clip, preserve, saved, original, source, sample, start, end, tick}) => {
             const region = sample ? placeFlowDeckAudio(project, clip.track.label, sample, clip.at, start, end) : original!
-            if (!sample && !full && saved && !near(saved.at, clip.at)) region.box.position.setValue(tick)
+            if (!sample && !preserve && saved && !near(saved.at, clip.at)) region.box.position.setValue(tick)
             length.setValue(Math.max(length.getValue(), Math.ceil(region.complete)))
             return {id: clip.id, source, regionId: UUID.toString(region.uuid), sampleId: sample?.uuid ?? saved!.sampleId,
-                at: full && saved && !sample ? saved.at : clip.at, start, end,
+                at: preserve && saved && !sample ? saved.at : clip.at, start, end,
                 sourceEnd: sample?.duration ?? saved?.sourceEnd ?? region.optFile.unwrap().endInSeconds}
         })]
     }, true).unwrap()
@@ -143,6 +147,7 @@ export function installFlowDeckTransfer(service: StudioService, id: string, comm
                     const ends = new Map(anchors.map(anchor => [anchor.id, anchor.sourceEnd]))
                     sessionStorage.setItem(deckReturnKey, JSON.stringify({
                         projectKey: handoff.projectKey, nodeId: handoff.selected, accountId: handoff.accountId,
+                        studioScope: handoff.studioScope, transferId: id,
                         clips: handoff.clips.map(clip => ({...clip, sourceEnd:ends.get(clip.id) ?? clip.sourceEnd})),
                         changes: result.changes, viewport: handoff.viewport
                     }))
@@ -174,7 +179,7 @@ export function installFlowDeckTransfer(service: StudioService, id: string, comm
                 const url = new URL(location.href)
                 url.searchParams.set('flowdeck', id)
                 history.replaceState(history.state, '', url)
-                const end = project.timelineBox.durationInPulses.getValue()
+                const end = projectExtent(project).end || project.timelineBox.durationInPulses.getValue()
                 service.timeline.range.showUnitInterval(0, Math.max(1, end * 1.08))
                 show('FlowDeck tracks loaded: {0}', anchors.filter(anchor => audioRegion(project!, anchor.regionId)).length)
                 return true
