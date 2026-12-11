@@ -3,7 +3,7 @@
 .flowtu-video-import h2{margin:0 0 10px;font-size:23px;font-weight:600}
 .flowtu-video-import .video-import-name{color:#9bcfff;overflow-wrap:anywhere;margin:0 0 24px}
 .flowtu-video-import .video-import-audio{display:flex;gap:12px;align-items:flex-start;padding:16px;border:1px solid #536c8559;border-radius:12px;background:#26425c55;cursor:pointer;font-weight:600}
-.flowtu-video-import input{accent-color:#5aaff8;width:18px;height:18px;margin:3px 0 0;flex:none}
+.flowtu-video-import input:is([type=checkbox],[type=radio]){accent-color:#5aaff8;width:18px;height:18px;margin:3px 0 0;flex:none}
 .flowtu-video-import small{display:block;margin-top:3px;font-size:14px;font-weight:400;color:#b9c9d9}
 .flowtu-video-import .video-import-hint{font-size:14px;color:#bac8d6;margin:18px 0 24px}
 .flowtu-video-import footer{display:flex;justify-content:flex-end;gap:10px}
