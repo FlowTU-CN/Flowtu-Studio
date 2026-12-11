@@ -4,6 +4,7 @@ import {getExplicitTimelineSelection} from './timeline-selection'
 import {toolKeyLabel, splitKeyLabel, keyProfile, onKeyProfileChange} from './tool-shortcuts'
 import {createToolbarMenu} from './ToolbarMenu'
 import {tr, watchStudioLanguage} from './studio-language'
+import {regionDuplicateShortcut} from '../ui/shortcuts/RegionsShortcuts'
 import './lite-edit-tools.css'
 
 const paths = {
@@ -88,7 +89,7 @@ export function mountLiteEditTools(service:StudioService, slot:HTMLElement, nati
         {icon:'reverse',label:'Reverse',target:()=>command('Reverse')},
         {icon:'copy',label:'Copy',shortcut:()=>mod+'C',target:()=>command('Copy')},
         {icon:'paste',label:'Paste',shortcut:()=>mod+'V',target:()=>command('Paste')},
-        {icon:'duplicate',label:'Duplicate',target:()=>command('Duplicate')},
+        {icon:'duplicate',label:'Duplicate',shortcut:()=>regionDuplicateShortcut.format().join(''),target:()=>command('Duplicate')},
         {icon:'inspect',label:'Clip Inspector',target:()=>native.querySelector('[data-action="audio-tools"]')}
     ]
     const envelopes:Tool[]=[

@@ -23,6 +23,7 @@ import {timelineZoomAnchor} from './timeline-zoom'
 import {createToolbarMenu} from './ToolbarMenu'
 import {tr, watchStudioLanguage} from './studio-language'
 import {PanelType} from '../ui/workspace/PanelType'
+import {isRegionDuplicateShortcut, regionDuplicateShortcut} from '../ui/shortcuts/RegionsShortcuts'
 import {TrackBox} from '@opendaw/studio-boxes'
 import {trackHeights} from '../ui/timeline/tracks/audio-unit/TrackHeight'
 import {openTrackFolderEditor} from './track-folders'
@@ -137,7 +138,11 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
     }
     button('Paste',paste)
     button('Split at Cursor',()=>{const regions=editable().filter(UnionAdapterTypes.isLoopableRegion),position=service.engine.position.getValue();if(!regions.some(r=>r.position<position&&r.complete>position))throw new Error('Place the playhead inside the selected clips to split them.');service.project.editing.modify(()=>regions.forEach(r=>cutWithCrossfade(service.project, r,position,true)),true)},true)
-    button('Duplicate',()=>duplicateRegions(service.project,editable()),true)
+    const duplicate = () => duplicateRegions(service.project, editable())
+    const duplicateButton = button('Duplicate', duplicate, true)
+    const duplicateHint = document.createElement('kbd')
+    duplicateHint.textContent = regionDuplicateShortcut.format().join('')
+    duplicateButton.append(duplicateHint)
     const transformButtons = (Object.keys(audioTransformLabels) as AudioTransform[]).map(kind => {
         const control = document.createElement('button')
         control.type = 'button'; control.disabled = true
@@ -251,6 +256,8 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
         const alias = document.createElement('button')
         alias.type = 'button'
         alias.textContent = label
+        const hint = source.querySelector('kbd')
+        if (hint) alias.append(hint.cloneNode(true))
         alias.disabled = true
         alias.onclick = () => source.click()
         parent.append(alias)
@@ -351,6 +358,15 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
             e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)loopTimelineSelection(service.project);return
         }
         if(e.target.closest('[data-scope=content-editor]'))return
+        if (service.hasProfile && timelineTarget && isRegionDuplicateShortcut(e)
+            && !e.target.closest('[data-flowtu-track-header],[role=textbox]')) {
+            // Clip shortcuts take precedence over the global channel duplicate in the timeline.
+            e.preventDefault()
+            e.stopImmediatePropagation()
+            const range = getExplicitTimelineSelection(service.project)
+            if (!e.repeat && selected().length && (!range || range.track)) run(duplicate, 'Duplicate complete')
+            return
+        }
         if(service.hasProfile && (timelineTarget || e.target===document.body || e.target.closest('[data-flowtu-unit]'))
             && handleRangeBlade(e, service.project, action => run(action, 'Split at selection boundaries.')))return
         if(!timelineTarget && e.target!==document.body)return

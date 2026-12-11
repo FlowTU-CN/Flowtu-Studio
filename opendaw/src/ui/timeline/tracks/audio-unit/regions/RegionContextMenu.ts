@@ -23,7 +23,7 @@ import {ColorMenu} from "@/ui/timeline/ColorMenu"
 import {Browser} from "@opendaw/lib-dom"
 import {StudioService} from "@/service/StudioService"
 import {Promises} from "@opendaw/lib-runtime"
-import {RegionsShortcuts} from "@/ui/shortcuts/RegionsShortcuts"
+import {RegionsShortcuts, regionDuplicateShortcut} from "@/ui/shortcuts/RegionsShortcuts"
 import {TempoDetection} from "@/service/TempoDetection"
 import {AudioMaterialDialog} from "@/ui/analysis/AudioMaterialDialog"
 import {Bounces} from "@/service/Bounces"
@@ -62,7 +62,7 @@ export const installRegionContextMenu =
                 MenuItem.default({label: tr("Delete"), shortcut: "⌫"})
                     .setTriggerProcedure(() => editing.modify(() => selection.selected().slice()
                         .forEach(adapter => deleteScoringRegion(project,adapter)))),
-                MenuItem.default({label: tr("Duplicate")})
+                MenuItem.default({label: tr("Duplicate"), shortcut: regionDuplicateShortcut.format()})
                     .setTriggerProcedure(() => duplicateRegions(project,selection.selected().slice())),
                 MenuItem.default({
                     label: tr("Mute"),
