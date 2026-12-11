@@ -9,7 +9,7 @@ import {DefaultObservableValue, Errors, Lifecycle, Option, panic, Terminator, UU
 import {createElement, Group, replaceChildren} from "@opendaw/lib-jsx"
 import {Icon} from "@/ui/components/Icon.tsx"
 import {MenuButton} from "@/ui/components/MenuButton.tsx"
-import {EffectFactories, MenuItem} from "@opendaw/studio-core"
+import {ContextMenu, EffectFactories, MenuItem} from "@opendaw/studio-core"
 import {AudioUnitBoxAdapter, TrackBoxAdapter, TrackType} from "@opendaw/studio-adapters"
 import {AudioUnitChannelControls} from "@/ui/timeline/tracks/audio-unit/AudioUnitChannelControls.tsx"
 import {installTrackHeaderMenu} from "@/ui/timeline/tracks/audio-unit/headers/TrackHeaderMenu.ts"
@@ -68,6 +68,15 @@ export const AudioUnitTrackHeader = ({lifecycle, service, trackManager, trackBox
     if (trackBoxAdapter.type === TrackType.Audio) {
         bindAnalysisContextMenu(lifecycle, labels, service, {track: trackBoxAdapter})
     }
+    const isLiteAudioMenu = () => trackBoxAdapter.type === TrackType.Audio
+        && nameLabel.closest(".ft-lite-native") !== null
+    const populateTrackMenu = installTrackHeaderMenu(service, audioUnitBoxAdapter, Option.wrap(trackBoxAdapter), {
+        rename: () => {
+            const bounds = nameLabel.getBoundingClientRect()
+            void rename({clientX: bounds.left, clientY: bounds.bottom})
+        },
+        isLiteAudioMenu
+    })
     const element: HTMLElement = (
         <div className={Html.buildClassList(TrackHeaderClassName, "is-primary")} tabindex={-1} data-flowtu-track-header="">
             {iconContainer}
@@ -92,16 +101,7 @@ export const AudioUnitTrackHeader = ({lifecycle, service, trackManager, trackBox
                         }
                     })
             }}/>
-            <MenuButton root={MenuItem.root()
-                .setRuntimeChildrenProcedure(installTrackHeaderMenu(service, audioUnitBoxAdapter,
-                    Option.wrap(trackBoxAdapter), {
-                        rename: () => {
-                            const bounds = nameLabel.getBoundingClientRect()
-                            void rename({clientX: bounds.left, clientY: bounds.bottom})
-                        },
-                        isLiteAudioMenu: () => trackBoxAdapter.type === TrackType.Audio
-                            && nameLabel.closest(".ft-lite-native") !== null
-                    }))}
+            <MenuButton root={MenuItem.root().setRuntimeChildrenProcedure(populateTrackMenu)}
                         style={{minWidth: "0", justifySelf: "end"}}
                         appearance={{color: Colors.shadow, activeColor: Colors.cream}}>
                 <Icon symbol={IconSymbol.Menu} style={{fontSize: "0.75em"}}/>
@@ -149,6 +149,15 @@ export const AudioUnitTrackHeader = ({lifecycle, service, trackManager, trackBox
     const groupedLane = () => trackManager.groupMembers(trackBoxAdapter.uuid).length > 1
         ? UUID.toString(trackBoxAdapter.uuid) : undefined
     lifecycle.ownAll(
+        ContextMenu.subscribe(element, ({addItems, client}) => {
+            if (!isLiteAudioMenu()) return
+            const target = element.ownerDocument.elementFromPoint(client.clientX, client.clientY)
+            if (!target || !element.contains(target) || labels.contains(target) || iconContainer.contains(target)
+                || target.closest('button, a[href], input, select, textarea, [role="button"], [role="slider"], [data-no-auto-scroll]')) return
+            const menu = MenuItem.root()
+            populateTrackMenu(menu)
+            addItems(...menu.collectChildren())
+        }),
         unitHead.catchupAndSubscribe(owner => {
             dragLifecycle.terminate()
             labels.draggable = false
