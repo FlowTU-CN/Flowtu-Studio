@@ -9,7 +9,7 @@ const icons = {
     direction: '<path d="M4 6h16M4 12h16M4 18h16"/><path d="M8 3v6m8 0v6m-5 0v6" stroke-width="3"/>',
     analysis: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16m10-16v16M3 9h4m-4 6h4m10-6h4m-4 6h4"/>',
     sheets: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8m-8 4h8m-8 4h5"/>',
-    collapse: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>'
+    collapse: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path class="ft-lite-sidebar-arrow" d="m16 9-3 3 3 3"/>'
 }
 function control(label: string, glyph?: keyof typeof icons) {
     const button = document.createElement('button')
@@ -32,8 +32,16 @@ export function installLiteDesktop(root: HTMLElement, bar: HTMLElement, inspecto
     const rail = document.createElement('nav')
     rail.className = 'ft-lite-rail'
     const direction = control('Music direction', 'direction'), scenes = control('Scene analysis', 'analysis')
-    const sheets = control('Cue sheets','sheets'), collapse = control('Collapse panel','collapse')
-    rail.append(direction, scenes, sheets, collapse)
+    const sheets = control('Cue sheets','sheets'), collapse = control('Collapse sidebar','collapse')
+    collapse.className = 'ft-lite-sidebar-toggle'
+    const collapseLabel = document.createElement('span')
+    collapseLabel.className = 'ft-lite-sidebar-caption'
+    collapse.append(collapseLabel)
+    inspector.id = 'ft-lite-direction-sidebar'
+    analysis.id = 'ft-lite-analysis-sidebar'
+    direction.setAttribute('aria-controls',inspector.id)
+    scenes.setAttribute('aria-controls',analysis.id)
+    rail.append(direction, scenes, sheets)
     layout.prepend(rail)
     const detail = document.createElement('section')
     detail.className = 'ft-lite-native'
@@ -64,8 +72,12 @@ export function installLiteDesktop(root: HTMLElement, bar: HTMLElement, inspecto
         if (next) mixerBody.append(Mixer({lifecycle:mixerLife, service, compact:true}))
     }
     mixerToggle.onclick = () => {mixerOpen = !mixerOpen; refreshMixer()}
-    const editTools = document.createElement('div')
-    timeline.querySelector('.ft-lite-section-head h2')!.after(editTools)
+    const title = timeline.querySelector('.ft-lite-section-head h2')!
+    const heading = document.createElement('div'), editTools = document.createElement('div')
+    heading.className = 'ft-lite-timeline-heading'
+    title.before(heading)
+    heading.append(title)
+    heading.after(editTools)
     editTools.hidden = true
     let unmountTools: (() => void) | undefined
     type LeftPanel = 'direction'|'analysis'|'closed'
@@ -171,15 +183,24 @@ export function installLiteDesktop(root: HTMLElement, bar: HTMLElement, inspecto
         }
     }
     function paint() {
-        const enabled = active && media.matches
+        const wide = media.matches
+        const enabled = active && wide
         const collapsed = left === 'closed'
         layout.dataset.leftPanel = left
+        inspector.hidden = collapsed
         rail.hidden = !enabled
+        const collapseHost = wide ? rail : heading
+        if (collapse.parentElement !== collapseHost) {
+            const focused = document.activeElement === collapse
+            collapseHost.prepend(collapse)
+            if (focused) collapse.focus({preventScroll:true})
+        }
         direction.setAttribute('aria-pressed',String(left==='direction'))
         scenes.setAttribute('aria-pressed',String(left==='analysis'))
+        collapse.setAttribute('aria-controls',wide ? inspector.id+' '+analysis.id : inspector.id)
         collapse.setAttribute('aria-expanded',String(!collapsed))
-        collapse.dataset.desktopLabel = collapsed ? 'Expand panel' : 'Collapse panel'
-        for (const el of [direction,scenes,sheets,collapse]) el.ariaLabel = el.title = tr(el.dataset.desktopLabel!)
+        collapseLabel.textContent = collapse.ariaLabel = collapse.title = tr(collapsed ? 'Expand sidebar' : 'Collapse sidebar')
+        for (const el of [direction,scenes,sheets]) el.ariaLabel = el.title = tr(el.dataset.desktopLabel!)
         mixerLabel.textContent = mixerToggle.title = tr('Mixer')
         const mixerHost = enabled ? detail : timeline
         if (mixerToggle.parentElement !== mixerHost) mixerHost.append(mixerToggle,mixerBody)
@@ -200,7 +221,7 @@ export function installLiteDesktop(root: HTMLElement, bar: HTMLElement, inspecto
     }
     direction.onclick = () => showPanel('direction')
     scenes.onclick = () => showPanel('analysis')
-    collapse.onclick = () => showPanel(layout.dataset.leftPanel==='closed' ? previousLeft : 'closed')
+    collapse.onclick = () => showPanel(left==='closed' ? previousLeft : 'closed')
     sheets.onclick = () => inspector.querySelector<HTMLButtonElement>('.ft-sheets-open')?.click()
     const profileChanges = service.projectProfileService.subscribe(refreshMixer)
     paint()
@@ -209,6 +230,7 @@ export function installLiteDesktop(root: HTMLElement, bar: HTMLElement, inspecto
     return {activate(on:boolean){active=on;paint()}, dispose() {
         active=false;paint();panels.disconnect();media.removeEventListener('change',paint);unlang()
         profileChanges.terminate();mixerLife.terminate();mixerToggle.remove();mixerBody.remove()
+        heading.before(title);heading.remove();inspector.hidden=false
         rail.remove();detail.remove();editTools.remove();topAnchor.remove();analysisAnchor.remove()
     }}
 }

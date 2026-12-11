@@ -40,7 +40,7 @@
 @media(min-width:900px) {
     .ft-lite.ft-using-timeline-tools .ft-lite-timeline > .ft-lite-section-head :is(.ft-lite-import-clip,.ft-lite-mark) {display:none}
     .ft-using-timeline-tools .ft-lite-timeline > .ft-lite-section-head {flex-wrap:nowrap}
-    .ft-using-timeline-tools .ft-lite-timeline > .ft-lite-section-head h2 {flex:none;margin:0;white-space:nowrap}
+    .ft-using-timeline-tools .ft-lite-timeline-heading {flex:none;margin:0;white-space:nowrap}
     .ft-lite-section-head > .ft-lite-edit-tools {margin-inline-start:5px;padding-inline-start:8px;border-inline-start:1px solid #3b3c40}
     .ft-lite-section-head > .ft-native-zoom {margin-inline-start:auto}
     .ft-native-zoom button[data-zoom=fit] svg {width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;vertical-align:middle}

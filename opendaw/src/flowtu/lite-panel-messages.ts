@@ -11,6 +11,8 @@ Resize composer height|调整对话框高度|Ajustar la altura del compositor|Aj
 Describe the music for this cue…|想给这段画面配什么音乐？|Describe la música para esta escena…|Descreva a música para esta cena…|この場面に合わせたい音楽は？|이 장면에 어울리는 음악을 설명하세요…
 Collapse panel|收起面板|Contraer panel|Recolher painel|パネルを折りたたむ|패널 접기
 Expand panel|展开面板|Abrir panel|Expandir painel|パネルを開く|패널 펼치기
+Collapse sidebar|收起侧边栏|Contraer barra lateral|Recolher barra lateral|サイドバーを折りたたむ|사이드바 접기
+Expand sidebar|展开侧边栏|Expandir barra lateral|Expandir barra lateral|サイドバーを開く|사이드바 펼치기
 Set range in|设定选区起点|Fijar inicio del rango|Definir início do intervalo|範囲の始点を設定|범위 시작 설정
 Set range out|设定选区终点|Fijar fin del rango|Definir fim do intervalo|範囲の終点を設定|범위 끝 설정
 Copy on drag|拖动复制|Copiar al arrastrar|Copiar ao arrastar|ドラッグで複製|드래그하여 복사
