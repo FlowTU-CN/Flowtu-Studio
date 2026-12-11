@@ -99,7 +99,8 @@ export function mountLiteEditTools(service:StudioService, slot:HTMLElement, nati
                 else tool.action?.()
                 if(e.detail && container===slot) lite.querySelector<HTMLElement>('.ft-lite-native [data-scope="regions"]')?.focus({preventScroll:true})
                 const message=native.querySelector<HTMLOutputElement>('.edit-selection[data-error="true"]')
-                if(command('Undo')?.parentElement===target?.parentElement && message?.value) showHint(b,message.value)
+                if(target?.dataset.editAction && command('Undo')?.parentElement===target.parentElement && message?.value)
+                    showHint(b,message.value)
                 refresh()
             }
             bindings.set(b,tool);container.append(b)
