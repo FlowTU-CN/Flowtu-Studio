@@ -66,16 +66,9 @@ export function createChordRuler(service, range, lifecycle, rulers) {
   lane.dataset.ruler = 'chords'
   lane.dataset.i18n = ''
   lane.setAttribute('aria-label', 'Chord track')
-  const prompt = document.createElement('button')
-  prompt.type = 'button'
-  prompt.className = 'ft-chord-start'
-  prompt.dataset.i18n = ''
-  prompt.textContent = 'Analyze chords…'
-  prompt.onclick = () => native.openAnalysis(service)
   let markers = readChordMarkers(project)
   const { request } = lifecycle.own(native.frame(() => {
     if (!lane.clientWidth || !Number.isFinite(range.width)) return
-    if (!markers.length) { lane.replaceChildren(prompt); return }
     const fragment = document.createDocumentFragment()
     const left = range.xToUnit(0)
     const right = range.xToUnit(lane.clientWidth)

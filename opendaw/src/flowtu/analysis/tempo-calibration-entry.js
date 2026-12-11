@@ -1,10 +1,15 @@
-import {canAnalyze,loadAnalysisCapabilities} from '../analysis-capabilities.ts'
 // Migrated from FlowTU Studio Beta 1.0.0-beta.1; native dependencies are supplied by analysis-native.ts.
+import {canAnalyze,loadAnalysisCapabilities} from '../analysis-capabilities.ts'
+import {getSelectedScoringCue} from '../scoring-selection.ts'
+import {readScoring} from '../scoring-model.ts'
+import {getExplicitTimelineSelection} from '../timeline-selection.ts'
+import {formatTimelineTime, getFrameRate} from '../time-format.ts'
+import {timeSettings} from '../time-settings.ts'
 import { t, w as onLanguageChange } from '../analysis-language.ts'
 import { analysisTraceButton, attachLastAnalysis, createAnalysisTrace } from './analysis-trace.js'
 import { audioRegions, dettatoItems } from './dettato-studio.js'
 import { configureTempoCalibration, mountTempoCalibration } from './tempo-calibration.js'
-import { mountChordAnalysis } from './chord-analysis.js'
+import { chordAnalysisWindow, mountChordAnalysis } from './chord-analysis.js'
 
 let native
 let active
@@ -37,9 +42,25 @@ function trackName(track) {
   return track?.targetName?.unwrapOrNull() || track?.optAudioUnit?.unwrapOrNull()?.label || t('Track')
 }
 
-function referenceSources(project, explicit) {
-  if (explicit) return [explicit]
-  const selected = project.regionSelection.selected().filter(region => region instanceof native.AudioRegion)
+function chordSelection(project) {
+  const selection = getExplicitTimelineSelection(project)
+  if (selection && selection.end > selection.start) return selection
+  const id = getSelectedScoringCue(project)
+  if (!id) return undefined
+  const cue = readScoring(project).cues.find(item => item.id === id)
+  if (!cue) return undefined
+  const start = Math.max(0, Math.round(project.tempoMap.secondsToPPQN(cue.start)))
+  const end = Math.round(project.tempoMap.secondsToPPQN(cue.end))
+  return end > start ? { start, end } : undefined
+}
+
+function referenceSources(project, explicit, selection) {
+  const hasAudio = target => selection ? !!chordAnalysisWindow(target, selection) : available(target)
+  if (explicit) return !selection || hasAudio(explicit) ? [explicit] : []
+  if (selection?.track?.type === native.audioType) {
+    return selection.tracks.map(track => ({ track })).filter(hasAudio)
+  }
+  const selected = selection ? [] : project.regionSelection.selected().filter(region => region instanceof native.AudioRegion)
   if (selected.length === 1) return [{ region: selected[0] }]
   if (selected.length > 1) {
     const unit = selected[0].trackBoxAdapter.unwrap().audioUnit
@@ -60,7 +81,7 @@ function referenceSources(project, explicit) {
   const choices = []
   for (const unit of project.rootBoxAdapter.audioUnits.adapters()) {
     for (const track of unit.tracks.values()) {
-      if (track.type === native.audioType && native.parentLane(track) === track && available({ track })) {
+      if (track.type === native.audioType && native.parentLane(track) === track && hasAudio({ track })) {
         if (focus?.type === native.audioType && native.parentLane(focus) === track) choices.unshift({ track })
         else choices.push({ track })
       }
@@ -79,7 +100,7 @@ function openAnalysis(service, initial, target, run = false) {
   if (!service.hasProfile) return
   if (active) { active.select(initial); return }
   const project = service.project
-  const choices = referenceSources(project, target)
+  const selection = chordSelection(project)
   if (!document.querySelector('link[data-tempo-calibration]')) {
     const style = document.createElement('link')
     style.dataset.tempoCalibration = ''
@@ -132,16 +153,25 @@ function openAnalysis(service, initial, target, run = false) {
       if (selected && dialog.open) tab.focus()
     }
   }
-  const start = {}
+  let autoStart
   for (const tab of tabs) {
     const key = tab.dataset.tab
     const panel = dialog.querySelector('#' + tab.getAttribute('aria-controls'))
     const harmony = key === 'chords'
+    const range = harmony ? selection : undefined
+    const choices = referenceSources(project, target, range)
     panel.innerHTML = `<p class="ft-tempo-note" data-engine>${t('Chord model · ChordFormer Full')}</p>
+      <p class="ft-tempo-note" data-analysis-range hidden></p>
       <p class="ft-tempo-source" data-reference></p>
       <label class="ft-reference-picker" data-source-row>${t('Reference track')}<select aria-label="${t('Reference track')}" data-source></select></label>
       <div data-body><footer><button type="button" class="ft-tempo-primary" data-start></button></footer></div>`
     panel.querySelector('[data-engine]').hidden = !harmony
+    if (range) {
+      const rangeLabel = panel.querySelector('[data-analysis-range]')
+      const clock = pulse => formatTimelineTime(project.tempoMap.ppqnToSeconds(pulse), timeSettings.display, getFrameRate(timeSettings.fps))
+      rangeLabel.textContent = t('Selected time range: {0}–{1}', clock(range.start), clock(range.end))
+      rangeLabel.hidden = false
+    }
     const body = panel.querySelector('[data-body]')
     const source = panel.querySelector('[data-reference]')
     const picker = panel.querySelector('[data-source-row]')
@@ -151,10 +181,17 @@ function openAnalysis(service, initial, target, run = false) {
     picker.hidden = !choose
     source.hidden = choose
     if (choose) choices.forEach((choice, i) => input.add(new Option(sourceName(choice), String(i))))
-    else source.textContent = choices.length ? sourceName(choices[0]) : t('Add an audio clip to the timeline first.')
-    button.disabled=!canAnalyze({kind:key})
-    void loadAnalysisCapabilities().then(()=>{if(button.isConnected)button.disabled=!canAnalyze({kind:key})}).catch(()=>{if(button.isConnected)source.textContent=t('This audio analysis is not available.')})
+    else source.textContent = choices.length ? sourceName(choices[0])
+      : t(range ? 'No reference audio overlaps the selected time range.' : 'Add an audio clip to the timeline first.')
     button.hidden = !choices.length
+    if (choices.length) {
+      button.disabled = !canAnalyze({kind:key})
+      void loadAnalysisCapabilities().then(() => {
+        if (button.isConnected) button.disabled = !canAnalyze({kind:key})
+      }).catch(() => {
+        if (button.isConnected) source.textContent = t('This audio analysis is not available.')
+      })
+    }
     button.textContent = harmony ? t('Analyze harmony') : t('Detect tempo')
     const chosenName = () => choices.length ? sourceName(choices[choose ? input.selectedIndex : 0]) : ''
     const trace = createAnalysisTrace(key, chosenName(), project)
@@ -172,7 +209,7 @@ function openAnalysis(service, initial, target, run = false) {
       panel.dataset.analysisReady = ''
     }
     input.onchange = () => trace.subject(chosenName())
-    start[key] = () => {
+    const start = () => {
       const choice = choices[choose ? input.selectedIndex : 0]
       if (!choice || !button.isConnected || !service.hasProfile || service.project !== project) return
       picker.hidden = true
@@ -182,12 +219,13 @@ function openAnalysis(service, initial, target, run = false) {
       trace.start(traceButton)
       const session = { close, lock, trace, showResultDetails, onDispose: fn => cleanup.push(fn), onHide: fn => { hide[key] = fn } }
       const mount = harmony ? mountChordAnalysis : mountTempoCalibration
-      void mount(service, choice, body, session).catch(error => {
+      void mount(service, choice, body, session, range).catch(error => {
         trace.stop(error)
         if (!closed) body.textContent = error.message || String(error)
       })
     }
-    button.onclick = start[key]
+    button.onclick = start
+    if (run && key === initial && choices.length === 1) autoStart = start
     tab.onclick = () => select(key)
     tab.onkeydown = event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
@@ -208,7 +246,7 @@ function openAnalysis(service, initial, target, run = false) {
     if (!service.hasProfile || service.project !== project) close()
   })
   cleanup.push(() => subscription.terminate())
-  if (run && choices.length === 1) start[initial]()
+  autoStart?.()
 }
 
 export function openChordAnalysis(service, target) {

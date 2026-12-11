@@ -7,6 +7,7 @@ const {Option,Terminable,UUID}=await import('@opendaw/lib-std')
 const {AudioRegionBoxAdapter}=await import('@opendaw/studio-adapters')
 const {SoundfontFileBox}=await import('@opendaw/studio-boxes')
 const {configureChordRuler,readChordMarkers,writeChordMarkers}=await import('../src/flowtu/analysis/chord-ruler.js')
+const {chordAnalysisWindow}=await import('../src/flowtu/analysis/chord-analysis.js')
 const {configureDettato,insertDettatoTracks,noteRegions}=await import('../src/flowtu/analysis/dettato-studio.js')
 const {captureConductor,writeConductor}=await import('../src/flowtu/analysis/tempo-calibration-conductor.js')
 const {curve}=await import('../src/flowtu/analysis/tempo-calibration-map.js')
@@ -48,6 +49,18 @@ const count=()=>p.rootBoxAdapter.audioUnits.adapters().length
 const old=count(),stems=['drums','bass','other','vocals'].map(name=>({name,audio:new ArrayBuffer(44)}))
 const ids=await importAnalysisStems(imports as never,p,stems,new AbortController().signal)
 assert.equal(ids.length,4);assert.equal(count(),old+4)
+const reference=p.rootBoxAdapter.audioUnits.adapters().flatMap(unit=>unit.tracks.values())
+ .flatMap(track=>track.regions.collection.asArray()).find(region=>UUID.toString(region.uuid)===ids[0])!
+const midpoint=Math.round(p.tempoMap.secondsToPPQN(1)), finish=Math.round(reference.complete)
+const firstScene=chordAnalysisWindow({region:reference},{start:0,end:midpoint})!
+const nextScene=chordAnalysisWindow({region:reference},{start:midpoint,end:finish+100})!
+assert.deepEqual(firstScene,{regions:[reference],start:0,end:midpoint})
+assert.deepEqual(nextScene,{regions:[reference],start:midpoint,end:finish})
+assert.equal(chordAnalysisWindow({region:reference},{start:finish+1,end:finish+100}),undefined)
+writeChordMarkers(p,{start:firstScene.start,end:firstScene.end,chords:[{start:0,end:midpoint,label:'F'}]})
+writeChordMarkers(p,{start:nextScene.start,end:nextScene.end,chords:[{start:midpoint,end:finish,label:'G'}]})
+assert.deepEqual(readChordMarkers(p).slice(0,2),[{start:0,end:midpoint,label:'F'},{start:midpoint,end:finish,label:'G'}])
+p.editing.undo();p.editing.undo()
 p.editing.undo();assert.equal(count(),old);p.editing.redo();assert.equal(count(),old+4)
 const old2=count();let n=0
 imports.sampleService.importFile=async()=>{if(++n===2)throw Error('decode failed');return {uuid:UUID.toString(UUID.generate()),name:'QA',duration:2,bpm:0}}

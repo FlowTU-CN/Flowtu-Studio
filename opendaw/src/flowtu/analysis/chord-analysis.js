@@ -11,14 +11,20 @@ export function configureChordAnalysis(dependencies) {
   native = dependencies
 }
 
-function renderable(target) {
-  return audioRegions(target).filter(region => target.region || !region.mute)
+export function chordAnalysisWindow(target, selection) {
+  const regions = audioRegions(target).filter(region => (target.region || !region.mute)
+    && (!selection || (region.position < selection.end && region.complete > selection.start)))
+  if (!regions.length) return undefined
+  const start = Math.max(selection?.start ?? 0, Math.round(Math.min(...regions.map(region => region.position))))
+  const end = Math.min(selection?.end ?? Infinity, Math.round(Math.max(...regions.map(region => region.complete))))
+  return end > start ? { regions, start, end } : undefined
 }
 
-function regionStamp(target) {
-  const regions = renderable(target)
-  return fingerprint(regions) + JSON.stringify(regions.map(region =>
-    region.observableOptPlayMode.unwrapOrNull()?.box.transpose?.getValue()))
+function regionStamp(window) {
+  if (!window) return ''
+  const { regions, start, end } = window
+  return JSON.stringify([start, end, fingerprint(regions), regions.map(region =>
+    region.observableOptPlayMode.unwrapOrNull()?.box.transpose?.getValue())])
 }
 
 function markersInRange(project, start, end) {
@@ -80,7 +86,7 @@ function previewChords(list, chords, tempoMap) {
   list.hidden = !chords.length
 }
 
-export async function mountChordAnalysis(service, choice, panel, session) {
+export async function mountChordAnalysis(service, choice, panel, session, selection) {
   const project = service.project, owner=analysisSession()
   panel.innerHTML = `<p role="status" aria-live="polite"></p>
     <section data-tonality aria-label="${t('Key and key signature')}" hidden>
@@ -141,15 +147,13 @@ export async function mountChordAnalysis(service, choice, panel, session) {
   }
 
   try {
-    const regions = renderable(choice)
-    if (!regions.length) throw new Error(t('Add audio containing chords to the timeline first.'))
+    const window = chordAnalysisWindow(choice, selection)
+    if (!window) throw new Error(t(selection ? 'No reference audio overlaps the selected time range.' : 'Add audio containing chords to the timeline first.'))
+    const { regions, start, end } = window
     if (regions.some(region => region.optFile.isEmpty())) throw new Error(t('Some selected audio files have not loaded.'))
-    const start = Math.round(Math.min(...regions.map(region => region.position)))
-    const end = Math.round(Math.max(...regions.map(region => region.complete)))
-    if (end <= start) throw new Error(t('The selected audio is too short.'))
-    const signature = regionStamp(choice)
+    const signature = regionStamp(window)
     const originalMarkers = JSON.stringify(markersInRange(project, start, end))
-    checkSource = () => regionStamp(choice) === signature
+    checkSource = () => regionStamp(chordAnalysisWindow(choice, selection)) === signature
     let subscribed = false
     subscriptions.push(project.tempoMap.subscribe(() => { if (subscribed) invalidate() }))
     for (const region of regions) {

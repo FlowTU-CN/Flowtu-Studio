@@ -22,7 +22,6 @@
   background: #2e4847;
   font-weight: 600;
 }
-.ft-chord-ruler .ft-chord-start,
 .ft-ruler-labels .ft-chord-analyze {
   background: transparent;
   border: 0;
@@ -31,6 +30,4 @@
   font: inherit;
   cursor: pointer;
 }
-.ft-chord-ruler .ft-chord-start { height: 22px; padding-inline: 7px; }
-.ft-chord-ruler .ft-chord-start:hover,
-.ft-ruler-labels .ft-chord-analyze:hover { color: #e8fff7; text-decoration: underline; }
+.ft-ruler-labels .ft-chord-analyze:is(:hover, :focus-visible) { color: #e8fff7; text-decoration: underline; }

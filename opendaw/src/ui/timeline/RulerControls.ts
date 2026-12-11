@@ -1,4 +1,5 @@
 import {tr, watchStudioLanguage} from "@/flowtu/studio-language"
+import {openChordAnalysis} from "@/flowtu/analysis-native"
 import {type Lifecycle} from "@opendaw/lib-std"
 import type {StudioService} from "@/service/StudioService"
 import {FRAME_RATES, getFrameRate} from "@/flowtu/time-format"
@@ -72,6 +73,15 @@ export function rulerLabels(service: StudioService, lifecycle: Lifecycle, prefs:
         const id = key as RulerId, row = id === "loop" ? workAreaControl(service, lifecycle) : document.createElement("span")
         row.dataset.ruler = id
         if (id !== "loop") row.textContent = rulerNames[id]
+        if (id === "chords") {
+            const analyze = document.createElement("button")
+            analyze.type = "button"
+            analyze.className = "ft-chord-analyze"
+            analyze.dataset.i18n = ""
+            analyze.textContent = "Analyze chords"
+            analyze.onclick = () => openChordAnalysis(service)
+            row.append(analyze)
+        }
         labels.append(row)
         return {id, row}
     })

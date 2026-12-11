@@ -7,7 +7,7 @@ import {canAnalyze, loadAnalysisCapabilities} from '../analysis-capabilities.ts'
 
 export function configureAnalysis(native, graph, ruler) {
   configureDettato(native);configureAudioTools(native);configureChordAnalysis(native)
-  configureCalibrationGraph(graph);configureChordRuler({...ruler,openAnalysis:openChordAnalysis})
+  configureCalibrationGraph(graph);configureChordRuler(ruler)
 }
 export function analysisMenuItems(service,target) {
   return tools(service,target).concat(canAnalyze({kind:'chords'})?chords(service,target):[])
@@ -17,5 +17,5 @@ export function installAnalysisButton(host,service) {
   void loadAnalysisCapabilities().catch(()=>{})
   return {terminate:()=>mounted.remove()}
 }
-export {createChordRuler,audioRegions}
+export {createChordRuler,openChordAnalysis,audioRegions}
 export const analysisFingerprint=target=>fingerprint(audioRegions(target))

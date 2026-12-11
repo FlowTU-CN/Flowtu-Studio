@@ -28,7 +28,7 @@ configureAnalysis({uuid:UUID,AudioRegion:AudioRegionBoxAdapter,NoteRegion:NoteRe
         }},musicalTime:TimeBase.Musical,secondsTime:TimeBase.Seconds},
     {metadata:MetaData,frame:deferNextFrame,resize:Html.watchResize})
 
-export {analysisMenuItems,installAnalysisButton,createChordRuler,analysisFingerprint} from './analysis/entry.js'
+export {analysisMenuItems,installAnalysisButton,openChordAnalysis,createChordRuler,analysisFingerprint} from './analysis/entry.js'
 
 export function bindAnalysisContextMenu(lifecycle: Lifecycle, element: HTMLElement, service: StudioService, target: AnalysisTarget) {
     const project = service.project

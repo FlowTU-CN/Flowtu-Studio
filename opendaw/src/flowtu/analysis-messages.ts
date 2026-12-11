@@ -188,6 +188,8 @@ Detect chords|识别和弦|Detectar acordes|Detectar acordes|コードを検出|
 Audition position|试听位置|Posición de escucha|Posição de audição|試聴位置|미리 듣기 위치
 Add audio containing chords to the timeline first.|请先在时间线中放入包含和声的音频。|Añade primero audio con acordes a la línea de tiempo.|Adicione primeiro áudio com acordes à linha do tempo.|先に和声を含む音声をタイムラインに追加してください。|먼저 코드가 포함된 오디오를 타임라인에 추가하세요.
 Add an audio clip to the timeline first.|请先在时间线中放入音频片段。|Añade primero un clip de audio a la línea de tiempo.|Adicione primeiro um clipe de áudio à linha do tempo.|先にオーディオクリップをタイムラインに追加してください。|먼저 타임라인에 오디오 클립을 추가하세요.
+No reference audio overlaps the selected time range.|所选时间范围内没有可用的参考音频。|No hay audio de referencia en el intervalo seleccionado.|Não há áudio de referência no intervalo selecionado.|選択範囲に重なる参照音声がありません。|선택한 시간 범위에 겹치는 참조 오디오가 없습니다.
+Selected time range: {0}–{1}|所选时间范围：{0}–{1}|Intervalo seleccionado: {0}–{1}|Intervalo selecionado: {0}–{1}|選択範囲：{0}〜{1}|선택한 시간 범위: {0}–{1}
 Open a project first|请先打开工程|Abre primero un proyecto|Abra um projeto primeiro|先にプロジェクトを開いてください|먼저 프로젝트를 여세요
 Stop recording before calibrating tempo.|请先结束录音，再校准速度。|Detén la grabación antes de ajustar el tempo.|Pare a gravação antes de ajustar o andamento.|テンポ補正の前に録音を停止してください。|템포 보정 전에 녹음을 중지하세요.
 Include tempo anchors at both ends of the selection.|请提供包含选区两端的速度锚点。|Incluye puntos de tempo en ambos extremos de la selección.|Inclua âncoras de andamento nas duas extremidades da seleção.|選択範囲の両端にテンポアンカーが必要です。|선택 범위 양끝에 템포 앵커가 필요합니다.

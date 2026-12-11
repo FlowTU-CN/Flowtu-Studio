@@ -7,6 +7,7 @@ export type AnalysisTarget={region?:AudioRegionBoxAdapter;track?:TrackBoxAdapter
 export function configureAnalysis(native:Record<string,unknown>,graph:Record<string,unknown>,ruler:Record<string,unknown>):void
 export function analysisMenuItems(service:StudioService,target:AnalysisTarget):MenuItem[]
 export function installAnalysisButton(host:HTMLElement,service:StudioService):Terminable
+export function openChordAnalysis(service:StudioService,target?:AnalysisTarget):void
 export function createChordRuler(service:StudioService,range:TimelineRange,lifecycle:Lifecycle,rulers:RulerPreferences):HTMLElement
 export function audioRegions(target:AnalysisTarget):AudioRegionBoxAdapter[]
 export function analysisFingerprint(target:AnalysisTarget):string
