@@ -12,11 +12,7 @@ import {PanelType} from "@/ui/workspace/PanelType.ts"
 import {Dashboard} from "@/ui/dashboard/Dashboard.tsx"
 import {ProjectProfileInfo} from "@/ui/info-panel/ProjectProfileInfo.tsx"
 import {BrowserPanel} from "@/ui/browse/BrowserPanel.tsx"
-import {NotePadPanel} from "@/ui/NotePadPanel"
-import {FlexSpace} from "./FlexSpace"
 import {PianoModePanel} from "@/ui/piano-panel/PianoModePanel.tsx"
-import {ShadertoyPreview} from "@/ui/shadertoy/ShadertoyPreview"
-import {ShadertoyEditor} from "@/ui/shadertoy/ShadertoyEditor"
 import {CodeEditorPanel} from "@/ui/code-editor/CodeEditorPanel"
 import {TapTempo} from "@/ui/pages/TapTempo"
 import {AnalysisPanel} from "@/ui/analysis/AnalysisPanel"
@@ -32,8 +28,6 @@ export const createPanelFactory = (service: StudioService): PanelContentFactory 
                 return (<ContentEditor lifecycle={lifecycle} service={service}/>)
             case PanelType.BrowserPanel:
                 return (<BrowserPanel lifecycle={lifecycle} service={service}/>)
-            case PanelType.Notepad:
-                return (<NotePadPanel lifecycle={lifecycle} service={service}/>)
             case PanelType.DevicePanel:
                 return (<DevicePanel lifecycle={lifecycle} service={service}/>)
             case PanelType.CompactMixer:
@@ -48,18 +42,12 @@ export const createPanelFactory = (service: StudioService): PanelContentFactory 
                 return (<ProjectProfileInfo lifecycle={lifecycle} service={service}/>)
             case PanelType.MidiFall:
                 return (<PianoModePanel lifecycle={lifecycle} service={service}/>)
-            case PanelType.ShadertoyPreview:
-                return (<ShadertoyPreview lifecycle={lifecycle} service={service}/>)
-            case PanelType.ShadertoyEditor:
-                return (<ShadertoyEditor lifecycle={lifecycle} service={service}/>)
             case PanelType.CodeEditor:
                 return (<CodeEditorPanel lifecycle={lifecycle} service={service}/>)
             case PanelType.TapTempo:
                 return (<TapTempo lifecycle={lifecycle} service={service}/>)
             case PanelType.Analysis:
                 return (<AnalysisPanel lifecycle={lifecycle} service={service}/>)
-            case PanelType.EmptyFlexSpace:
-                return (<FlexSpace/>)
             default:
                 return panic(`Unknown type (${type})`)
         }

@@ -91,11 +91,7 @@ export const TourSteps: Record<TourAnchor, TourStep> = {
     },
     project: {
         screen: "project", placement: "center", headline: "Project Info",
-        text: "Name, cover and notes of your project. Everything you save goes with the project."
-    },
-    shadertoy: {
-        screen: "shadertoy", placement: "center", headline: "Shadertoy",
-        text: "A GLSL visual that reacts to your music. Edit the shader on the right, watch it on the left."
+        text: "Edit your project's name, artist, tags, description and cover."
     },
     tap: {
         screen: "tap", placement: "center", headline: "Match Tempo",

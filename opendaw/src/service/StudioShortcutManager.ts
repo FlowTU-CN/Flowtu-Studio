@@ -185,7 +185,6 @@ export namespace StudioShortcutManager {
             gc.register(gs["workspace-screen-modulation"].shortcut, () => service.toggleWorkspaceScreen("modulation")),
             gc.register(gs["workspace-screen-piano"].shortcut, () => service.toggleWorkspaceScreen("piano")),
             gc.register(gs["workspace-screen-project"].shortcut, () => service.toggleWorkspaceScreen("project")),
-            gc.register(gs["workspace-screen-shadertoy"].shortcut, () => service.toggleWorkspaceScreen("shadertoy")),
             gc.register(gs["workspace-screen-tap"].shortcut, () => service.toggleWorkspaceScreen("tap")),
             gc.register(gs["show-preferences"].shortcut, () => RouteLocation.get().navigateTo("/preferences"))
         )
