@@ -64,6 +64,7 @@ html.ft-lite-open .flowtu-bar .flowtu-brand span { font-size: 24px; }
 html.ft-lite-open .flowtu-bar .ft-lite-switch { order: 2; margin-inline-start: 15px; }
 html.ft-lite-open .flowtu-bar .flowtu-home { order: 3; margin-inline-start: auto; border-right: 0; color: #bbc8d5; }
 html.ft-lite-open .flowtu-bar .ft-lite-file-menu { order: 4; }
+html.ft-lite-open .ft-lite-file-menu .flowtu-menu-panel > [data-pro-only] { display: none; }
 html.ft-lite-open .flowtu-bar .ft-studio-language {
     order: 5;
     width: auto;

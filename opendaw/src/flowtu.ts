@@ -58,13 +58,14 @@ export function installFlowtu(service: StudioService, ground: Element) {
     Object.assign(Files, {save:saveNativeFile})
     const bar = document.createElement('div')
     bar.className = 'flowtu-bar'
+    const sourcePage = `${import.meta.env.BASE_URL}source.html`
     bar.innerHTML = `<div class="flowtu-brand"><img src="${import.meta.env.BASE_URL}flowtu-wordmark.png" alt="flowtu" width="994" height="210"><span>STUDIO.</span></div>
-      <button data-action="library" aria-expanded="false">Library</button><button data-action="devices" aria-expanded="false">Inserts</button><button data-action="new">New Project</button><select aria-label="Audio import track"></select>
+      <button data-action="library" data-pro-only aria-expanded="false">Library</button><button data-action="devices" data-pro-only aria-expanded="false">Inserts</button><button data-action="new">New Project</button><select aria-label="Audio import track"></select>
       <button data-action="audio">Import audio or MIDI</button><button data-action="video">Video</button>
       <button data-action="save">Save</button>
       <button data-action="open">Open project</button><button data-action="save-copy">Save as copy</button><button data-action="import-project">Import project file…</button><button data-action="export-project">Export project copy…</button><button data-action="export-daw">Export to DAW…</button><button data-action="wav">Export WAV</button>
       <span class="flowtu-status" role="status">Starting audio engine…</span><button data-action="help">Help</button>
-      <a href="${import.meta.env.BASE_URL}source.html" target="_blank" rel="noopener">Source</a>`
+      <a href="${sourcePage}" data-pro-only target="_blank" rel="noopener">Source</a>`
     const home = document.createElement('a')
     home.className = 'flowtu-home'
     home.dataset.i18n = ''
@@ -661,7 +662,8 @@ export function installFlowtu(service: StudioService, ground: Element) {
     }
     const help = document.createElement('dialog')
     help.className = 'flowtu-help'
-    help.innerHTML = `<h2>Your editing workspace</h2><ol>
+    help.innerHTML = `<h2>Your editing workspace</h2>
+      <p><a href="${sourcePage}" data-i18n target="_blank" rel="noopener">Source</a></p><ol>
       <li><b data-guide="guide.cues">Video scoring.</b> <span data-guide="guide.cues.text">Press M to mark the playhead during playback or create a cue from a stopped selection. Click a cue above the ruler to return to it and edit its range or music direction.</span></li>
       <li><b data-guide="guide.smart">Smart tool.</b> <span data-guide="guide.smart.text">Drag the upper part of a waveform to move the clip. Drag its center to select a time range. Use the edges to trim, the colored squares for fade length, and the round points for curve shape.</span></li>
       <li><b data-guide="guide.keys">Default editing keys.</b> <span data-guide="guide.keys.text">With an audio range selected, press B to cut both ends and select the middle. With no range, press B and click a waveform to split it.</span><b data-guide="guide.range">Range — R.</b> <span data-guide="guide.range.text">Drag a time range, then split, delete or loop it. Shift bypasses grid snapping for range selection.</span></li>
