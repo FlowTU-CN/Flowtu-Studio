@@ -68,6 +68,10 @@ export const AudioUnitsTimeline = ({lifecycle, service}: Construct) => {
             </div>
         </div>
     )
+    const updateScrollSize = () => {
+        scrollModel.visibleSize = scrollContainer.clientHeight
+        scrollModel.contentSize = scrollContainer.scrollHeight
+    }
     const factory: TrackFactory = {
         create: (manager: TracksManager,
                  lifecycle: Lifecycle,
@@ -256,11 +260,19 @@ export const AudioUnitsTimeline = ({lifecycle, service}: Construct) => {
                 return Option.None
             })
         })),
-        AnimationFrame.add(() => {
-            // The ResizeObserver only tracks the visible size changes, not off-screen content,
-            // so we take a simple approach to catch all changes.
-            scrollModel.visibleSize = scrollContainer.clientHeight
-            scrollModel.contentSize = scrollContainer.scrollHeight
+        // The ResizeObserver only tracks the visible size changes, not off-screen content.
+        AnimationFrame.add(updateScrollSize),
+        service.timeline.revealTrack.subscribe(track => {
+            const row = manager.getByIndex(track.listIndex).unwrapOrUndefined()
+            if (row?.trackBoxAdapter !== track || scrollContainer.clientHeight === 0) {return}
+            const viewport = scrollContainer.getBoundingClientRect()
+            const bounds = row.element.getBoundingClientRect()
+            const above = bounds.top - viewport.top
+            const below = bounds.bottom - viewport.bottom
+            const delta = above < 0 || bounds.height > viewport.height ? above : Math.max(0, below)
+            if (delta === 0) {return}
+            updateScrollSize()
+            scrollModel.position = scrollContainer.scrollTop + delta
         }),
         scrollModel.subscribe(({contentSize}) => {
             element.style.setProperty("--rest-top", `${contentSize === 0 ? 0 : contentSize}px`)

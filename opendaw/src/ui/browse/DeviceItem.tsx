@@ -67,8 +67,8 @@ export const DeviceItem = ({
         item.classList.add("expanded")
     }
     triangle.onclick = (event: MouseEvent) => {
-        event.stopPropagation()
         if (empty) {return}
+        event.stopPropagation()
         const open = !presetList.classList.toggle("hidden")
         item.classList.toggle("expanded", open)
         if (open) {expandedKeys.add(expandKey)} else {expandedKeys.delete(expandKey)}

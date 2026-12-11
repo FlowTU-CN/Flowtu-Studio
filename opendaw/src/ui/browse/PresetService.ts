@@ -16,7 +16,7 @@ import {
 import {Promises} from "@opendaw/lib-runtime"
 import {Files} from "@opendaw/lib-dom"
 import {Box, IndexedBox} from "@opendaw/lib-box"
-import {DeviceBoxAdapter, DeviceBoxUtils, DeviceHost, Devices, EffectDeviceBoxAdapter, InstrumentCompositeCellBoxAdapter, InstrumentFactories, PresetDecoder, PresetEncoder, PresetHeader} from "@opendaw/studio-adapters"
+import {AudioUnitBoxAdapter, DeviceBoxAdapter, DeviceBoxUtils, DeviceHost, Devices, EffectDeviceBoxAdapter, InstrumentCompositeCellBoxAdapter, InstrumentFactories, PresetDecoder, PresetEncoder, PresetHeader} from "@opendaw/studio-adapters"
 import {
     AudioEffectChainPresetMeta,
     AudioEffectPresetMeta,
@@ -40,6 +40,7 @@ import {DefaultInstrumentFactory} from "@/ui/defaults/DefaultInstrumentFactory"
 import {AnyDragData} from "@/ui/AnyDragData"
 import {PresetDialogs} from "@/ui/browse/PresetDialogs"
 import {PresetApplication} from "@/ui/browse/PresetApplication"
+import {clearAudioRange} from "@/flowtu/timeline-selection"
 import type {StudioService} from "@/service/StudioService"
 
 export type PresetCategoryKey = "instrument" | "audio-effect" | "midi-effect"
@@ -280,7 +281,19 @@ export class PresetService {
 
     createInstrument(key: InstrumentFactories.Keys): void {
         const factory = InstrumentFactories.Named[key]
-        this.project.editing.modify(() => DefaultInstrumentFactory.create(this.project.api, factory))
+        const project = this.project
+        const product = project.editing.modify(() => DefaultInstrumentFactory.create(project.api, factory)).unwrapOrUndefined()
+        this.#revealCreatedUnit(project, product?.audioUnitBox)
+    }
+
+    #revealCreatedUnit(project: Project, box: AudioUnitBox | undefined): void {
+        if (!box?.isAttached() || !this.service.hasProfile || this.project !== project) {return}
+        const track = project.boxAdapters.adapterFor(box, AudioUnitBoxAdapter).tracks.values().at(0)
+        if (!track) {return}
+        project.regionSelection.deselectAll()
+        clearAudioRange(project)
+        project.timelineFocus.focusTrack(track)
+        this.service.timeline.revealTrack.notify(track)
     }
 
     createEffect(kind: PresetEffectKind, key: string): void {
@@ -859,22 +872,16 @@ export class PresetService {
     }
 
     async activatePreset(entry: PresetEntry): Promise<void> {
-        if (entry.category === "audio-unit") {
-            const result = await Promises.tryCatch(
-                PresetApplication.createNewAudioUnitFromRack(this.project, entry.uuid, entry.source))
+        if (entry.category === "audio-unit" || entry.category === "instrument") {
+            const project = this.project
+            const result = await Promises.tryCatch(entry.category === "audio-unit"
+                ? PresetApplication.createNewAudioUnitFromRack(project, entry.uuid, entry.source)
+                : PresetApplication.createNewAudioUnitFromInstrument(project, entry.uuid, entry.device, entry.source))
             if (result.status === "rejected") {
                 console.warn(result.error)
                 RuntimeNotifier.notify({message: "Cannot load preset.", icon: "Warning"})
-            }
-            return
-        }
-        if (entry.category === "instrument") {
-            const result = await Promises.tryCatch(
-                PresetApplication.createNewAudioUnitFromInstrument(
-                    this.project, entry.uuid, entry.device, entry.source))
-            if (result.status === "rejected") {
-                console.warn(result.error)
-                RuntimeNotifier.notify({message: "Cannot load preset.", icon: "Warning"})
+            } else {
+                this.#revealCreatedUnit(project, result.value)
             }
             return
         }

@@ -43,7 +43,7 @@ import {FooterLabel} from "@/service/FooterLabel"
 import {PPQN} from "@opendaw/lib-dsp"
 import {AnimationFrame, Browser, ConsoleCommands, Dragging, Files} from "@opendaw/lib-dom"
 import {Promises} from "@opendaw/lib-runtime"
-import {InstrumentFactories} from "@opendaw/studio-adapters"
+import {InstrumentFactories, type TrackBoxAdapter} from "@opendaw/studio-adapters"
 import {Address} from "@opendaw/lib-box"
 import {
     AudioContentFactory,
@@ -108,6 +108,7 @@ export class StudioService implements ProjectEnv {
     readonly timeline = {
         range,
         snapping,
+        revealTrack: new Notifier<TrackBoxAdapter>(),
         overviewMinimum: new DefaultObservableValue(0),
         clips: {
             count: new DefaultObservableValue(3),

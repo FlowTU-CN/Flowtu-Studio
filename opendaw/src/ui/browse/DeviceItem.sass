@@ -4,6 +4,9 @@ component
   @include mixins.library-item-outer
   @include mixins.library-item-states("div.device-header")
 
+  &.empty > div.device-header > span.triangle
+    pointer-events: none
+
   > div.device-header
     @include mixins.library-item-header
 
