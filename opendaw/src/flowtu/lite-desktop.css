@@ -84,7 +84,6 @@
     .ft-native-zoom .ft-zoom-percent {min-width:4ch;text-align:center;color:#ceced1;font:11px/1.15 var(--ft-lite-mono);font-variant-numeric:tabular-nums}
     .ft-lite-timeline > :is(.ft-lite-arrangement,.ft-lite-clip-tools),.ft-lite-timeline > header .ft-lite-zoom-controls {display:none}
     .ft-lite-native {order:2;flex:1 1 0;min-height:0;display:flex;flex-direction:column;overflow:hidden;outline:0;background:#101a24;--track-min-height:3.65rem;--timeline-header-width:13.5rem}
-    .ft-lite-native > .flowtu-editing-toolbar {display:flex;flex:0 0 auto;max-width:100%;margin:0;padding:2px 7px;border:0;border-block:1px solid #36373a;border-radius:0;background:#1c1d20}
     .ft-lite-native > .flowtu-timeline {min-height:0;flex:1 1 auto;height:0}
     .ft-lite-native > .flowtu-timeline > .flowtu-composer {display:none}
     .ft-lite-native .unit-reorder.is-primary:has(.channel-mix) {

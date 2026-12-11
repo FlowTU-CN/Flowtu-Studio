@@ -105,7 +105,7 @@ export function installLiteDesktop(root: HTMLElement, bar: HTMLElement, inspecto
     function mountTimeline() {
         if (!mounted) return
         for (const selector of sources) {
-            const original = [...host.querySelectorAll<HTMLElement>(selector)].find(node => !detail.contains(node))
+            const original = [...host.querySelectorAll<HTMLElement>(selector)].find(node => !root.contains(node))
             const existing = adopted.get(selector)
             if (existing) {
                 if (!original && existing.node.isConnected && existing.anchor.isConnected) continue
@@ -122,13 +122,14 @@ export function installLiteDesktop(root: HTMLElement, bar: HTMLElement, inspecto
             const anchor = document.createComment('Studio panel')
             original.before(anchor)
             adopted.set(selector,{node:original,anchor})
-            const next = sources.slice(sources.indexOf(selector)+1).map(key=>adopted.get(key)?.node).find(node=>node)
-            detail.insertBefore(original,next ?? mixerToggle)
             if (original.matches('.flowtu-editing-toolbar')) {
+                editTools.append(original)
                 editTools.hidden = false
                 unmountTools = mountLiteEditTools(service,editTools,original)
+            } else {
+                detail.insertBefore(original,mixerToggle)
+                revealFocusedTrack()
             }
-            if (original.matches('.flowtu-timeline')) revealFocusedTrack()
         }
     }
     // Native panels are rebuilt when a different project is opened.

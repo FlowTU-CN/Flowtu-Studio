@@ -18,6 +18,10 @@ Audio is suspended. Press Play once to enable it.|音频已暂停。点击一次
 Press Play once to enable audio.|点击一次播放以启用音频。|Pulsa Reproducir una vez para activar el audio.|Pressione Reproduzir uma vez para ativar o áudio.|再生を一度押して音声を有効にしてください。|오디오를 활성화하려면 재생을 한 번 누르세요.
 Inst & FX|乐器与效果|Instr. y efectos|Instr. e efeitos|音源とエフェクト|악기 및 효과
 Add and more tools|添加与更多工具|Añadir y más herramientas|Adicionar e mais ferramentas|追加とその他のツール|추가 및 기타 도구
+Pin tools|固定工具|Fijar herramientas|Fixar ferramentas|ツールを固定|도구 고정
+Pin {0}|固定{0}|Fijar {0}|Fixar {0}|{0}を固定|{0} 고정
+Unpin {0}|取消固定{0}|Desfijar {0}|Desafixar {0}|{0}の固定を解除|{0} 고정 해제
+Volume|音量|Volumen|Volume|音量|볼륨
 Editing tools|编辑工具|Herramientas de edición|Ferramentas de edição|編集ツール|편집 도구
 More clip commands|更多片段操作|Más acciones de clip|Mais ações de clipe|その他のクリップ操作|추가 클립 작업
 Clip color|片段颜色|Color del clip|Cor do clipe|クリップの色|클립 색상

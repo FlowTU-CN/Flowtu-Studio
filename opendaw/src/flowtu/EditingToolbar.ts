@@ -38,6 +38,7 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
     const toolMenu = createToolbarMenu('Smart'), actions = createToolbarMenu('Actions'), snapMenu = createToolbarMenu('Snap')
     const menus = [toolMenu, actions, snapMenu]
     toolMenu.element.classList.add('edit-tool-picker')
+    actions.element.classList.add('edit-actions-menu')
     snapMenu.trigger.setAttribute('aria-label', 'Snap options')
     snapMenu.trigger.title = 'Snap targets and grid'
     const info = document.createElement('div'), status = document.createElement('output')
@@ -61,6 +62,7 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
         return body
     }
     const commands = section('Edit'), view = section('View'), automation = section('Automation'), selection = section('Selection')
+    automation.parentElement!.classList.add('edit-automation-section')
     const modes: {id: EditingTool, label: string, icon: string}[] = [
         {id:'select', label:'Smart', icon:'M5 3v17l5-5 4 6 3-2-4-6 7-1Z'},
         {id:'trim', label:'Trim', icon:'M8 3v18M16 3v18M2 12h4m-4 0 3-3m-3 3 3 3m17-3h-4m4 0-3-3m3 3-3 3'},

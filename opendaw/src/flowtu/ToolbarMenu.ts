@@ -147,7 +147,7 @@ export function createToolbarMenu(label: string, {closeOnAction = true}: {closeO
         window.visualViewport?.removeEventListener('resize', schedulePosition); window.visualViewport?.removeEventListener('scroll', schedulePosition)
         window.removeEventListener('pagehide', dispose)
     }
-    const api = {element, trigger, panel, setLabel, close, dispose}
+    const api = {element, trigger, panel, setLabel, close, reposition:schedulePosition, dispose}
     window.addEventListener('pagehide', dispose, {once: true})
     return api
 }
