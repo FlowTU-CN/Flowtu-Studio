@@ -51,11 +51,14 @@ export function installFilmSheetControls(service:StudioService,ground:Element) {
     function createRow(id:string) {
         const row=el('li'),handle=button('⠿'),body=el('div'),pick=el('button'),time=el('small')
         body.className='ft-film-cue-body'
-        handle.className='ft-film-drag';pick.type='button';row.dataset.cueId=id
+        handle.className='ft-film-drag';pick.type='button';row.dataset.cueId=id;pick.dataset.scoringCueSelect=id
         const nameControl=createCueNameControl(row,id,()=>project,()=>{selected=id;render()},render,
             error=>{status.textContent=error instanceof Error?error.message:String(error)})
         pick.append(time);body.append(nameControl.title,nameControl.field,pick);row.append(handle,body)
-        pick.onclick=()=>{selected=id;requestScoringCue(project!,id);render()}
+        pick.onclick=()=>{
+            pick.focus({preventScroll:true})
+            selected=id;requestScoringCue(project!,id);render()
+        }
         let target:string|undefined
         handle.onpointerdown=e=>{if(e.button!==0)return;e.preventDefault();handle.setPointerCapture(e.pointerId);target=id}
         handle.onpointermove=e=>{

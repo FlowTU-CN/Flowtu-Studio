@@ -39,7 +39,7 @@ export function mountCueBlocks(lane:HTMLElement, service:StudioService, lifecycl
             let button=controls.get(scene.id)
             if(!button) {
                 button=document.createElement('button')
-                button.type='button';button.dataset.cueId=scene.id
+                button.type='button';button.dataset.cueId=scene.id;button.dataset.scoringCueSelect=scene.id
                 button.innerHTML='<i data-cue-edge="start" aria-hidden="true"></i><b></b><i data-cue-edge="end" aria-hidden="true"></i>'
                 button.onclick=()=>requestScoringCue(project,scene.id)
                 controls.set(scene.id,button);lane.append(button)

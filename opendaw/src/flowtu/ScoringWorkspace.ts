@@ -13,7 +13,7 @@ import {PanelType} from '../ui/workspace/PanelType'
 import {Terminable, Terminator, UUID} from '@opendaw/lib-std'
 import {installScoringResize} from './scoring-resize'
 import {clearScoringSelection, scoringSelectionSeconds, wasScoringSelectionCleared, getSelectedScoringCue, setSelectedScoringCue, subscribeScoringCueRequest, subscribeScoringSelection} from './scoring-selection'
-import {getAudioRange, getTimelineSelection, setTimelineSelection, subscribeTimelineSelection, subscribeTimelineRangeGesture} from './timeline-selection'
+import {clearAudioRange, getAudioRange, getExplicitTimelineSelection, getTimelineSelection, setTimelineSelection, subscribeTimelineSelection, subscribeTimelineRangeGesture} from './timeline-selection'
 import {createCreationRange} from './CreationRange'
 import {installCreationFieldSizes} from './creation-field-sizes'
 import type {AudioTimeRange} from './audio-range'
@@ -32,8 +32,10 @@ import {audioGenerationTarget} from './audio-generation-target'
 import type {GeneratedAudioPlacement} from './generated-audio'
 import {createFlowDeck} from './FlowDeck'
 import {createCueNameControl} from './CueNameControl'
+import {readFilmBook} from './film-sheets'
 import './scoring-workspace.css'
 import './video-transport.css'
+import './video-import.css'
 
 export interface ScoringWorkspaceAPI {
     service: StudioService
@@ -144,6 +146,7 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
     let takeChanges: Terminable | undefined, takesDirty = true, lastTakes = ''
     const dirtyTakes = () => {takesDirty = true}
     const cueRows = new Map<string, ReturnType<typeof createCueRow>>()
+    let cueDeletion: HTMLDialogElement | undefined
     for (const [key, value] of Object.entries(tones)) tone.add(new Option(value.label, key))
     let state: ScoringState | undefined, stateSignature = '', videoSignature = '', selectedCue: string | undefined
     let lastProject: unknown, active = false, collapsed = false, disposed = false
@@ -398,7 +401,11 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
         row.className = 'ft-score-cue'; row.dataset.cueId = id
         const choose = document.createElement('button')
         choose.type = 'button'; choose.className = 'ft-score-cue-select'
-        choose.onclick = () => run(() => selectCue(id))
+        choose.dataset.scoringCueSelect = id
+        choose.onclick = () => {
+            choose.focus({preventScroll:true})
+            run(() => selectCue(id))
+        }
         const label = createCueNameControl(row,id,()=>service.hasProfile?service.project:undefined,()=>{
             syncSelection(id);paintFields();paintCues();paintTakes()
         },refresh,
@@ -410,16 +417,53 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
         title.append(label.title,label.field,count);choose.append(timing,description);body.append(title,choose)
         const remove = document.createElement('button')
         remove.type = 'button'; remove.textContent = '×'; remove.className = 'ft-score-cue-remove'
-        remove.onclick = () => run(() => {
-            refresh()
-            const cue = state?.cues.find(item => item.id === id)
-            if (!cue || !state) return
-            const name = cueLabel(state, cue)
-            write({...state, cues: state.cues.filter(item => item.id !== id)})
-            tell(`Cue ${name} removed.`)
-        })
+        remove.onclick = () => run(() => confirmCueDeletion(id, remove))
         row.append(body, remove)
         return {row, choose, label, timing, description, remove, count}
+    }
+    function confirmCueDeletion(id: string, origin: HTMLButtonElement) {
+        if (cueDeletion || !service.hasProfile) return
+        const project = service.project, sheet = readFilmBook(project).active
+        const current = readScoring(project), cue = current.cues.find(item => item.id === id)
+        if (!cue) return
+        const dialog = document.createElement('dialog')
+        cueDeletion = dialog
+        dialog.className = 'flowtu-video-import ft-cue-delete'
+        dialog.ariaLabel = tr('Confirm deletion?')
+        dialog.innerHTML = '<form method="dialog"><h2></h2><p class="video-import-name" data-no-i18n></p><footer><button value="cancel" autofocus></button><button value="delete"></button></footer></form>'
+        dialog.querySelector('h2')!.textContent = dialog.ariaLabel
+        dialog.querySelector('p')!.textContent = cueLabel(current, cue)
+        dialog.querySelector('[value=cancel]')!.textContent = tr('Cancel')
+        dialog.querySelector('[value=delete]')!.textContent = tr('Delete')
+        dialog.onkeydown = event => {
+            event.stopPropagation()
+            if (event.key === 'Escape') {
+                event.preventDefault()
+                dialog.close('cancel')
+            }
+        }
+        dialog.onclose = () => {
+            cueDeletion = undefined
+            dialog.remove()
+            if (disposed || !service.hasProfile || service.project !== project || readFilmBook(project).active !== sheet) return
+            if (dialog.returnValue !== 'delete') {
+                origin.focus({preventScroll:true})
+                return
+            }
+            run(() => {
+                const latest = readScoring(project), target = latest.cues.find(item => item.id === id)
+                if (!target) return
+                const range = getExplicitTimelineSelection(project)
+                const cueRange = id === getSelectedScoringCue(project) && range && !range.track &&
+                    range.start === Math.round(project.tempoMap.secondsToPPQN(target.start)) &&
+                    range.end === Math.round(project.tempoMap.secondsToPPQN(target.end))
+                write({...latest, cues: latest.cues.filter(item => item.id !== id)})
+                if (cueRange && getExplicitTimelineSelection(project) === range) clearAudioRange(project)
+                tell(`Cue ${cueLabel(latest, target)} removed.`)
+            })
+        }
+        document.body.append(dialog)
+        dialog.showModal()
     }
     function paintCues(reveal = false) {
         const visible = new Set(state?.cues.map(cue => cue.id))
@@ -448,7 +492,7 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
             choose.setAttribute('aria-label',name+' · '+cueTime(cue.start))
             timing.textContent = `${cueTime(cue.start)} – ${cueTime(cue.end)}`
             description.textContent = cue.prompt; description.title = cue.prompt
-            remove.setAttribute('aria-label', `Remove cue ${name}`)
+            remove.setAttribute('aria-label', tr('Remove cue {0}', name))
             if (cueList.children[index] !== row) cueList.insertBefore(row, cueList.children.item(index))
         })
         const activeRow = reveal && selectedCue ? cueRows.get(selectedCue)?.row : undefined
@@ -736,10 +780,22 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
         updateClock()
         if (state) paintCues()
     })
-    const markKey = (event: KeyboardEvent) => {
+    const cueKeys = (event: KeyboardEvent) => {
+        if (service.hasProfile && !event.defaultPrevented && !event.isComposing &&
+            !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+            (event.key === 'Delete' || event.key === 'Backspace') && event.target instanceof Element) {
+            const button = event.target.closest<HTMLButtonElement>('button[data-scoring-cue-select]')
+            const id = button?.dataset.scoringCueSelect
+            if (button && id) {
+                event.preventDefault()
+                event.stopImmediatePropagation()
+                if (!event.repeat && id === getSelectedScoringCue(service.project)) run(() => confirmCueDeletion(id, button))
+                return
+            }
+        }
         if (active && service.hasProfile) handleCueShortcut(event, document, markCue)
     }
-    window.addEventListener('keydown', markKey, true)
+    window.addEventListener('keydown', cueKeys, true)
     const timer = setInterval(refresh, 200)
     return {setComposerActive:composer.setActive, showAssets() {if (collapsed) open(); library.refresh(); showMedia(true)}, markCueAtPlayhead: markCue, open, restoreMode, refreshVideo, attachTransport, dispose() {
         projectMonitor.dispose()
@@ -748,8 +804,9 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
         composer.dispose()
         creationRange.cancel(); players.forEach(player => player.dispose()); players.clear()
         resultDrags.terminate(); library.dispose(); deck.dispose(); audition.dispose(); takeChanges?.terminate(); scoringResize.terminate(); releaseFieldSizes()
-        window.removeEventListener('keydown', markKey, true); unsubscribeCueRequests?.()
+        window.removeEventListener('keydown', cueKeys, true); unsubscribeCueRequests?.()
         disposed = true; clearInterval(timer); clockPosition.terminate(); unsubscribeClockSettings(); api.setVideoDock(null)
+        cueDeletion?.close()
         root.removeEventListener('click', clicked)
         root.removeEventListener('keydown', keys)
         root.remove(); document.documentElement.classList.remove('ft-scoring-open', 'ft-video-mode')

@@ -72,6 +72,8 @@ Session {0}|段落 {0}|Sesión {0}|Sessão {0}|セッション {0}|세션 {0}
 Cue {0} · Results|段落 {0} · 生成结果|Cue {0} · Resultados|Cue {0} · Resultados|キュー {0} · 結果|큐 {0} · 결과
 Cue {0} selected.|已选中段落 {0}。|Cue {0} seleccionado.|Cue {0} selecionado.|キュー {0} を選択しました。|큐 {0} 선택됨.
 Cue {0} removed.|已移除段落 {0}。|Cue {0} eliminado.|Cue {0} removido.|キュー {0} を削除しました。|큐 {0} 제거됨.
+Confirm deletion?|是否确认删除？|¿Confirmar eliminación?|Confirmar exclusão?|削除しますか？|삭제하시겠습니까?
+Remove cue {0}|删除段落 {0}|Eliminar cue {0}|Excluir cue {0}|キュー {0} を削除|큐 {0} 삭제
 Cue updated.|段落已更新。|Cue actualizado.|Cue atualizado.|キューを更新しました。|큐 업데이트됨.
 Cue range set to the timeline selection.|已将段落范围设为当前选区。|Rango del cue ajustado a la selección.|Intervalo do cue definido pela seleção.|選択範囲をキュー範囲に設定しました。|선택 영역을 큐 범위로 설정했습니다.
 Preview|试听|Escuchar|Ouvir|試聴|미리 듣기
