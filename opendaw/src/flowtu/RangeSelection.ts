@@ -11,6 +11,7 @@ import type {StudioService} from '../service/StudioService'
 import type {RegionCaptureTarget} from '../ui/timeline/tracks/audio-unit/regions/RegionCapturing'
 import type {TracksManager} from '../ui/timeline/tracks/audio-unit/TracksManager'
 import {RegionLabel} from '../ui/timeline/RegionLabel'
+import {locatorSnap} from '../ui/timeline/AudioClipSnap'
 import {editingTool} from './editing-state'
 import {normalizeAudioRange} from './audio-range'
 import {editAudioRanges} from './range-edit'
@@ -197,8 +198,9 @@ export function installRangeSelection(element:HTMLElement,service:StudioService,
         const clickRegion = editingTool.getValue() === 'select' && track.type === TrackType.Audio ? target.region : undefined
         let startedRange = !clickRegion
         const maximum=Math.max(range.unitMax,...track.regions.collection.asArray().map(r=>r.complete))+PPQN.Bar
-        const snap=(value:number,e:PointerEvent)=>e.shiftKey?Math.round(value):service.timeline.snapping.round(value)
-        const anchor=snap(range.xToUnit(event.clientX-target.rect.left),event)
+        const {snapping} = service.timeline
+        const rawAnchor = range.xToUnit(event.clientX-target.rect.left)
+        let snap: ReturnType<typeof locatorSnap> | undefined, anchor: number | undefined
         project.timelineFocus.focusTrack(track)
         project.regionSelection.deselectAll()
         if (target.region && track.type !== TrackType.Value) project.regionSelection.select(target.region)
@@ -207,8 +209,10 @@ export function installRangeSelection(element:HTMLElement,service:StudioService,
             // Measure movement before snapping so a tiny click across a grid line stays a click.
             if (!startedRange && Math.hypot(e.clientX-event.clientX,e.clientY-event.clientY)<5) return
             startedRange = true
+            snap ??= locatorSnap(project, snapping)
+            anchor ??= snap(rawAnchor, event.shiftKey)
             const rect=element.getBoundingClientRect()
-            const next=normalizeAudioRange(anchor,snap(range.xToUnit(e.clientX-rect.left),e),maximum)
+            const next=normalizeAudioRange(anchor,snap(range.xToUnit(e.clientX-rect.left),e.shiftKey),maximum)
             if (track.type !== TrackType.Audio && track.type !== TrackType.Value) {
                 setTimelineSelection(project,next)
                 return
@@ -244,17 +248,29 @@ export function installRangeSelection(element:HTMLElement,service:StudioService,
             update(e)
             if (!scrollFrame && Math.abs(e.clientY-event.clientY)>=5) scrollFrame=requestAnimationFrame(extendAtEdge)
         }
-        const cleanup=()=>{if(scrollFrame)cancelAnimationFrame(scrollFrame);dragging=false;window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',cancel,true);window.removeEventListener('blur',restore);element.removeEventListener('lostpointercapture',lost);if(element.hasPointerCapture(event.pointerId))element.releasePointerCapture(event.pointerId);finishing=undefined;cancelGesture=undefined;paint()}
+        const cleanup=()=>{
+            if(scrollFrame)cancelAnimationFrame(scrollFrame)
+            if(snap)snapping.guide.setValue(null)
+            dragging=false
+            window.removeEventListener('pointermove',move,true)
+            window.removeEventListener('pointerup',up,true)
+            window.removeEventListener('pointercancel',cancel,true)
+            window.removeEventListener('blur',restore)
+            element.removeEventListener('lostpointercapture',lost)
+            if(element.hasPointerCapture(event.pointerId))element.releasePointerCapture(event.pointerId)
+            finishing=undefined;cancelGesture=undefined;paint()
+        }
         const up=(e:PointerEvent)=>{
             if(e.pointerId!==event.pointerId)return
             e.stopImmediatePropagation();update(e);cleanup()
+            const locate = () => seekTimeline(project,Math.max(0,anchor ?? (event.shiftKey ? Math.round(rawAnchor) : snapping.round(rawAnchor))))
             if (clickRegion && !startedRange && clickRegion.box.isAttached()) {
                 focusRegion(clickRegion)
                 followSelectedClips(project)
-                seekTimeline(project, Math.max(0,anchor))
+                locate()
             }
             else if(getTimelineSelection(project)){locateScoringRange(project);finishTimelineRangeGesture(project)}
-            else {clearAudioRange(project);seekTimeline(project, Math.max(0,anchor))}
+            else {clearAudioRange(project);locate()}
         }
         const restore=()=>{
             project.regionSelection.deselectAll()

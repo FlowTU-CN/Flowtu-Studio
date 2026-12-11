@@ -33,5 +33,53 @@ snapping.enabled=true
 snapping.index=snapping.units.findIndex(unit=>unit.name==='1/4')
 assert.equal(snapping.round(1000),960)
 assert.equal(snapping.next(960),1920)
+
+const {Project, AudioContentFactory} = await import('@opendaw/studio-core')
+const {ProjectSkeleton, InstrumentFactories, AudioRegionBoxAdapter, NoteRegionBoxAdapter} = await import('@opendaw/studio-adapters')
+const {Option, Terminable, UUID} = await import('@opendaw/lib-std')
+const {AudioFileBox} = await import('@opendaw/studio-boxes')
+const {clipDragSnap, locatorSnap} = await import('../src/ui/timeline/AudioClipSnap')
+const env = {
+    audioContext: {currentTime: 0, sampleRate: 48000,
+        createGain: () => ({connect() {}, disconnect() {}, gain: {value: 1}}),
+        createStereoPanner: () => ({connect() {}, disconnect() {}, pan: {value: 0}})},
+    sampleManager: {getOrCreate: (uuid: unknown) => ({
+        data: Option.None, peaks: Option.None, uuid, state: {type: 'idle'}, invalidate() {}, subscribe: () => Terminable.Empty
+    }), register: () => Terminable.Empty}
+} as never
+const project = Project.fromSkeleton(env, ProjectSkeleton.empty({createDefaultUser: true, createOutputMaximizer: false}))
+const {audio, midi} = project.editing.modify(() => {
+    const audioTrack = project.api.createInstrument(InstrumentFactories.Tape).trackBox
+    const midiTrack = project.api.createInstrument(InstrumentFactories.Vaporisateur).trackBox
+    const file = AudioFileBox.create(project.boxGraph, UUID.generate(), box => box.endInSeconds.setValue(1))
+    const audioBox = AudioContentFactory.createNotStretchedRegion({
+        boxGraph: project.boxGraph, targetTrack: audioTrack, audioFileBox: file,
+        sample: {name: 'Snap audio', duration: 1, bpm: 0} as never, position: 20000
+    })
+    const noteBox = project.api.createNoteRegion({trackBox: midiTrack, position: 9001, duration: 480, name: 'Snap MIDI'})
+    return {audio: project.boxAdapters.adapterFor(audioBox, AudioRegionBoxAdapter),
+        midi: project.boxAdapters.adapterFor(noteBox, NoteRegionBoxAdapter)}
+}, true).unwrap()
+const moveAudio = clipDragSnap(project, snapping, [audio], audio, 'move', audio.position)
+const moveMidi = clipDragSnap(project, snapping, [midi], midi, 'move', midi.position)
+const snapRange = locatorSnap(project, snapping)
+const nearMidi = midi.position + 3, nearAudio = audio.position - 3
+snapping.target = 'edges'
+assert.equal(audio.position + moveAudio(nearMidi), midi.position)
+assert.equal(midi.position + moveMidi(nearAudio), audio.position)
+assert.equal(snapRange(nearMidi, false), midi.position)
+assert.equal(snapRange(midi.position + 10, false), midi.position + 10)
+assert.equal(snapRange(nearMidi, true), nearMidi)
+assert.equal(snapping.guide.getValue(), null)
+snapping.target = 'both'
+assert.equal(audio.position + moveAudio(nearMidi), midi.position)
+assert.equal(snapRange(1000, false), 960)
+snapping.target = 'grid'
+assert.equal(snapRange(nearMidi, false), snapping.round(nearMidi))
+assert.equal(moveMidi(nearAudio), snapping.computeDelta(midi.position, nearAudio, midi.position))
+snapping.enabled = false
+assert.equal(audio.position + moveAudio(nearMidi), nearMidi)
+assert.equal(snapRange(nearMidi, false), nearMidi)
+
 binding.terminate();snapping.terminate()
 console.log('TIME_SNAP_OK')
