@@ -635,7 +635,14 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
         'import-video': api.importVideo,
         canvas: () => {if (collapsed) open(); deck.open(undefined, true)},
         direction: () => {chooseLeftView('direction'); prompt.focus()},
-        collapse: () => {collapsed = !collapsed; root.classList.toggle('collapsed', collapsed); const button = root.querySelector('[data-action=collapse]')!; button.textContent = collapsed ? 'Expand' : 'Collapse'; button.setAttribute('aria-expanded', String(!collapsed)); api.setVideoDock(collapsed ? null : stage)},
+        collapse: () => {
+            collapsed = !collapsed
+            root.classList.toggle('collapsed', collapsed)
+            const button = root.querySelector('[data-action=collapse]')!
+            button.textContent = collapsed ? 'Expand' : 'Collapse'
+            button.setAttribute('aria-expanded', String(!collapsed))
+            api.setVideoDock(collapsed ? null : stage, collapsed)
+        },
         play: () => {if (service.hasProfile) service.engine.isPlaying.getValue() ? service.engine.stop() : service.engine.play()},
         'cue-play': () => {const value = commit(); service.engine.stop(); seek(value.start); service.engine.play()},
         'set-in': () => {start.value = String(position()); selectCreationBounds(commit())},

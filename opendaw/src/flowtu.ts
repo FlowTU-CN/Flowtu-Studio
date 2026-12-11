@@ -708,7 +708,13 @@ export function installFlowtu(service: StudioService, ground: Element) {
     const importVideo = () => choose('video/mp4,video/webm,video/quicktime', importSelectedVideo)
     bar.querySelector<HTMLButtonElement>('[data-action=new]')!.onclick = () => void run(() => newProject())
     bar.querySelector<HTMLButtonElement>('[data-action=audio]')!.onclick = () => pickMedia()
-    bar.querySelector<HTMLButtonElement>('[data-action=video]')!.onclick = () => {if(!videoFile)importVideo();else if(videoWindow.isOpen())videoWindow.focus();else if(videoDock)scoring?.open();else if(videoPanel.hidden)floatingVideo.reveal();else videoPanel.hidden=true}
+    bar.querySelector<HTMLButtonElement>('[data-action=video]')!.onclick = () => {
+        if (!videoFile) importVideo()
+        else if (videoWindow.isOpen()) videoWindow.focus()
+        else if (videoDock || hideFloatingMonitor) scoring?.open()
+        else if (videoPanel.hidden) floatingVideo.reveal()
+        else videoPanel.hidden = true
+    }
     bar.querySelector<HTMLButtonElement>('[data-action=save]')!.onclick = () => void run(saveProject)
     bar.querySelector<HTMLButtonElement>('[data-action=open]')!.onclick = () => void run(browseProjects)
     bar.querySelector<HTMLButtonElement>('[data-action=save-copy]')!.onclick = () => void run(() => saveProject(true))
