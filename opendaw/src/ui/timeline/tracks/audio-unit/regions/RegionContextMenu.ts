@@ -52,9 +52,11 @@ export const installRegionContextMenu =
                 selection.select(target.region)
             }
             const region = target.region
+            const isAudio = region instanceof AudioRegionBoxAdapter
+            const liteAudioMenu = isAudio && element.closest(".ft-lite-native") !== null
             addItems(
-                ...(region instanceof AudioRegionBoxAdapter?analysisMenuItems(service,{region}):[]),
-                ...(region instanceof AudioRegionBoxAdapter ? (Object.keys(audioTransformLabels) as AudioTransform[]).map(kind =>
+                ...(isAudio && !liteAudioMenu ? analysisMenuItems(service, {region}) : []),
+                ...(isAudio ? (Object.keys(audioTransformLabels) as AudioTransform[]).map(kind =>
                     MenuItem.default({label:tr(audioTransformLabels[kind])}).setTriggerProcedure(() =>
                         openAudioTransform(service,kind,selection.selected().filter(item => item instanceof AudioRegionBoxAdapter)))) : []),
                 MenuItem.default({label: tr("Delete"), shortcut: "⌫"})
@@ -81,18 +83,23 @@ export const installRegionContextMenu =
                     label: tr("Loop Selection"),
                     shortcut: RegionsShortcuts["loop-selection"].shortcut.format()
                 }).setTriggerProcedure(() => loopTimelineSelection(project)),
-                MenuItem.default({label: tr("Zoom Selection")})
+                MenuItem.default({label: tr("Zoom Selection"), hidden: liteAudioMenu})
                     .setTriggerProcedure(() => {
                         const time = getTimelineSelection(project)
                         if (time) range.zoomRange(time.start, time.end)
                     }),
                 MenuItem.default({
                     label: tr("Consolidate"),
+                    hidden: liteAudioMenu,
                     selectable: selection.selected().some(x => x.isMirrowed),
                     separatorBefore: true
                 }).setTriggerProcedure(() => editing.modify(() => selection.selected().slice()
                     .forEach(adapter => adapter.consolidate()))),
-                MenuItem.default({label: tr("Flatten"), selectable: region.canFlatten(selection.selected())})
+                MenuItem.default({
+                    label: tr("Flatten"),
+                    selectable: region.canFlatten(selection.selected()),
+                    separatorBefore: liteAudioMenu
+                })
                     .setTriggerProcedure(() => {
                         if (region instanceof AudioRegionBoxAdapter) {
                             const audioRegions = selection.selected()
@@ -109,7 +116,7 @@ export const installRegionContextMenu =
                 MenuItem.default({label: tr("Bounce..."), selectable: AudioBounce.canBounce(selection.selected())})
                     .setTriggerProcedure(() => Bounces.bounceRegions(service, selection.selected().slice())
                         .then(EmptyExec, console.warn)),
-                MenuItem.default({label: tr("Convert to Clip")})
+                MenuItem.default({label: tr("Convert to Clip"), hidden: liteAudioMenu})
                     .setTriggerProcedure(() => region.trackBoxAdapter.ifSome(() => editing.modify(() => {
                         service.timeline.clips.visible.setValue(true)
                         const clip = RegionTransformer.toClip(region)
@@ -128,7 +135,7 @@ export const installRegionContextMenu =
                 }),
                 MenuItem.default({
                     label: tr("Reset Fades"),
-                    hidden: region.type !== "audio-region"
+                    hidden: liteAudioMenu || region.type !== "audio-region"
                 }).setTriggerProcedure(() => {
                     if (isInstanceOf(region, AudioRegionBoxAdapter)) {
                         editing.modify(() => region.fading.reset())
@@ -136,7 +143,7 @@ export const installRegionContextMenu =
                 }),
                 MenuItem.default({
                     label: tr("Play Mode"),
-                    hidden: region.type !== "audio-region"
+                    hidden: liteAudioMenu || region.type !== "audio-region"
                 }).setRuntimeChildrenProcedure(parent => parent.addMenuItem(
                     MenuItem.default({
                         label: tr("Pitch"),
@@ -181,7 +188,7 @@ export const installRegionContextMenu =
                 )),
                 MenuItem.default({
                     label: tr("Detect BPM (AI)..."),
-                    hidden: region.type !== "audio-region" || !canAnalyze({kind:'bpm_detection'})
+                    hidden: liteAudioMenu || region.type !== "audio-region" || !canAnalyze({kind:'bpm_detection'})
                 }).setTriggerProcedure(() => {
                     if (region.type === "audio-region") {
                         region.file.data.ifSome(async data => {
@@ -196,7 +203,7 @@ export const installRegionContextMenu =
                 }),
                 MenuItem.default({
                     label: tr("Analyze Material..."),
-                    hidden: region.type !== "audio-region" || !Browser.isLocalHost()
+                    hidden: liteAudioMenu || region.type !== "audio-region" || !Browser.isLocalHost()
                 }).setTriggerProcedure(() => {
                     if (region.type === "audio-region") {
                         region.file.data.ifSome(async data => {
@@ -214,7 +221,7 @@ export const installRegionContextMenu =
                         })
                     }
                 }),
-                DebugMenus.debugBox(region.box)
+                ...(liteAudioMenu ? [] : [DebugMenus.debugBox(region.box)])
             )
         })
     }
