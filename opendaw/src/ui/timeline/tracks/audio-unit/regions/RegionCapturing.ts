@@ -1,5 +1,5 @@
-import {isSmartRangeZone, smartEdgeWidth} from "@/flowtu/audio-range"
-import {clipAtSharedTitle} from "@/flowtu/playback-lanes"
+import {isSmartRangeZone, smartEdgeWidth, smartMoveBoundary} from "@/flowtu/audio-range"
+import {clipAtSharedPosition} from "@/flowtu/playback-lanes"
 import {
     AnyLoopableRegionBoxAdapter,
     AnyRegionBoxAdapter,
@@ -55,24 +55,29 @@ export namespace RegionCapturing {
                         ? {type:"region",part:"range",region}
                         : {type:"track",track}
                 }
-                const bound = {top: RegionLabel.labelHeight() + 1, bottom: track.size}
-                const position = Math.floor(range.xToUnit(x))
+                const labelHeight = RegionLabel.labelHeight()
+                const bound = {top: labelHeight + 1, bottom: track.size}
+                const pulse = range.xToUnit(x)
+                const position = Math.floor(pulse)
                 const threshold = range.unitsPerPixel * (tool === "select" ? 8 : PointerRadiusDistance)
                 const lanes = manager.playbackLanes(track.trackBoxAdapter)
-                const underTitle: AnyRegionBoxAdapter[] = []
+                const useSharedHit = lanes.length > 1 &&
+                    y - track.position < (tool === "select" ? smartMoveBoundary(track.size, labelHeight) : labelHeight)
+                const sharedCandidates: AnyRegionBoxAdapter[] = []
                 let edgeCapture: Nullable<RegionCaptureTarget> = null
+                let fadeCapture: Nullable<RegionCaptureTarget> = null
                 let edgeDistance = Infinity
                 let edgeIsInside = false
                 let bodyRegion: Nullable<AnyRegionBoxAdapter> = null
                 for (const lane of lanes) for (const region of lane.regions.collection.iterateFrom(position - threshold)) {
                     if (region.position > position + threshold) { break }
                     if (position >= region.complete + threshold) { continue }
-                    if (lanes.length > 1 && y < track.position + RegionLabel.labelHeight()) {underTitle.push(region)}
+                    if (useSharedHit) {sharedCandidates.push(region)}
                     const x0 = range.unitToX(region.position)
                     const x1 = range.unitToX(region.complete)
-                    if (isInstanceOf(region, AudioRegionBoxAdapter) && (tool === 'select' || tool === 'fade')) {
+                    if (!fadeCapture && isInstanceOf(region, AudioRegionBoxAdapter) && (tool === 'select' || tool === 'fade')) {
                         const part = hitFadeHandle(range, region.fading, bound, region.position, region.complete, x, y - track.position)
-                        if (part) {return {type: "region", part, region}}
+                        if (part) {fadeCapture = {type: "region", part, region}}
                     }
                     if (UnionAdapterTypes.isLoopableRegion(region)) {
                         const bottomEdge = y > track.position + RegionLabel.labelHeight()
@@ -108,7 +113,10 @@ export namespace RegionCapturing {
                     }
                     if (position >= region.position && position < region.complete) bodyRegion = region
                 }
-                bodyRegion = clipAtSharedTitle(underTitle, position) ?? bodyRegion
+                const sharedClip = useSharedHit ? clipAtSharedPosition(sharedCandidates, pulse) : null
+                if (sharedClip && tool === "select") {return {type: "region", part: "position", region: sharedClip}}
+                if (fadeCapture) {return fadeCapture}
+                bodyRegion = sharedClip ?? bodyRegion
                 if (isDefined(bodyRegion) && tool !== 'select') {
                     const region = bodyRegion
                     const left = position < (region.position + region.complete) / 2

@@ -39,8 +39,8 @@ export function playbackLanes(track: TrackBoxAdapter): ReadonlyArray<TrackBoxAda
     return [owner, ...audioSiblings(owner).filter(t => t !== owner && displayTrack(t) === owner)]
 }
 
-/** Within a shared span, the left half of the title is the outgoing clip's and the right half is the incoming clip's. */
-export function clipAtSharedTitle(clips: ReadonlyArray<AnyRegionBoxAdapter>, position: number) {
+/** In a shared span, the left half belongs to the outgoing clip and the right half to the incoming clip. */
+export function clipAtSharedPosition(clips: ReadonlyArray<AnyRegionBoxAdapter>, position: number) {
     const pair = clips.filter(r => r.position <= position && position < r.complete).sort((a, b) =>
         a.position - b.position || a.complete - b.complete)
     if (pair.length !== 2) {return null}

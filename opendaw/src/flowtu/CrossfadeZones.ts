@@ -4,6 +4,7 @@ import type {Project, TimelineRange} from "@opendaw/studio-core"
 import {AudioUnitBoxAdapter} from "@opendaw/studio-adapters"
 import type {TracksManager} from "@/ui/timeline/tracks/audio-unit/TracksManager"
 import {RegionLabel} from "@/ui/timeline/RegionLabel"
+import {smartMoveBoundary} from "./audio-range"
 import {crossfades, maintainCrossfades, crossfadeCurveMode, curveProgress, setCrossfadeCurveMode, type Crossfade} from "./crossfades"
 import {editingTool} from "./editing-state"
 import "./crossfade-zones.css"
@@ -158,32 +159,37 @@ export function installCrossfadeZones(host: HTMLElement, manager: TracksManager,
             for (const row of rows) {
                 const track = tracks.find(t => t.trackBoxAdapter === row)
                 if (!track) {continue}
-                const top = track.position - scroll + RegionLabel.labelHeight()
-                const zone = document.createElement("button")
-                zone.type = "button"
+                const labelHeight = RegionLabel.labelHeight()
+                const top = track.position - scroll + labelHeight
+                const zone = document.createElement("div")
                 zone.className = "ft-crossfade-zone"
-                zone.title = zone.ariaLabel = `Edit crossfade · ${a.label} → ${b.label}`
-                zone.disabled = frozen(project, pair)
                 zone.style.left = `${x}px`
                 zone.style.top = `${top}px`
                 zone.style.width = `${Math.max(1, width)}px`
-                zone.style.height = `${Math.max(1, track.size - RegionLabel.labelHeight() - 1)}px`
-                zone.append(plot(b.fading.inSlope, a.fading.outSlope, power))
-                zone.onclick = e => {e.stopPropagation(); editCurves(project, pair)}
+                zone.style.height = `${Math.max(1, track.size - labelHeight - 1)}px`
+                if (rows.size === 1)
+                    zone.style.setProperty("--ft-crossfade-pick-band", `${smartMoveBoundary(track.size, labelHeight) - labelHeight}px`)
+                const trigger = document.createElement("button")
+                trigger.type = "button"
+                trigger.className = "ft-crossfade-trigger"
+                trigger.title = trigger.ariaLabel = `Edit crossfade · ${a.label} → ${b.label}`
+                trigger.disabled = frozen(project, pair)
+                trigger.onclick = e => {e.stopPropagation(); editCurves(project, pair)}
+                zone.append(plot(b.fading.inSlope, a.fading.outSlope, power), trigger)
                 layer.append(zone)
             }
         }
     }
     const request = () => {if (!frame) {frame = requestAnimationFrame(render)}}
     const blockWaveformGesture = (e: Event) => {
-        if ((e.target as Element).closest(".ft-crossfade-zone")) {e.stopImmediatePropagation()}
+        if (e.target instanceof Element && e.target.closest(".ft-crossfade-trigger")) {e.stopImmediatePropagation()}
     }
     host.addEventListener("pointerdown", blockWaveformGesture, true)
     manager.scrollableContainer.addEventListener("scroll", request)
     const resize = new ResizeObserver(request)
     resize.observe(host)
     lifecycle.ownAll(maintainCrossfades(project), range.subscribe(request), project.boxGraph.subscribeTransaction({onBeginTransaction() {}, onEndTransaction: request}),
-        editingTool.catchupAndSubscribe(tool => {layer.dataset.interactive = String(["select", "fade"].includes(tool.getValue()))}),
+        editingTool.catchupAndSubscribe(tool => {layer.dataset.tool = tool.getValue()}),
         {terminate: () => {
             cancelAnimationFrame(frame)
             host.removeEventListener("pointerdown", blockWaveformGesture, true)

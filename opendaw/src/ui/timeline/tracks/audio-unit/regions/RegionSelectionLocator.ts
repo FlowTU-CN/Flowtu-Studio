@@ -1,4 +1,6 @@
-import {clipAtSharedTitle} from "@/flowtu/playback-lanes"
+import {smartMoveBoundary} from "@/flowtu/audio-range"
+import {editingTool} from "@/flowtu/editing-state"
+import {clipAtSharedPosition} from "@/flowtu/playback-lanes"
 import {RegionLabel} from "@/ui/timeline/RegionLabel"
 import {TimelineCoordinates, TimelineSelectableLocator} from "@/ui/timeline/TimelineSelectableLocator.ts"
 import {AnyRegionBoxAdapter} from "@opendaw/studio-adapters"
@@ -27,8 +29,10 @@ export const createRegionLocator = (manager: TracksManager,
         const threshold = range.unitsPerPixel * PointerRadiusDistance
         const lanes = manager.playbackLanes(component.trackBoxAdapter)
         const candidates = lanes.flatMap(t => [...t.regions.collection.iterateRange(u-threshold, u+threshold)])
-        const title = v < component.position + RegionLabel.labelHeight() ? clipAtSharedTitle(candidates, u) : null
-        const hit = title ?? candidates.reverse().find(r => r.position <= u && u < r.complete) ?? candidates[0]
+        const labelHeight = RegionLabel.labelHeight()
+        const pickBand = editingTool.getValue() === "select" ? smartMoveBoundary(component.size, labelHeight) : labelHeight
+        const sharedClip = lanes.length > 1 && v - component.position < pickBand ? clipAtSharedPosition(candidates, u) : null
+        const hit = sharedClip ?? candidates.reverse().find(r => r.position <= u && u < r.complete) ?? candidates[0]
         if (isDefined(hit)) {return Iterables.one(hit)}
         return Iterables.empty()
     },
