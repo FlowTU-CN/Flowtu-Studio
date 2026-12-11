@@ -79,8 +79,23 @@ export const RegionsArea = ({lifecycle, service, manager, scrollModel, scrollCon
         regionSelection,
         editing,
         boxAdapters,
-        userEditingManager
+        userEditingManager,
+        timelineFocus
     } = project
+    const focusRegion = (region: AnyRegionBoxAdapter) => {
+        timelineFocus.focusRegion(region)
+        const deviceChain = region.trackBoxAdapter.flatMap(track => track.optAudioUnit).map(unit => unit.editing)
+        const switchDeviceChain = deviceChain.mapOr(vertex => !userEditingManager.audioUnit.isEditing(vertex), false)
+        const switchRegion = service.panelLayout.getByType(PanelType.ContentEditor).isVisible
+            && !userEditingManager.timeline.isEditing(region.box)
+        if (switchDeviceChain || switchRegion) {
+            // Seal the edit pointers here so undoing the next edit does not jump back to the previous clip.
+            editing.modify(() => {
+                if (switchDeviceChain) {userEditingManager.audioUnit.edit(deviceChain.unwrap("editing"))}
+                if (switchRegion) {userEditingManager.timeline.edit(region.box)}
+            })
+        }
+    }
     const markerPosition = lifecycle.own(new DefaultObservableValue<Nullable<ppqn>>(null))
     const element: HTMLElement = (
         <div className={className} tabIndex={-1} data-scope="regions">
@@ -93,12 +108,12 @@ export const RegionsArea = ({lifecycle, service, manager, scrollModel, scrollCon
     lifecycle.own(installStretchGesture(element, service, manager, range, capturing))
     installCrossfadeZones(element, manager, range, lifecycle)
     const isEnvelopeStroke = installEnvelopeEditing(element, service, capturing, range, manager, lifecycle)
-    installRangeSelection(element, service, capturing, range, manager, lifecycle)
+    installRangeSelection(element, service, capturing, range, manager, focusRegion, lifecycle)
     const {audioUnitFreeze} = project
     const regionLocator = createRegionLocator(manager, range, regionSelection, audioUnitFreeze)
     const dragAndDrop = new RegionDragAndDrop(service, capturing, timeline.snapping)
     const shortcuts = ShortcutManager.get().createContext(element, "Regions")
-    const {engine, boxGraph, overlapResolver, timelineFocus} = project
+    const {engine, boxGraph, overlapResolver} = project
     const clipboardHandler = RegionsClipboard.createHandler({
         getEnabled: () => !engine.isPlaying.getValue(),
         getPosition: () => timelinePosition(project),
@@ -142,27 +157,7 @@ export const RegionsArea = ({lifecycle, service, manager, scrollModel, scrollCon
             timelineFocus.clear()
             if (target === null) {return}
             if (target.type === "region") {
-                timelineFocus.focusRegion(target.region)
-                const optDeviceChain = target.region.trackBoxAdapter
-                    .flatMap(track => track.optAudioUnit)
-                    .map(unit => unit.editing)
-                const switchDeviceChain = optDeviceChain
-                    .mapOr(vertex => !userEditingManager.audioUnit.isEditing(vertex), false)
-                // If the ContentEditor panel is open, clicking a region
-                // (whether already selected or not) brings it into
-                // edit-mode. No-op when that region is already the
-                // current edit target.
-                const switchRegion = service.panelLayout.getByType(PanelType.ContentEditor).isVisible
-                    && !userEditingManager.timeline.isEditing(target.region.box)
-                if (switchDeviceChain || switchRegion) {
-                    // Sealed into its own history entry: the edit pointers write unmarked, and a leftover
-                    // unmarked pending is folded into the NEXT marked modify, so an unsealed switch rides along
-                    // with whatever the user edits next and undoing that edit jumps region and device chain back.
-                    editing.modify(() => {
-                        if (switchDeviceChain) {userEditingManager.audioUnit.edit(optDeviceChain.unwrap("editing"))}
-                        if (switchRegion) {userEditingManager.timeline.edit(target.region.box)}
-                    })
-                }
+                focusRegion(target.region)
             } else if (target.type === "track") {
                 timelineFocus.focusTrack(target.track.trackBoxAdapter)
             }

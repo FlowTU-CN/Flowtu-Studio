@@ -3,7 +3,7 @@ import {editEnvelopeRange} from './envelope-range'
 import {isEnvelopeTrack} from './EnvelopeTools'
 import {keyProfile, splitKeyLabel, onKeyProfileChange} from './tool-shortcuts'
 import {seekTimeline} from './timeline-seek'
-import {AudioRegionBoxAdapter,TrackType} from '@opendaw/studio-adapters'
+import {AudioRegionBoxAdapter,TrackType,type AnyRegionBoxAdapter} from '@opendaw/studio-adapters'
 import {type Lifecycle,Terminable} from '@opendaw/lib-std'
 import {PPQN} from '@opendaw/lib-dsp'
 import type {ElementCapturing,Project,TimelineRange} from '@opendaw/studio-core'
@@ -137,7 +137,8 @@ export function installRangeTools(service:StudioService,toolbar:HTMLElement){
     window.addEventListener('pagehide',()=>{profile.terminate();changes.terminate();unsubscribe();unsubscribeKeys()},{once:true})
 }
 
-export function installRangeSelection(element:HTMLElement,service:StudioService,capturing:ElementCapturing<RegionCaptureTarget>,range:TimelineRange,manager:TracksManager,lifecycle:Lifecycle){
+export function installRangeSelection(element:HTMLElement,service:StudioService,capturing:ElementCapturing<RegionCaptureTarget>,
+    range:TimelineRange,manager:TracksManager,focusRegion:(region:AnyRegionBoxAdapter)=>void,lifecycle:Lifecycle){
     const project=service.project,overlay=document.createElement('div'),rectangle=document.createElement('div'),label=document.createElement('span')
     overlay.className='flowtu-range-overlay';rectangle.className='flowtu-range-rectangle';rectangle.append(label);overlay.append(rectangle);element.append(overlay);overlay.hidden=true
     lifecycle.own(bindTimelineTrackOrder(project,()=>manager.tracks().flatMap(row=>manager.playbackLanes(row.trackBoxAdapter))))
@@ -191,16 +192,21 @@ export function installRangeSelection(element:HTMLElement,service:StudioService,
         event.preventDefault();event.stopImmediatePropagation();element.focus({preventScroll:true})
         const restoreSelection = rememberTimelineSelection(project)
         const previousFocus = project.timelineFocus.track.unwrapOrUndefined()
+        const previousRegion = project.timelineFocus.region.unwrapOrUndefined()
         const previousClips = project.regionSelection.selected().slice(), track = target.lane
+        const clickRegion = editingTool.getValue() === 'select' && track.type === TrackType.Audio ? target.region : undefined
+        let startedRange = !clickRegion
         const maximum=Math.max(range.unitMax,...track.regions.collection.asArray().map(r=>r.complete))+PPQN.Bar
         const snap=(value:number,e:PointerEvent)=>e.shiftKey?Math.round(value):service.timeline.snapping.round(value)
         const anchor=snap(range.xToUnit(event.clientX-target.rect.left),event)
         project.timelineFocus.focusTrack(track)
         project.regionSelection.deselectAll()
-        // A point range may collapse to a single seek click. Never leave its whole region selected for Delete.
         if (target.region && track.type !== TrackType.Value) project.regionSelection.select(target.region)
         target.track.audioUnitBoxAdapter.ifSome(unit=>{if(!project.userEditingManager.audioUnit.isEditing(unit.box.editing))project.editing.modify(()=>project.userEditingManager.audioUnit.edit(unit.box.editing),true)})
         const update=(e:PointerEvent)=>{
+            // Measure movement before snapping so a tiny click across a grid line stays a click.
+            if (!startedRange && Math.hypot(e.clientX-event.clientX,e.clientY-event.clientY)<5) return
+            startedRange = true
             const rect=element.getBoundingClientRect()
             const next=normalizeAudioRange(anchor,snap(range.xToUnit(e.clientX-rect.left),e),maximum)
             if (track.type !== TrackType.Audio && track.type !== TrackType.Value) {
@@ -242,13 +248,19 @@ export function installRangeSelection(element:HTMLElement,service:StudioService,
         const up=(e:PointerEvent)=>{
             if(e.pointerId!==event.pointerId)return
             e.stopImmediatePropagation();update(e);cleanup()
-            if(getTimelineSelection(project)){locateScoringRange(project);finishTimelineRangeGesture(project)}
+            if (clickRegion && !startedRange && clickRegion.box.isAttached()) {
+                focusRegion(clickRegion)
+                followSelectedClips(project)
+                seekTimeline(project, Math.max(0,anchor))
+            }
+            else if(getTimelineSelection(project)){locateScoringRange(project);finishTimelineRangeGesture(project)}
             else {clearAudioRange(project);seekTimeline(project, Math.max(0,anchor))}
         }
         const restore=()=>{
             project.regionSelection.deselectAll()
             project.regionSelection.select(...previousClips.filter(clip=>clip.box.isAttached()))
-            if (previousFocus?.box.isAttached()) project.timelineFocus.focusTrack(previousFocus)
+            if (previousRegion?.box.isAttached()) project.timelineFocus.focusRegion(previousRegion)
+            else if (previousFocus?.box.isAttached()) project.timelineFocus.focusTrack(previousFocus)
             restoreSelection();cleanup()
         }
         const cancel=(e:PointerEvent)=>{if(e.pointerId===event.pointerId)restore()}
