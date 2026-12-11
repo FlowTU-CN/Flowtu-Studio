@@ -1,4 +1,4 @@
-import {boundPad, directionText, neutralDirection, readDirection, styleNames, type ScoreDirection, type ScoreStyle} from './scoring-direction'
+import {boundPad, directionLabels, neutralDirection, readDirection, styleNames, type ScoreDirection, type ScoreStyle} from './scoring-direction'
 import type {DirectionPad} from './direction-rag'
 import './direction-controls.css'
 import {installControlReset, resetHint} from '@/ui/hooks/control-reset'
@@ -79,9 +79,14 @@ export function createDirectionControls(onChange: (direction?: ScoreDirection, p
         return {draw, cancel() {if (drag) {const {id} = drag; drag = undefined; if (wheel.hasPointerCapture(id)) wheel.releasePointerCapture(id)}}}
     })
     function updateBrief() {
-        const text = directionText(value)
-        brief.hidden = !text
-        brief.textContent = text
+        const terms = directionLabels(value)
+        brief.hidden = !terms.length
+        brief.replaceChildren(...terms.flatMap((term, index) => {
+            const label = document.createElement('span')
+            label.dataset.i18n = ''
+            label.textContent = term
+            return index ? [' · ', label] : [label]
+        }))
     }
     function setValue(direction?: ScoreDirection) {
         value = {...(direction ?? neutralDirection)}

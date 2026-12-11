@@ -1,4 +1,22 @@
 export const editingMessages = `
+Click to locate. Drag to select a time range.|单击定位，拖动选择时间范围。|Haz clic para localizar y arrastra para seleccionar un intervalo.|Clique para posicionar e arraste para selecionar um intervalo.|クリックで移動、ドラッグで時間範囲を選択します。|클릭으로 이동하고 드래그하여 시간 범위를 선택하세요.
+Click to locate. Drag to select a time range. Use the arrow keys to step.|单击定位，拖动选择时间范围，方向键可微调。|Haz clic para localizar, arrastra para seleccionar un intervalo y usa las flechas para ajustar.|Clique para posicionar, arraste para selecionar um intervalo e use as setas para ajustar.|クリックで移動、ドラッグで時間範囲を選択し、矢印キーで微調整します。|클릭으로 이동하고 드래그하여 범위를 선택하세요. 방향키로 미세 조절할 수 있습니다.
+Resize track height|调整轨道高度|Cambiar la altura de la pista|Ajustar a altura da faixa|トラックの高さを調整|트랙 높이 조절
+Drag to resize track · Double-click to reset|拖动调整轨道高度 · 双击复位|Arrastra para ajustar la altura · Doble clic para restablecer|Arraste para ajustar a altura · Clique duplo para redefinir|ドラッグで高さを調整 · ダブルクリックでリセット|드래그하여 높이 조절 · 두 번 클릭하여 초기화
+Play or pause|播放或暂停|Reproducir o pausar|Reproduzir ou pausar|再生または一時停止|재생 또는 일시 정지
+Play / pause · Space|播放 / 暂停 · 空格键|Reproducir / Pausar · Espacio|Reproduzir / Pausar · Espaço|再生 / 一時停止 · スペースキー|재생 / 일시 정지 · 스페이스바
+Snap targets and grid|吸附目标和网格|Objetivos de ajuste y cuadrícula|Alvos de encaixe e grade|スナップ対象とグリッド|스냅 대상 및 그리드
+Snapping on · {0} · N|已开启吸附 · {0} · N|Ajuste activado · {0} · N|Encaixe ativado · {0} · N|スナップ有効 · {0} · N|스냅 켜짐 · {0} · N
+Snapping off · N|已关闭吸附 · N|Ajuste desactivado · N|Encaixe desativado · N|スナップ無効 · N|스냅 꺼짐 · N
+HH:MM:SS.mmm or seconds; Enter to locate|输入 HH:MM:SS.mmm 或秒数，按回车定位|Introduce HH:MM:SS.mmm o segundos y pulsa Intro|Digite HH:MM:SS.mmm ou segundos e pressione Enter|HH:MM:SS.mmm または秒数を入力し、Enter キーで移動|HH:MM:SS.mmm 또는 초를 입력하고 Enter로 이동
+HH:MM:SS:FF · Non-drop-frame; Enter to locate|输入非丢帧时间码 HH:MM:SS:FF，按回车定位|Introduce HH:MM:SS:FF sin omisión de fotogramas y pulsa Intro|Digite HH:MM:SS:FF sem descarte de quadros e pressione Enter|ノンドロップの HH:MM:SS:FF を入力し、Enter キーで移動|논드롭 HH:MM:SS:FF를 입력하고 Enter로 이동
+HH:MM:SS.FF · Frames within the second. Enter to locate|输入 HH:MM:SS.FF（秒内帧号），按回车定位|Introduce HH:MM:SS.FF con el fotograma dentro del segundo y pulsa Intro|Digite HH:MM:SS.FF com o quadro dentro do segundo e pressione Enter|HH:MM:SS.FF（秒内フレーム）を入力し、Enter キーで移動|HH:MM:SS.FF(초 내 프레임)를 입력하고 Enter로 이동
+Enter seconds or HH:MM:SS.mmm|请输入秒数或 HH:MM:SS.mmm|Introduce segundos o HH:MM:SS.mmm|Digite segundos ou HH:MM:SS.mmm|秒数または HH:MM:SS.mmm を入力してください|초 또는 HH:MM:SS.mmm를 입력하세요
+Enter HH:MM:SS:FF (non-drop-frame)|请输入非丢帧时间码 HH:MM:SS:FF|Introduce HH:MM:SS:FF sin omisión de fotogramas|Digite HH:MM:SS:FF sem descarte de quadros|ノンドロップの HH:MM:SS:FF を入力してください|논드롭 HH:MM:SS:FF를 입력하세요
+Enter HH:MM:SS.FF or a frame number|请输入 HH:MM:SS.FF 或总帧数|Introduce HH:MM:SS.FF o un número de fotograma|Digite HH:MM:SS.FF ou um número de quadro|HH:MM:SS.FF またはフレーム番号を入力してください|HH:MM:SS.FF 또는 프레임 번호를 입력하세요
+Audio is suspended. Press Play once to enable it.|音频已暂停。点击一次播放以启用音频。|El audio está suspendido. Pulsa Reproducir una vez para activarlo.|O áudio está suspenso. Pressione Reproduzir uma vez para ativá-lo.|音声が停止しています。再生を一度押すと有効になります。|오디오가 일시 중단되었습니다. 재생을 한 번 눌러 활성화하세요.
+Press Play once to enable audio.|点击一次播放以启用音频。|Pulsa Reproducir una vez para activar el audio.|Pressione Reproduzir uma vez para ativar o áudio.|再生を一度押して音声を有効にしてください。|오디오를 활성화하려면 재생을 한 번 누르세요.
+Inst & FX|乐器与效果|Instr. y efectos|Instr. e efeitos|音源とエフェクト|악기 및 효과
 Add and more tools|添加与更多工具|Añadir y más herramientas|Adicionar e mais ferramentas|追加とその他のツール|추가 및 기타 도구
 Editing tools|编辑工具|Herramientas de edición|Ferramentas de edição|編集ツール|편집 도구
 More clip commands|更多片段操作|Más acciones de clip|Mais ações de clipe|その他のクリップ操作|추가 클립 작업

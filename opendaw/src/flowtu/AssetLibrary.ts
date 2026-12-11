@@ -9,7 +9,7 @@ import {MetaData} from '@opendaw/studio-adapters'
 import {readFilmBook,selectFilmSheet} from './film-sheets'
 import {pictureReportOrigin} from './lite-model'
 import {mediaRemoveButton} from './media-removal'
-import {watchStudioLanguage} from './studio-language'
+import {tr, watchStudioLanguage} from './studio-language'
 import {videoSourceDescription} from './video-source'
 import './asset-library.css'
 
@@ -117,13 +117,13 @@ export function createAssetLibrary(service: StudioService, options: LibraryOptio
             const play = row.querySelector<HTMLButtonElement>('.ft-asset-play')!, title = row.querySelector<HTMLButtonElement>('.ft-asset-name')!
             const extra = row.querySelector<HTMLElement>('.ft-asset-actions')!, more = row.querySelector<HTMLButtonElement>('.ft-asset-more')!
             title.querySelector('strong')!.textContent = asset.name
-            title.querySelector('small')!.textContent = [asset.kind, Math.floor(asset.seconds/60) + ':' + String(Math.floor(asset.seconds % 60)).padStart(2,'0'), asset.cue && 'Cue ' + asset.cue, asset.sourceName && 'From ' + asset.sourceName].filter(Boolean).join(' · ')
-            title.title = 'Edit ' + asset.name + ' · Drag onto a matching track'
+            title.querySelector('small')!.textContent = [tr(asset.kind), Math.floor(asset.seconds/60) + ':' + String(Math.floor(asset.seconds % 60)).padStart(2,'0'), asset.cue && tr('Cue {0}', asset.cue), asset.sourceName && tr('From {0}', asset.sourceName)].filter(Boolean).join(' · ')
+            title.title = tr('Edit {0} · Drag onto a matching track', asset.name)
             title.onclick = () => options.edit(asset.id)
-            play.title = play.ariaLabel = 'Preview ' + asset.name
+            play.title = play.ariaLabel = tr('Preview {0}', asset.name)
             play.onclick = () => {void options.audition.play(asset.id).catch(report)}
             row.querySelector<HTMLButtonElement>('.ft-asset-deck')!.onclick = () => options.openDeck(asset.id)
-            more.title = more.ariaLabel = 'Options for ' + asset.name
+            more.title = more.ariaLabel = tr('Options for {0}', asset.name)
             more.onclick = () => {extra.hidden = !extra.hidden; more.setAttribute('aria-expanded',String(!extra.hidden))}
             extra.querySelector<HTMLButtonElement>('[data-edit]')!.onclick = () => options.edit(asset.id)
             extra.querySelector<HTMLButtonElement>('[data-reference]')!.onclick = () => options.useForGeneration(asset.id)

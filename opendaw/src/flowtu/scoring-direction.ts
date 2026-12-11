@@ -28,7 +28,7 @@ export function readDirection(data: unknown): ScoreDirection | undefined {
     return {style, melody, arrangement, emotion, character}
 }
 
-export function directionText(value: ScoreDirection): string {
+export function directionLabels(value: ScoreDirection): string[] {
     const words = [value.style === 'prompt' ? '' : styles[value.style].label]
     for (const [level, low, high] of [
         [value.melody, 'simple melody', 'intricate melody'], [value.arrangement, 'spare voicing', 'layered voicing'],
@@ -36,7 +36,7 @@ export function directionText(value: ScoreDirection): string {
     ] as const) {
         if (level) words.push(level > 0 ? high : low)
     }
-    return words.filter(Boolean).join(' · ')
+    return words.filter(Boolean)
 }
 
 /** Articulate the parsed musical phrase while preserving its harmony, meter and boundaries. */

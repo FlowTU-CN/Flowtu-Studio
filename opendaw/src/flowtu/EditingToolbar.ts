@@ -180,16 +180,18 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
     gridLabel.className = 'toolbar-menu-field'
     gridLabel.append('Grid spacing', grid)
     snapMenu.panel.append(gridLabel)
-    const snapSubscription = snapping.catchupAndSubscribe(() => {
+    const refreshSnap = () => {
         snap.setAttribute('aria-pressed', String(snapping.enabled))
         const label = sources.find(([value]) => value === snapping.target)![1]
-        snap.title = snapping.enabled ? 'Snapping on · ' + label + ' · N' : 'Snapping off · N'
+        snap.title = snapping.enabled ? tr('Snapping on · {0} · N', tr(label)) : tr('Snapping off · N')
         for (const [i, [value]] of sources.entries()) {
             sourceButtons[i].setAttribute('aria-pressed', String(snapping.target === value))
         }
         grid.value = String(snapping.index)
         grid.disabled = snapping.target === 'edges'
-    })
+    }
+    const snapSubscription = snapping.catchupAndSubscribe(refreshSnap)
+    const unwatchSnapLanguage = watchStudioLanguage(refreshSnap)
     const editorToggle=document.createElement('button');editorToggle.type='button';editorToggle.textContent='Show Editor';editorToggle.title='Show or hide Editor · Shift+E'
     const refreshEditor=()=>{const visible=service.panelLayout.getByType(PanelType.ContentEditor).isVisible;editorToggle.textContent=visible?'Hide Editor':'Show Editor';editorToggle.setAttribute('aria-pressed',String(visible));editorToggle.disabled=!service.hasProfile}
     editorToggle.onclick=()=>{service.panelLayout.toggleVisibility(PanelType.ContentEditor);refreshEditor()};view.append(editorToggle)
@@ -402,6 +404,6 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
     }
     document.addEventListener('keydown',keys,true)
     root.addEventListener('keydown',e=>{if(e.key!=='Tab'&&e.target instanceof HTMLElement&&e.target.closest('input,select,textarea'))e.stopPropagation()})
-    window.addEventListener('pagehide',()=>{unwatchProfile();unwatchLanguage();clearInterval(timer);toolSubscription.terminate();snapSubscription.terminate();document.removeEventListener('keydown',keys,true);gestures.dispose();menus.forEach(menu=>menu.dispose());document.removeEventListener('fullscreenchange',refreshFullscreen);document.removeEventListener('webkitfullscreenchange',refreshFullscreen)},{once:true})
+    window.addEventListener('pagehide',()=>{unwatchProfile();unwatchLanguage();unwatchSnapLanguage();clearInterval(timer);toolSubscription.terminate();snapSubscription.terminate();document.removeEventListener('keydown',keys,true);gestures.dispose();menus.forEach(menu=>menu.dispose());document.removeEventListener('fullscreenchange',refreshFullscreen);document.removeEventListener('webkitfullscreenchange',refreshFullscreen)},{once:true})
     return root
 }

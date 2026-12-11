@@ -25,6 +25,18 @@ Generate MIDI|生成 MIDI|Generar MIDI|Gerar MIDI|MIDI を生成|MIDI 생성
 Local commands · New editable MIDI track · Follows project harmony.|本地指令 · 新建可编辑 MIDI 轨 · 跟随工程和声|Comandos locales · Pista MIDI editable · Sigue la armonía del proyecto.|Comandos locais · Nova faixa MIDI editável · Segue a harmonia do projeto.|ローカルコマンド · 編集可能な MIDI トラック · プロジェクトの和声に追従|로컬 명령 · 편집 가능한 새 MIDI 트랙 · 프로젝트 화성 따르기
 Choose reference video|选择参考视频|Elegir vídeo de referencia|Escolher vídeo de referência|リファレンス映像を選択|참조 영상 선택
 Import a reference video to begin|导入参考视频开始配乐|Importa un vídeo de referencia para empezar|Importe um vídeo de referência para começar|リファレンス映像を読み込んで開始|참조 영상을 가져와 시작하세요
+Add a cue from the timeline selection or playhead (M)|从时间线选区或播放头处添加段落（M）|Añadir un cue desde la selección o el cursor (M)|Adicionar trecho a partir da seleção ou do cursor (M)|選択範囲または再生ヘッド位置にキューを追加（M）|타임라인 선택 영역 또는 재생 헤드에서 큐 추가(M)
+Set start to playhead|将入点设为播放头位置|Fijar la entrada en el cursor|Definir a entrada no cursor|再生ヘッド位置をイン点に設定|재생 헤드 위치를 시작점으로 설정
+Set end to playhead|将出点设为播放头位置|Fijar la salida en el cursor|Definir a saída no cursor|再生ヘッド位置をアウト点に設定|재생 헤드 위치를 종료점으로 설정
+Set cue In and Out to the timeline selection|用时间线选区设置段落入点和出点|Usar la selección para definir la entrada y la salida del cue|Usar a seleção para definir a entrada e a saída do trecho|選択範囲をキューのイン点とアウト点に設定|타임라인 선택 영역으로 큐의 시작점과 종료점 설정
+Link the selected clip to this session|将所选片段关联到当前段落|Vincular el clip seleccionado a este cue|Vincular o clipe selecionado a este trecho|選択したクリップをこのキューに関連付け|선택한 클립을 이 큐에 연결
+Generate warm piano chords, D minor, add 20% reverb|生成温暖的 D 小调钢琴和弦，加入 20% 混响|Genera acordes cálidos de piano en re menor con 20 % de reverberación|Gere acordes suaves de piano em ré menor com 20% de reverberação|ニ短調の温かいピアノコードに 20% のリバーブを追加|따뜻한 D단조 피아노 코드에 리버브 20% 추가
+Expand or collapse toolbox|展开或收起工具箱|Expandir o contraer la caja de herramientas|Expandir ou recolher a caixa de ferramentas|ツールボックスを展開または折りたたむ|도구 상자 펼치기 또는 접기
+Resize scoring sidebar|调整配乐侧栏宽度|Ajustar el ancho de la barra de composición|Ajustar a largura da barra de composição|配楽サイドバーの幅を調整|배경 음악 사이드바 너비 조절
+Resize cue results and video|调整段落结果和视频预览宽度|Ajustar el ancho de los resultados y del vídeo|Ajustar a largura dos resultados e do vídeo|キューの結果と映像の幅を調整|큐 결과와 영상 미리 보기 너비 조절
+Resize toolbox|调整工具箱宽度|Ajustar el ancho de la caja de herramientas|Ajustar a largura da caixa de ferramentas|ツールボックスの幅を調整|도구 상자 너비 조절
+Resize scoring workspace and timeline|调整配乐工作台和时间线高度|Ajustar la altura del espacio de composición y de la línea de tiempo|Ajustar a altura da área de composição e da linha do tempo|配楽ワークスペースとタイムラインの高さを調整|배경 음악 작업 공간과 타임라인 높이 조절
+Resize video monitor · drag or use arrow keys|调整视频预览大小 · 拖动或使用方向键|Ajustar el vídeo · arrastra o usa las flechas|Ajustar o vídeo · arraste ou use as setas|映像プレビューのサイズを調整 · ドラッグまたは矢印キー|영상 미리 보기 크기 조절 · 드래그 또는 방향키
 Cue results|段落版本|Resultados del cue|Resultados do cue|キューの結果|큐 결과
 Results|生成结果|Resultados|Resultados|結果|결과
 Link selected clip|关联选中的片段|Vincular clip seleccionado|Vincular clipe selecionado|選択クリップをリンク|선택한 클립 연결
@@ -55,7 +67,17 @@ Offset|偏移|Desfase|Deslocamento|オフセット|오프셋
 Synced to transport · Video audio muted|跟随工程播放 · 视频窗口已静音|Sincronizado · Audio del vídeo silenciado|Sincronizado · Som do vídeo silenciado|トランスポートに同期 · 映像はミュート|트랜스포트 동기화 · 영상 음소거
 Play|播放|Reproducir|Reproduzir|再生|재생
 Pause|暂停|Pausar|Pausar|一時停止|일시 정지
+Play · Space|播放 · 空格键|Reproducir · Espacio|Reproduzir · Espaço|再生 · スペースキー|재생 · 스페이스바
+Pause · Space|暂停 · 空格键|Pausar · Espacio|Pausar · Espaço|一時停止 · スペースキー|일시 정지 · 스페이스바
+Stereo master output|主输出立体声电平|Nivel de salida estéreo principal|Nível da saída estéreo principal|マスターのステレオ出力レベル|스테레오 마스터 출력 레벨
+Master output level|主输出电平|Nivel de salida principal|Nível da saída principal|マスター出力レベル|마스터 출력 레벨
+Reference video position|参考视频播放位置|Posición del vídeo de referencia|Posição do vídeo de referência|リファレンス映像の再生位置|참조 영상 재생 위치
 Full screen|全屏|Pantalla completa|Tela cheia|全画面|전체 화면
+Exit full screen|退出全屏|Salir de pantalla completa|Sair da tela cheia|全画面を終了|전체 화면 종료
+Restore window|还原窗口|Restaurar ventana|Restaurar janela|ウインドウを元のサイズに戻す|창 크기 복원
+Use Escape to leave full screen.|按 Esc 退出全屏。|Pulsa Esc para salir de pantalla completa.|Pressione Esc para sair da tela cheia.|Esc キーで全画面を終了します。|Esc 키로 전체 화면을 종료하세요.
+Allow pop-up windows for this site, then choose Pop out again. In an embedded browser, open Flowtu in a desktop browser first.|请允许此网站打开弹窗，然后重试「独立窗口」。如果正在使用内嵌浏览器，请先在桌面浏览器打开 Flowtu。|Permite las ventanas emergentes y vuelve a abrir el vídeo en otra ventana. Si usas un navegador integrado, abre Flowtu en un navegador de escritorio.|Permita pop-ups e tente abrir o vídeo em outra janela novamente. Se estiver em um navegador integrado, abra o Flowtu em um navegador para computador.|ポップアップを許可し、もう一度別ウインドウで開いてください。組み込みブラウザの場合は、デスクトップブラウザで Flowtu を開いてください。|팝업을 허용한 뒤 새 창으로 다시 열어 주세요. 내장 브라우저를 사용 중이면 데스크톱 브라우저에서 Flowtu를 먼저 열어 주세요.
+This browser could not open the video window. Open Flowtu in a desktop browser and try again.|当前浏览器无法打开独立视频窗口。请在桌面浏览器打开 Flowtu 后重试。|No se pudo abrir la ventana de vídeo. Abre Flowtu en un navegador de escritorio y vuelve a intentarlo.|Não foi possível abrir a janela de vídeo. Abra o Flowtu em um navegador para computador e tente novamente.|映像ウインドウを開けませんでした。デスクトップブラウザで Flowtu を開いて再試行してください。|영상 창을 열지 못했습니다. 데스크톱 브라우저에서 Flowtu를 열고 다시 시도하세요.
 Monitor options|监视器选项|Opciones de monitor|Opções do monitor|モニター設定|모니터 옵션
 Play from cue in|从段落入点播放|Reproducir desde el inicio del cue|Reproduzir da entrada do cue|キューのイン点から再生|큐 시작점에서 재생
 Show video window|显示视频窗口|Mostrar ventana de vídeo|Mostrar janela de vídeo|映像ウインドウを表示|영상 창 표시
@@ -87,6 +109,22 @@ Start editing|开始编辑|Empezar a editar|Começar a editar|編集を開始|�
 Piano|钢琴|Piano|Piano|ピアノ|피아노
 Bass|贝斯|Bajo|Baixo|ベース|베이스
 Ambient|氛围|Ambiental|Ambiente|アンビエント|앰비언트
+Cinematic|电影感|Cinematográfico|Cinematográfico|シネマティック|영화풍
+Electronic|电子|Electrónico|Eletrônico|エレクトロニック|일렉트로닉
+Acoustic|原声|Acústico|Acústico|アコースティック|어쿠스틱
+simple melody|简洁旋律|melodía sencilla|melodia simples|シンプルなメロディー|단순한 멜로디
+intricate melody|复杂旋律|melodía elaborada|melodia elaborada|複雑なメロディー|복잡한 멜로디
+spare voicing|疏朗配器|voces ligeras|vozes leves|控えめなボイシング|간결한 보이싱
+layered voicing|多层配器|voces en capas|vozes em camadas|重層的なボイシング|겹겹이 쌓인 보이싱
+restrained dynamics|克制的力度|dinámica contenida|dinâmica contida|控えめな強弱|절제된 다이내믹
+expressive dynamics|富有变化的力度|dinámica expresiva|dinâmica expressiva|表情豊かな強弱|풍부한 다이내믹
+subtle accents|轻微重音|acentos sutiles|acentos sutis|さりげないアクセント|은은한 악센트
+pronounced accents|突出重音|acentos marcados|acentos marcados|はっきりしたアクセント|뚜렷한 악센트
+Drag to adjust · Arrow keys to step · Home or {0}-click to reset|拖动调整 · 方向键微调 · 按 Home 或按住 {0} 点击复位|Arrastra para ajustar · Usa las flechas · Inicio o {0}+clic para restablecer|Arraste para ajustar · Use as setas · Home ou {0}+clique para redefinir|ドラッグで調整 · 矢印で微調整 · Home または {0}+クリックでリセット|드래그하여 조절 · 방향키로 미세 조절 · Home 또는 {0}+클릭으로 초기화
+Preview {0}|试听 {0}|Preescuchar {0}|Ouvir {0}|{0}を試聴|{0} 미리 듣기
+Edit {0} · Drag onto a matching track|编辑 {0} · 可拖到匹配的轨道|Editar {0} · Arrastra a una pista compatible|Editar {0} · Arraste para uma faixa compatível|{0}を編集 · 対応するトラックにドラッグ|{0} 편집 · 호환 트랙으로 드래그
+Options for {0}|{0}的选项|Opciones de {0}|Opções de {0}|{0}のオプション|{0} 옵션
+From {0}|来源：{0}|De {0}|De {0}|参照元：{0}|출처: {0}
 Style|风格|Estilo|Estilo|スタイル|스타일
 From prompt|跟随指令|Según la descripción|Seguir a descrição|プロンプトに従う|프롬프트 따르기
 Resize at the lower right · Alt + arrows to adjust · Alt + Home to reset|拖动右下角调整大小 · Alt + 方向键微调 · Alt + Home 复位|Arrastra la esquina inferior derecha · Alt + flechas para ajustar · Alt + Inicio para restablecer|Arraste o canto inferior direito · Alt + setas para ajustar · Alt + Home para repor|右下をドラッグしてサイズ変更 · Alt + 矢印で調整 · Alt + Home でリセット|오른쪽 아래를 끌어 크기 조절 · Alt + 방향키로 조절 · Alt + Home으로 초기화

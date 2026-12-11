@@ -52,19 +52,23 @@ export function tr(source: string, ...values: (string | number)[]): string {
 const captions = [
     ...nativeCaptions,
     '[data-i18n]', '[data-guide]', '.flowtu-bar > button', '.flowtu-menu-label', '.flowtu-workspace-menu .flowtu-menu-panel > :is(button,a,label)',
-    '.flowtu-status', '.ft-patch-scroll', '.ft-patch-node > h3', '.ft-palette select', '.ft-palette > span', '.ft-palette option', '.ft-color-swatch',
+    '.flowtu-status', '.ft-lite-status', '.ft-tempo-dialog [role="status"]',
+    '.ft-patch-scroll', '.ft-patch-node > h3', '.ft-palette select', '.ft-palette > span', '.ft-palette option', '.ft-color-swatch',
     '.ft-patch > header :is(strong,button,select)', '.ft-patch > footer output', '.ft-patch-inspector button',
     '.flowtu-panel-cards .dock-choices span', '.flowtu-panel-cards .dock-mode button',
     '.ft-studio-settings :is(h2,label,option,button)', '.ft-binding-list span',
     '.flowtu-video-import :is(h2,legend,label,small,button,.video-import-hint)', '.flowtu-video-import label > span',
     '.ft-score-cue-empty', '.ft-score-take-empty', '.ft-score-session-title b', '.flowtu-range-tools output', '.ft-score-heading nav button', '.ft-score-left-views button', '.ft-score-section-title strong',
     '.ft-score [data-action]', '.ft-score-detail label', '.ft-score-detail [data-preset]', '.ft-score-caption',
+    '.ft-score-generate-row summary', '.ft-score-prompt-label textarea', '.ft-score-divider', '.ft-picture-corner',
     '.ft-direction-controls :is(label,summary,option)', '.ft-score-toolbox :is(summary,h3,li)', '.ft-score-footer > *',
+    '.ft-direction-wheel',
     '.ft-asset-filters :is(input,option,button)', '.ft-asset-list > p', '.ft-asset-actions button', '.ft-film-card small',
-    '.flowtu-video :is(strong,button,label,p)', '.ft-monitor-transport button',
+    '.flowtu-video :is(strong,button,label,p)', '.ft-monitor-transport :is(button,input,.ft-monitor-meter)',
     '.flowtu-editing-toolbar :is(button,summary,label,option)', '.flowtu-editing-toolbar button > span',
     '.edit-selection', '.edit-zoom-hint', '.flowtu-range-tools :is(button,label)', '.flowtu-envelope-tools button',
-    '.flowtu-precision-transport :is(button,label,option)', '.flowtu-precision-transport .transport-error',
+    '.flowtu-precision-transport :is(button,input,label,option,.transport-error)',
+    '.project-time-ruler', '[data-ruler="bars"]', '.track-resizer', '.play-toggle',
     '.flowtu-composer :is(header strong,.local-badge,button,label,footer output)', '.compose-examples > span',
     '.flowtu-composer option[value="new"]', '.flowtu-audio-tools :is(label,legend,h3,button,header strong,.fade-hint)',
     '.flowtu-audio-tools select:is([aria-label="Crossfade mode"],[aria-label="Crossfade curve"],[aria-label="Fade curve"]) option',
@@ -83,7 +87,10 @@ const patterns: ReadonlyArray<[RegExp, string]> = [
     [/^(\d+) aligned stereo WAV files$/, '{0} aligned stereo WAV files'],
     [/^Rendering (\d+)%$/, 'Rendering {0}%'],
     [/^(.+) output · choose an In$/, '{0} output · choose an In'],
-    [/^(.+) send · choose an In$/, '{0} send · choose an In']
+    [/^(.+) send · choose an In$/, '{0} send · choose an In'],
+    [/^Studio request failed \(HTTP (\d+)\)\.$/, 'Studio request failed (HTTP {0}).'],
+    [/^Audio analysis request failed \(HTTP (\d+)\)\.$/, 'Audio analysis request failed (HTTP {0}).'],
+    [/^Drag to adjust · Arrow keys to step · Home or (⌘|Ctrl)-click to reset$/, 'Drag to adjust · Arrow keys to step · Home or {0}-click to reset']
 ]
 function translateCaption(source: string): string {
     const english = source.trim()
@@ -119,7 +126,7 @@ export function localizeStudioDocument(doc: Document): () => void {
             const value = element.getAttribute(attr)
             if (!value) continue
             // Some upstream controls use aria-label as a stable lookup key.
-            if (attr === 'aria-label' && !element.matches('[data-i18n],.ft-patch *, .ft-palette *, .ft-color-swatch, .ft-monitor-transport button, .ft-asset-filters input')) continue
+            if (attr === 'aria-label' && !element.matches('[data-i18n], .ft-patch *, .ft-palette *, .ft-color-swatch, .ft-monitor-transport *, .ft-asset-filters input, .ft-score-divider, .ft-picture-corner, .track-resizer, .play-toggle')) continue
             const attrs = originalAttrs.get(element) ?? new Map<string, Original>()
             const previous = attrs.get(attr)
             const source = previous && previous.shown === value ? previous.source : value

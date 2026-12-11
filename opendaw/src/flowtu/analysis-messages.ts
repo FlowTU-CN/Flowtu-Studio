@@ -36,6 +36,7 @@ The ChordFormer Full model is missing. Run the Studio chord analysis installer a
 
 // Audio analysis, transcription and WAV export UI: en | zh-CN | es | pt | ja | ko.
 export const analysisMessages = [workerRows, `
+Audio analysis request failed (HTTP {0}).|音频分析请求失败（HTTP {0}）。|La solicitud de análisis de audio falló (HTTP {0}).|A solicitação de análise de áudio falhou (HTTP {0}).|音声解析のリクエストが失敗しました（HTTP {0}）。|오디오 분석 요청에 실패했습니다(HTTP {0}).
 Analysis details|分析详情|Detalles del análisis|Detalhes da análise|解析の詳細|분석 세부 정보
 6/8 (two beats)|6/8（两大拍）|6/8 (dos pulsos)|6/8 (dois pulsos)|6/8（2拍）|6/8(두 박)
 6/8 (six eighth notes)|6/8（六个八分音符）|6/8 (seis corcheas)|6/8 (seis colcheias)|6/8（8分音符6つ）|6/8(8분음표 여섯 개)

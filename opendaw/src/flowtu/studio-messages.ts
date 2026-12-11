@@ -1,6 +1,9 @@
 // English source and translations are kept together so a command has the same meaning in every workspace.
 export const studioMessages = `
 Language|语言|Idioma|Idioma|言語|언어
+Studio request failed (HTTP {0}).|Studio 请求失败（HTTP {0}）。|La solicitud de Studio falló (HTTP {0}).|A solicitação do Studio falhou (HTTP {0}).|Studio のリクエストが失敗しました（HTTP {0}）。|Studio 요청에 실패했습니다(HTTP {0}).
+Describe the music before submitting a generation.|请先描述要生成的音乐。|Describe la música antes de iniciar la generación.|Descreva a música antes de iniciar a geração.|生成する音楽の説明を入力してください。|생성할 음악을 먼저 설명해 주세요.
+Lyrics are required for songs with vocals.|生成带人声的歌曲需要填写歌词。|Las canciones con voz requieren letra.|Músicas com voz precisam de letra.|ボーカル入りの曲には歌詞が必要です。|보컬이 있는 곡에는 가사가 필요합니다.
 Home|主页|Inicio|Início|ホーム|홈
 Flowtu home|Flowtu 主页|Inicio de Flowtu|Início do Flowtu|Flowtu ホーム|Flowtu 홈
 File|文件|Archivo|Arquivo|ファイル|파일
