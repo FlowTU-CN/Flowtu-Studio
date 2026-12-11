@@ -94,9 +94,13 @@ export const AudioUnitTrackHeader = ({lifecycle, service, trackManager, trackBox
             }}/>
             <MenuButton root={MenuItem.root()
                 .setRuntimeChildrenProcedure(installTrackHeaderMenu(service, audioUnitBoxAdapter,
-                    Option.wrap(trackBoxAdapter), () => {
-                        const bounds = nameLabel.getBoundingClientRect()
-                        void rename({clientX: bounds.left, clientY: bounds.bottom})
+                    Option.wrap(trackBoxAdapter), {
+                        rename: () => {
+                            const bounds = nameLabel.getBoundingClientRect()
+                            void rename({clientX: bounds.left, clientY: bounds.bottom})
+                        },
+                        isLiteAudioMenu: () => trackBoxAdapter.type === TrackType.Audio
+                            && nameLabel.closest(".ft-lite-native") !== null
                     }))}
                         style={{minWidth: "0", justifySelf: "end"}}
                         appearance={{color: Colors.shadow, activeColor: Colors.cream}}>

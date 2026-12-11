@@ -7,11 +7,11 @@ import {ancestors, assignFolder, changeFolders as change, readFolders, setParent
 import {setTrackColor, trackPalette} from "./track-color"
 export {readFolders, folderOrigin} from "./folder-tree"
 
-export const trackFolderMenu = (project: Project, member: string) => {
+export const trackFolderMenu = (project: Project, member: string, {includeFolder = true} = {}) => {
     const state = readFolders(project)
     const current = state.folders.find(f => f.members.includes(member))
     return [
-        MenuItem.default({label: tr("Track folder")}).setRuntimeChildrenProcedure(parent => parent.addMenuItem(
+        MenuItem.default({label: tr("Track folder"), hidden: !includeFolder}).setRuntimeChildrenProcedure(parent => parent.addMenuItem(
             MenuItem.default({label: tr("New track folder…")}).setTriggerProcedure(() => openTrackFolderEditor(project, undefined, member)),
             ...state.folders.map(f => MenuItem.default({label: f.name, checked: f.id === current?.id})
                 .setTriggerProcedure(() => assignFolder(project, member, f.id))),

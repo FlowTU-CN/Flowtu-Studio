@@ -27,12 +27,17 @@ import {trackFolderMenu} from "@/flowtu/track-folders"
 import {trackHeightMenu} from "../TrackHeight"
 import {analysisMenuItems} from "@/flowtu/analysis-native"
 
+type TrackHeaderMenuOptions = {
+    rename?: () => void
+    isLiteAudioMenu?: () => boolean
+}
+
 // The unit's menu. `optTrackBoxAdapter` is empty on the synthetic unit lane (a unit without a notes/audio
 // track), where only the track-scoped entries drop out — everything else acts on the unit and stays reachable.
 export const installTrackHeaderMenu = (service: StudioService,
                                        audioUnitBoxAdapter: AudioUnitBoxAdapter,
                                        optTrackBoxAdapter: Option<TrackBoxAdapter>,
-                                       rename?: () => void): Procedure<MenuItem> => parent => {
+                                       {rename, isLiteAudioMenu}: TrackHeaderMenuOptions = {}): Procedure<MenuItem> => parent => {
     const inputAdapter = audioUnitBoxAdapter.input.adapter()
     if (inputAdapter.isEmpty()) {return parent}
     const accepts: DeviceAccepts = inputAdapter.unwrap("Cannot unwrap input adapter").accepts
@@ -42,6 +47,7 @@ export const installTrackHeaderMenu = (service: StudioService,
     const {project} = service
     const {audioUnitFreeze, captureDevices, editing, userEditingManager, selection} = project
     const isFrozen = audioUnitFreeze.isFrozen(audioUnitBoxAdapter)
+    const liteAudioMenu = isLiteAudioMenu?.() ?? false
     // the open menu outlives graph changes (undo, a live-room update), so every action re-checks its boxes
     const guarded = (procedure: Procedure<MenuItem>): Procedure<MenuItem> => item => {
         if (!audioUnitBoxAdapter.box.isAttached()) {return}
@@ -49,10 +55,10 @@ export const installTrackHeaderMenu = (service: StudioService,
         procedure(item)
     }
     return parent.addMenuItem(
-        ...optTrackBoxAdapter.mapOr(track=>analysisMenuItems(service,{track}),[]),
+        ...(liteAudioMenu ? [] : optTrackBoxAdapter.mapOr(track => analysisMenuItems(service, {track}), [])),
         ...(rename ? [MenuItem.default({label: tr("Rename…"), shortcut: "F2"}).setTriggerProcedure(guarded(rename))] : []),
         ...optTrackBoxAdapter.mapOr(track => [
-            ...([TrackType.Audio, TrackType.Notes].includes(track.type) ? [
+            ...(!liteAudioMenu && [TrackType.Audio, TrackType.Notes].includes(track.type) ? [
                 MenuItem.default({label: tr(track.type === TrackType.Notes ? "Choose instrument sound" : "Choose audio sample"), selectable: !isFrozen})
                     .setTriggerProcedure(guarded(() => {
                         if (track.type === TrackType.Notes) chooseTrackSound(service, audioUnitBoxAdapter)
@@ -74,12 +80,14 @@ export const installTrackHeaderMenu = (service: StudioService,
             type === TrackType.Notes
                 ? project.api.createNoteTrack(audioUnitBoxAdapter.box)
                 : project.api.createAudioTrack(audioUnitBoxAdapter.box))))),
-        ...(audioUnitBoxAdapter.isOutput ? [] : trackFolderMenu(project, UUID.toString(audioUnitBoxAdapter.uuid))),
-        MenuCapture.createItem(service, audioUnitBoxAdapter,
-            optTrackBoxAdapter, editing, captureDevices.get(audioUnitBoxAdapter.uuid)),
+        ...(audioUnitBoxAdapter.isOutput ? [] : trackFolderMenu(project, UUID.toString(audioUnitBoxAdapter.uuid), {
+            includeFolder: !liteAudioMenu
+        })),
+        ...(liteAudioMenu ? [] : [MenuCapture.createItem(service, audioUnitBoxAdapter,
+            optTrackBoxAdapter, editing, captureDevices.get(audioUnitBoxAdapter.uuid))]),
         MenuItem.default({
             label: tr("Monitoring"),
-            hidden: captureDevices.get(audioUnitBoxAdapter.uuid)
+            hidden: liteAudioMenu || captureDevices.get(audioUnitBoxAdapter.uuid)
                 .mapOr(capture => !isInstanceOf(capture, CaptureAudio), true)
         }).setTriggerProcedure(guarded(() => {
             const optCapture = captureDevices.get(audioUnitBoxAdapter.uuid)
@@ -95,7 +103,7 @@ export const installTrackHeaderMenu = (service: StudioService,
                 .mapOr(capture => isInstanceOf(capture, CaptureAudio)
                     ? capture.requestChannels.mapOr(channels => channels === 1, false)
                     : false, false),
-            hidden: captureDevices.get(audioUnitBoxAdapter.uuid)
+            hidden: liteAudioMenu || captureDevices.get(audioUnitBoxAdapter.uuid)
                 .mapOr(capture => !isInstanceOf(capture, CaptureAudio), true)
         }).setTriggerProcedure(guarded(() => captureDevices.get(audioUnitBoxAdapter.uuid)
             .ifSome(capture => {
@@ -119,15 +127,15 @@ export const installTrackHeaderMenu = (service: StudioService,
         MenuItems.copyAudioUnit(audioUnitBoxAdapter),
         MenuItem.default({
             label: tr("Freeze AudioUnit"),
-            hidden: !audioUnitBoxAdapter.isInstrument || isFrozen
+            hidden: liteAudioMenu || !audioUnitBoxAdapter.isInstrument || isFrozen
         }).setTriggerProcedure(guarded(() => project.audioUnitFreeze.freeze(audioUnitBoxAdapter))),
         MenuItem.default({
             label: tr("Unfreeze AudioUnit"),
-            hidden: !audioUnitBoxAdapter.isInstrument || !isFrozen
+            hidden: liteAudioMenu || !audioUnitBoxAdapter.isInstrument || !isFrozen
         }).setTriggerProcedure(guarded(() => project.audioUnitFreeze.unfreeze(audioUnitBoxAdapter))),
         MenuItem.default({
             label: tr("Extract AudioUnit Into New Project"),
-            hidden: audioUnitBoxAdapter.isOutput
+            hidden: liteAudioMenu || audioUnitBoxAdapter.isOutput
         }).setTriggerProcedure(guarded(async () => {
             if (!await service.projectProfileService.approveLosingChanges()) {return}
             const newProject = Project.new(service)
@@ -142,25 +150,25 @@ export const installTrackHeaderMenu = (service: StudioService,
         MenuItem.default({
             label: tr("Select Clips"),
             selectable: optTrackBoxAdapter.mapOr(track => headerTargets(project,track).some(lane=>!lane.clips.collection.isEmpty()), false) && !isFrozen,
-            hidden: optTrackBoxAdapter.isEmpty()
+            hidden: liteAudioMenu || optTrackBoxAdapter.isEmpty()
         }).setTriggerProcedure(guarded(() => optTrackBoxAdapter.ifSome(track => headerTargets(project,track).flatMap(lane=>lane.clips.collection.adapters())
             .forEach(clip => selection.select(clip.box))))),
         MenuItem.default({
             label: tr("Select Regions"),
             selectable: optTrackBoxAdapter.mapOr(track => headerTargets(project,track).some(lane=>playbackLanes(lane).some(t=>!t.regions.collection.isEmpty())), false) && !isFrozen,
-            hidden: optTrackBoxAdapter.isEmpty()
+            hidden: liteAudioMenu || optTrackBoxAdapter.isEmpty()
         }).setTriggerProcedure(guarded(() => optTrackBoxAdapter.ifSome(track => headerTargets(project,track).flatMap(lane=>playbackLanes(lane).flatMap(t=>t.regions.collection.asArray()))
             .forEach(region => selection.select(region.box))))),
         MenuItem.default({
             label: tr("Compact Tracks"),
-            hidden: !Browser.isLocalHost(),
+            hidden: liteAudioMenu || !Browser.isLocalHost(),
             selectable: !isFrozen,
             separatorBefore: true
         }).setTriggerProcedure(guarded(() => editing.modify(() =>
             project.api.compactTracks(audioUnitBoxAdapter.box)))),
         MenuItem.default({
             label: tr("Import MIDI File..."),
-            hidden: !acceptMidi,
+            hidden: liteAudioMenu || !acceptMidi,
             selectable: !isFrozen,
             separatorBefore: true
         }).setTriggerProcedure(guarded(() => {
@@ -170,7 +178,7 @@ export const installTrackHeaderMenu = (service: StudioService,
         MenuItem.default({
             label: tr("Delete '{0}'", audioUnitBoxAdapter.input.label.unwrapOrElse(tr("No Input"))),
             selectable: !audioUnitBoxAdapter.isOutput,
-            hidden: !isFrozen && optTrackBoxAdapter.nonEmpty() && audioUnitBoxAdapter.tracks.collection.size() === 1,
+            hidden: liteAudioMenu || (!isFrozen && optTrackBoxAdapter.nonEmpty() && audioUnitBoxAdapter.tracks.collection.size() === 1),
             separatorBefore: true
         }).setTriggerProcedure(guarded(() => deleteUnitWithMedia(project, audioUnitBoxAdapter))),
         MenuItem.default({
@@ -178,6 +186,6 @@ export const installTrackHeaderMenu = (service: StudioService,
             selectable: !audioUnitBoxAdapter.isOutput && !isFrozen,
             hidden: optTrackBoxAdapter.isEmpty()
         }).setTriggerProcedure(guarded(() => optTrackBoxAdapter.ifSome(track => deleteHeaderSelection(project,track)))),
-        DebugMenus.debugBox(audioUnitBoxAdapter.box)
+        ...(liteAudioMenu ? [] : [DebugMenus.debugBox(audioUnitBoxAdapter.box)])
     )
 }
