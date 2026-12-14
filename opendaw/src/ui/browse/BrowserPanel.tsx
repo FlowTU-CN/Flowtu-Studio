@@ -45,9 +45,9 @@ export const BrowserPanel = ({lifecycle, service}: Construct) => {
     }))
     const tabs: HTMLElement = (
         <RadioGroup lifecycle={lifecycle} elements={[
-            {value: BrowseScope.Presets, element: <span>Presets</span>},
-            {value: BrowseScope.Samples, element: <span>Samples</span>},
-            {value: BrowseScope.Soundfonts, element: <span>Soundfonts</span>}
+            {value: BrowseScope.Presets, element: <span data-i18n="">Presets</span>},
+            {value: BrowseScope.Samples, element: <span data-i18n="">Samples</span>},
+            {value: BrowseScope.Soundfonts, element: <span data-i18n="">Soundfonts</span>}
         ]} model={scope} style={{fontSize: "11px", columnGap: "8px", padding: "0.5em 0.75em"}}/>
     )
     TourAnchors.register(lifecycle, tabs, "presets", "samples", "soundfonts")

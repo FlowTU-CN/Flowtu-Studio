@@ -31,6 +31,7 @@ import {SearchInput} from "@/ui/components/SearchInput"
 import {installScrollbars} from "@/ui/components/Scrollbars"
 
 import {effectMenuLabel} from "@/ui/devices/effect-label"
+import {tr} from "@/flowtu/studio-language"
 
 const className = Html.adoptStyleSheet(css, "PresetBrowser")
 
@@ -80,6 +81,12 @@ export const PresetBrowser = ({lifecycle, service}: Construct) => {
                 || deviceKeyOf(entry).toLowerCase().includes(query)
         }
         tree.replaceChildren(
+            ...(stock && presets.cloudFailed.getValue() ? [
+                <div className="library-notice" role="status">
+                    <span data-i18n="">Online presets unavailable. Built-in devices are still available.</span>
+                    <button type="button" data-i18n="" onclick={() => void presets.loadCloudIndex()}>Retry</button>
+                </div>
+            ] : []),
             renderCategory({
                 presetService: presets, expandedKeys, allPresets, query, matches, filterActive, searching,
                 label: "Instruments",
@@ -117,19 +124,19 @@ export const PresetBrowser = ({lifecycle, service}: Construct) => {
     }
     const enforceAtLeastOne = (target: DefaultObservableValue<boolean>,
                                other: DefaultObservableValue<boolean>) => target.subscribe(() => {
-        if (!target.getValue() && !other.getValue()) {target.setValue(true)}
+        if (!target.getValue() && !other.getValue()) {other.setValue(true)}
     })
     const stockToggle: HTMLElement = (
         <Checkbox lifecycle={lifecycle}
                   model={showStock}
-                  appearance={{tooltip: "Show stock presets", activeColor: Colors.blue, framed: true, landscape: true}}>
+                  appearance={{tooltip: () => tr("Show stock presets"), activeColor: Colors.blue, framed: true, landscape: true}}>
             <Icon symbol={IconSymbol.CloudFolder}/>
         </Checkbox>
     )
     const userToggle: HTMLElement = (
         <Checkbox lifecycle={lifecycle}
                   model={showUser}
-                  appearance={{tooltip: "Show user presets", activeColor: Colors.blue, framed: true, landscape: true}}>
+                  appearance={{tooltip: () => tr("Show user presets"), activeColor: Colors.blue, framed: true, landscape: true}}>
             <Icon symbol={IconSymbol.UserFolder}/>
         </Checkbox>
     )
@@ -140,7 +147,8 @@ export const PresetBrowser = ({lifecycle, service}: Construct) => {
         showStock.subscribe(render),
         showUser.subscribe(render),
         userIndex.subscribe(render),
-        cloudIndex.subscribe(render)
+        cloudIndex.subscribe(render),
+        presets.cloudFailed.subscribe(render)
     )
     render()
     return (
@@ -178,7 +186,7 @@ const renderCategory = (args: RenderCategoryArgs): HTMLElement => {
         label, color, categoryKey, compoundLabel, compoundCategory, stockDevices, lifecycle
     } = args
     const section: HTMLElement = <section className="category" style={{"--color": color.toString()}}/>
-    section.appendChild(<h1>{label}</h1>)
+    section.appendChild(<h1 data-i18n="">{label}</h1>)
     const dropKind: Nullable<DeviceDropKind> = categoryKey === "audio-effect" || categoryKey === "midi-effect"
         ? categoryKey
         : null

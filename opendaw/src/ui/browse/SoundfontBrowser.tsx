@@ -6,7 +6,7 @@ import {SoundfontStorage} from "@opendaw/studio-core"
 import {OpenSoundfontAPI} from "@/opendaw-api"
 import {StudioService} from "@/service/StudioService.ts"
 import {SoundfontView} from "@/ui/browse/SoundfontView"
-import {AssetLocation} from "@/ui/browse/AssetLocation"
+import {defaultLibraryLocation} from "@/ui/browse/AssetLocation"
 import {HTMLSelection} from "@/ui/HTMLSelection"
 import {SoundfontSelection} from "@/ui/browse/SoundfontSelection"
 import {ResourceBrowser} from "@/ui/browse/ResourceBrowser"
@@ -31,7 +31,7 @@ type Construct = {
     fontSize?: string // em
 }
 
-const location = new DefaultObservableValue(AssetLocation.OpenDAW)
+const location = new DefaultObservableValue(defaultLibraryLocation)
 const expandedKeys = new Set<string>()
 
 export const SoundfontBrowser = ({lifecycle, service, background, fontSize}: Construct) => {
@@ -65,6 +65,7 @@ export const SoundfontBrowser = ({lifecycle, service, background, fontSize}: Con
         resolveEntryUuid: (soundfont: Soundfont) => soundfont.uuid,
         createSelection: (svc: StudioService, htmlSelection: HTMLSelection) => new SoundfontSelection(svc, htmlSelection),
         importSignal: "import-soundfont",
+        browse: () => service.soundfontService.browse(true),
         importFiles: files => service.soundfontService.importFiles(files)
     }
     return (

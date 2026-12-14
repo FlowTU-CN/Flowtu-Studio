@@ -6,7 +6,7 @@ import {SampleStorage} from "@opendaw/studio-core"
 import {OpenSampleAPI} from "@/opendaw-api"
 import {StudioService} from "@/service/StudioService.ts"
 import {SampleView} from "@/ui/browse/SampleView"
-import {AssetLocation} from "@/ui/browse/AssetLocation"
+import {defaultLibraryLocation} from "@/ui/browse/AssetLocation"
 import {HTMLSelection} from "@/ui/HTMLSelection"
 import {SampleSelection} from "@/ui/browse/SampleSelection"
 import {NumberInput} from "@/ui/components/NumberInput"
@@ -17,6 +17,7 @@ import {ResourceBrowserConfig} from "@/ui/browse/ResourceBrowserConfig"
 import {ResourceFolder} from "@/ui/browse/ResourceFolder"
 import {LocalTree} from "@/ui/browse/LocalTree"
 import {StorageInspector} from "@/storage/StorageInspector"
+import {tr, watchStudioLanguage} from "@/flowtu/studio-language"
 
 const className = Html.adoptStyleSheet(css, "Samples")
 
@@ -33,7 +34,7 @@ type Construct = {
     fontSize?: string // em
 }
 
-const location = new DefaultObservableValue(AssetLocation.OpenDAW)
+const location = new DefaultObservableValue(defaultLibraryLocation)
 const expandedKeys = new Set<string>()
 
 export const SampleBrowser = ({lifecycle, service, background, fontSize}: Construct) => {
@@ -47,7 +48,7 @@ export const SampleBrowser = ({lifecycle, service, background, fontSize}: Constr
         name: "samples",
         headers: [
             {label: "Name"},
-            {label: "Bpm", align: "right"},
+            {label: "BPM", align: "right"},
             {label: "Sec", align: "right"}
         ],
         // Structure comes from the published index and nowhere else.
@@ -79,17 +80,20 @@ export const SampleBrowser = ({lifecycle, service, background, fontSize}: Constr
         resolveEntryUuid: (sample: Sample) => sample.uuid,
         createSelection: (svc: StudioService, htmlSelection: HTMLSelection) => new SampleSelection(svc, htmlSelection),
         importSignal: "import-sample",
+        browse: () => service.sampleService.browse(true),
         importFiles: files => service.sampleService.importFiles(files),
         footer: ({lifecycle: footerLifecycle}) => (
             <div className="footer">
                 <LocalLink href="/storage" className="stored">
-                    <span onInit={element => footerLifecycle.own(storedSize.catchupAndSubscribe(option =>
-                        element.textContent = option.match({
-                            none: () => "Storage",
-                            some: size => `Stored samples: ${Bytes.toString(size)}`
-                        })))}/>
+                    <span onInit={element => {
+                        const update = () => element.textContent = storedSize.match({
+                            none: () => tr("Storage"),
+                            some: size => tr("Stored samples: {0}", Bytes.toString(size))
+                        })
+                        footerLifecycle.ownAll(storedSize.catchupAndSubscribe(update), {terminate: watchStudioLanguage(update)})
+                    }}/>
                 </LocalLink>
-                <label>Volume:</label>
+                <label data-i18n="">Volume</label>
                 <NumberInput lifecycle={footerLifecycle} maxChars={3} step={1} model={linearVolume}/>
                 <label>dB</label>
             </div>

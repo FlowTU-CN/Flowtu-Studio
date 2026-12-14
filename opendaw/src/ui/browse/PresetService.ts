@@ -41,6 +41,7 @@ import {AnyDragData} from "@/ui/AnyDragData"
 import {PresetDialogs} from "@/ui/browse/PresetDialogs"
 import {PresetApplication} from "@/ui/browse/PresetApplication"
 import {clearAudioRange} from "@/flowtu/timeline-selection"
+import {tr} from "@/flowtu/studio-language"
 import type {StudioService} from "@/service/StudioService"
 
 export type PresetCategoryKey = "instrument" | "audio-effect" | "midi-effect"
@@ -85,20 +86,30 @@ const identityOf = (entry: PresetEntry): PresetIdentity => `${entry.source}:${en
 
 export class PresetService {
     readonly #cloudIndex = new DefaultObservableValue<ReadonlyArray<PresetMeta>>([])
+    readonly #cloudFailed = new DefaultObservableValue(false)
     readonly #cloudReady: Promise<void>
     readonly #cursors = new Map<string, PresetIdentity>()
 
     constructor(readonly service: StudioService) {
         PresetStorage.readIndex().catch(reason => console.warn("PresetStorage.readIndex failed", reason))
-        this.#cloudReady = OpenPresetAPI.get().list().then(
-            value => {this.#cloudIndex.setValue(value)},
-            reason => {console.warn("OpenPresetAPI.list failed", reason)})
+        this.#cloudReady = this.loadCloudIndex()
+    }
+
+    async loadCloudIndex(): Promise<void> {
+        this.#cloudFailed.setValue(false)
+        const result = await Promises.tryCatch(OpenPresetAPI.get().readIndex())
+        if (result.status === "rejected") {
+            console.warn("Failed to load online presets", result.error)
+            this.#cloudFailed.setValue(true)
+            return
+        }
+        this.#cloudIndex.setValue(result.value)
     }
 
     get project(): Project {return this.service.project}
 
-    // Live observable of cloud presets (populated once OpenPresetAPI.list resolves).
     get cloudIndex(): ObservableValue<ReadonlyArray<PresetMeta>> {return this.#cloudIndex}
+    get cloudFailed(): ObservableValue<boolean> {return this.#cloudFailed}
 
     // Live observable of user presets (delegates to PresetStorage's singleton).
     get userIndex(): ObservableValue<ReadonlyArray<PresetMeta>> {return PresetStorage.observable()}
@@ -294,6 +305,7 @@ export class PresetService {
         clearAudioRange(project)
         project.timelineFocus.focusTrack(track)
         this.service.timeline.revealTrack.notify(track)
+        RuntimeNotifier.notify({message: tr("Track added to the timeline."), icon: "Checkbox"})
     }
 
     createEffect(kind: PresetEffectKind, key: string): void {
@@ -301,7 +313,7 @@ export class PresetService {
         const audioUnitOption = this.project.userEditingManager.audioUnit.get()
         if (audioUnitOption.isEmpty()) {
             RuntimeNotifier.notify({
-                message: "Create an instrument or select an audio-bus first.",
+                message: tr("Select a track or bus first."),
                 icon: "Info"
             })
             return
@@ -311,15 +323,18 @@ export class PresetService {
             const accepts = kind === "audio-effect" ? "audio" : kind === "midi-effect" ? "midi" : panic(`Unknown ${kind}`)
             if (!DeviceHost.takesEffect(deviceHost, accepts)) {
                 RuntimeNotifier.notify({
-                    message: accepts === "midi"
-                        ? "The selected target does not accept midi effects."
-                        : "The selected target does not accept audio effects.",
+                    message: tr(accepts === "midi"
+                        ? "The selected target does not accept MIDI effects."
+                        : "The selected target does not accept audio effects."),
                     icon: "Info"
                 })
                 return
             }
             const field = DeviceHost.chainFieldOf(deviceHost, accepts).unwrap(`${accepts} chain`)
-            this.project.editing.modify(() => factory.create(this.project, field, field.pointerHub.incoming().length))
+            const created = this.project.editing.modify(() => factory.create(this.project, field, field.pointerHub.incoming().length))
+            if (created.nonEmpty()) {
+                RuntimeNotifier.notify({message: tr("Effect added."), icon: "Checkbox"})
+            }
         })
     }
 
@@ -879,7 +894,7 @@ export class PresetService {
                 : PresetApplication.createNewAudioUnitFromInstrument(project, entry.uuid, entry.device, entry.source))
             if (result.status === "rejected") {
                 console.warn(result.error)
-                RuntimeNotifier.notify({message: "Cannot load preset.", icon: "Warning"})
+                RuntimeNotifier.notify({message: tr("Cannot load preset."), icon: "Warning"})
             } else {
                 this.#revealCreatedUnit(project, result.value)
             }
@@ -890,12 +905,12 @@ export class PresetService {
             const loaded = await Promises.tryCatch(PresetApplication.loadBytes(entry.uuid, entry.source))
             if (loaded.status === "rejected") {
                 console.warn(loaded.error)
-                RuntimeNotifier.notify({message: "Cannot load preset.", icon: "Warning"})
+                RuntimeNotifier.notify({message: tr("Cannot load preset."), icon: "Warning"})
                 return
             }
             const editing = this.project.userEditingManager.audioUnit.get()
             if (editing.isEmpty()) {
-                RuntimeNotifier.notify({message: "Please select an audio unit first.", icon: "Info"})
+                RuntimeNotifier.notify({message: tr("Select a track or bus first."), icon: "Info"})
                 return
             }
             const host = this.project.boxAdapters.adapterFor(editing.unwrap().box, Devices.isHost)
@@ -903,9 +918,9 @@ export class PresetService {
             const accepts = isMidi ? "midi" : "audio"
             if (!DeviceHost.takesEffect(host, accepts)) {
                 RuntimeNotifier.notify({
-                    message: isMidi
-                        ? "The selected target does not accept MIDI."
-                        : "The selected target does not accept audio effects.",
+                    message: tr(isMidi
+                        ? "The selected target does not accept MIDI effects."
+                        : "The selected target does not accept audio effects."),
                     icon: "Info"
                 })
                 return
@@ -917,7 +932,9 @@ export class PresetService {
                 const attempt = PresetDecoder.insertEffectChain(
                     loaded.value, field, insertIndex, chainKind)
                 if (attempt.isFailure()) {
-                    RuntimeNotifier.notify({message: "Cannot apply preset.", icon: "Warning"})
+                    RuntimeNotifier.notify({message: tr("Cannot apply preset."), icon: "Warning"})
+                } else {
+                    RuntimeNotifier.notify({message: tr("Effect added."), icon: "Checkbox"})
                 }
             })
             this.project.loadScriptDevices()

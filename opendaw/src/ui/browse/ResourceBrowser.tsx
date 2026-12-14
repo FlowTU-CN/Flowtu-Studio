@@ -15,7 +15,6 @@ import {
     Procedure,
     RuntimeSignal,
     StringComparator,
-    Strings,
     Terminable,
     Terminator,
     UUID
@@ -41,6 +40,7 @@ import {ResourceMenus} from "@/ui/browse/ResourceMenus"
 import {DragAndDrop} from "@/ui/DragAndDrop"
 import {AnyDragData} from "@/ui/AnyDragData"
 import {Surface} from "@/ui/surface/Surface"
+import {tr} from "@/flowtu/studio-language"
 
 type Construct<T> = {
     lifecycle: Lifecycle
@@ -66,9 +66,8 @@ export const ResourceBrowser = <T, >({
                                          fontSize,
                                          location
                                      }: Construct<T>) => {
-    const entries: HTMLElement = (
-        <div className="scrollable" onConnect={scrollable => lifecycle.own(installScrollbars(scrollable))}/>
-    )
+    const entries: HTMLElement = <div className="scrollable"/>
+    lifecycle.own(installScrollbars(entries))
     const selection = lifecycle.own(new HTMLSelection(entries))
     const resourceSelection = config.createSelection(service, selection)
     const loaded = new MutableObservableOption<LocalTree<T>>()
@@ -94,10 +93,8 @@ export const ResourceBrowser = <T, >({
     const reload = Inject.ref<HotspotUpdater>()
     const filter = new DefaultObservableValue("")
     const importing = new DefaultObservableValue(false)
-    const debounceSetLocation = Runtime.debounce(() => {
-        location.setValue(AssetLocation.Local)
-        reload.get().update()
-    }, 500)
+    let generation = 0
+    let onlineUnavailable = false
     const searchInput: HTMLElement = <SearchInput lifecycle={lifecycle} model={filter} style={{gridColumn: "1 / -1"}}/>
     const element: Element = (
         <div className={Html.buildClassList(className, background && "background")} tabIndex={-1} style={{fontSize}}>
@@ -106,33 +103,40 @@ export const ResourceBrowser = <T, >({
                     {
                         value: AssetLocation.OpenDAW,
                         element: <Icon symbol={IconSymbol.CloudFolder}/>,
-                        tooltip: `Online ${config.name.toLowerCase()}`
+                        tooltip: () => tr("Online library")
                     },
                     {
                         value: AssetLocation.Local,
                         element: <Icon symbol={IconSymbol.UserFolder}/>,
-                        tooltip: `Locally stored ${config.name.toLowerCase()}`
+                        tooltip: () => tr("Local library")
                     }
                 ]} appearance={{framed: true, landscape: true}}/>
                 {searchInput}
             </div>
             <header>
                 {config.headers.map(header => (
-                    <span className={header.align === "right" ? "right" : undefined}>
+                    <span data-i18n="" className={header.align === "right" ? "right" : undefined}>
                         {header.label}
                     </span>
                 ))}
             </header>
             <div className="content">
                 <Hotspot ref={reload} render={() => {
+                    // Await can settle after switching sources or tabs. Its old result must
+                    // never move the shared list out of the current view or replace its tree.
+                    const request = ++generation
+                    const localSource = location.getValue() === AssetLocation.Local
+                    if (!localSource) {onlineUnavailable = false}
                     config.onReload?.()
                     entriesLifeSpan.terminate()
                     renderLifeSpan.terminate()
+                    entries.replaceChildren()
+                    selection.clear()
+                    loaded.clear()
                     return (
                         <Await
                             factory={async (): Promise<Loaded<T>> => {
-                                loaded.clear()
-                                if (location.getValue() !== AssetLocation.Local) {
+                                if (!localSource) {
                                     return {root: await config.fetchOnline(), tree: Option.None}
                                 }
                                 const items = await config.fetchLocal()
@@ -141,17 +145,33 @@ export const ResourceBrowser = <T, >({
                                     return {root: {name: "", folders: [], items}, tree: Option.None}
                                 }
                                 const tree = await fetchLocalTree()
-                                loaded.wrap(tree)
                                 return {root: tree.assemble(items, config.resolveEntryName), tree: Option.wrap(tree)}
                             }}
                             loading={() => (<div><ThreeDots/></div>)}
-                            failure={({reason, retry}) => (
-                                <div className="error" onclick={retry}>
-                                    {reason instanceof DOMException ? reason.name : String(reason)}
-                                </div>
-                            )}
+                            failure={({reason, retry}) => {
+                                if (request !== generation) {return null}
+                                console.warn(`Cannot load ${localSource ? "local" : "online"} ${config.name}`, reason)
+                                if (!localSource) {
+                                    onlineUnavailable = true
+                                    location.setValue(AssetLocation.Local)
+                                    return null
+                                }
+                                return (
+                                    <div className="library-notice" role="status">
+                                        <span data-i18n="">Could not read the local library.</span>
+                                        <button type="button" data-i18n="" onclick={retry}>Retry</button>
+                                    </div>
+                                )
+                            }}
                             success={({root, tree}) => {
-                                const refresh = () => reload.get().update()
+                                if (request !== generation) {return null}
+                                tree.ifSome(local => loaded.wrap(local))
+                                const refresh = () => {if (request === generation) {reload.get().update()}}
+                                const debounceSetLocation = Runtime.debounce(() => {
+                                    if (request !== generation) {return}
+                                    if (localSource) {refresh()} else {location.setValue(AssetLocation.Local)}
+                                }, 500)
+                                const empty = ResourceFolder.countItems(root) === 0
                                 // The whole selection when the dragged row belongs to it, that row otherwise.
                                 const draggedUuids = (data: AnyDragData): ReadonlyArray<UUID.String> => {
                                     const uuid = dragUuid(data)
@@ -206,7 +226,7 @@ export const ResourceBrowser = <T, >({
                                         drop: event => {
                                             event.stopPropagation()
                                             Surface.get(target).toast(
-                                                `${Strings.capitalize(config.name)} can only be stored in the user folder`,
+                                                tr("Switch to the local library to import files."),
                                                 IconSymbol.UserFolder)
                                         },
                                         enter: EmptyProcedure,
@@ -247,9 +267,9 @@ export const ResourceBrowser = <T, >({
                                 const renderContent = (folder: ResourceFolder<T>, path: string, depth: number): Array<HTMLElement> => [
                                     ...folder.folders.map(sub => {
                                         const subPath = LocalTree.path(path, sub.name)
-                                        const isTrash = subPath === LocalTree.TrashName
+                                        const isTrash = localSource && subPath === LocalTree.TrashName
                                         return ResourceFolderItem({
-                                            label: sub.name,
+                                            label: isTrash ? tr("Trash") : sub.name,
                                             symbols: isTrash ? [IconSymbol.FolderTrash, IconSymbol.FolderTrash] : undefined,
                                             count: ResourceFolder.countItems(sub),
                                             depth,
@@ -295,16 +315,35 @@ export const ResourceBrowser = <T, >({
                                             }))
                                     })
                                     const query = filter.getValue().toLowerCase()
-                                    replaceChildren(entries, query.length === 0
-                                        ? renderContent(root, "", 0)
-                                        : renderSearch(query))
+                                    const rows = query.length === 0 ? renderContent(root, "", 0) : renderSearch(query)
+                                    if (empty && localSource && query.length === 0) {
+                                        rows.unshift(
+                                            <div className="library-notice">
+                                                <span data-i18n="">{config.dragType === "sample"
+                                                    ? "Drop audio files here or import them."
+                                                    : "Drop SF2 files here or import them."}</span>
+                                                <button type="button" data-i18n="" onclick={() => void config.browse()}>Import</button>
+                                            </div>
+                                        )
+                                    } else if (rows.length === 0) {
+                                        rows.push(<div className="library-notice" data-i18n="">No matching media.</div>)
+                                    }
+                                    if (onlineUnavailable) {
+                                        rows.unshift(
+                                            <div className="library-notice" role="status">
+                                                <span data-i18n="">Online library unavailable. Showing local files.</span>
+                                                <button type="button" data-i18n=""
+                                                        onclick={() => location.setValue(AssetLocation.OpenDAW)}>Retry</button>
+                                            </div>
+                                        )
+                                    }
+                                    replaceChildren(entries, rows)
                                 }
                                 renderLifeSpan.ownAll(
                                     filter.catchupAndSubscribe(update),
                                     service.subscribeSignal(() => {
                                         if (!importing.getValue()) {debounceSetLocation()}
                                     }, config.importSignal))
-                                searchInput.focus()
                                 return entries
                             }}/>
                     )
@@ -317,7 +356,7 @@ export const ResourceBrowser = <T, >({
     lifecycle.ownAll(
         location.subscribe(() => reload.get().update()),
         RuntimeSignal.subscribe(signal => signal === ProjectSignals.StorageUpdated && reload.get().update()),
-        {terminate: () => config.onTerminate?.()},
+        {terminate: () => {generation++; config.onTerminate?.()}},
         Events.subscribe(element, "keydown", async event => {
             if (Events.isTextInput(event.target)) {return}
             if (Keyboard.isDelete(event) && location.getValue() === AssetLocation.Local) {

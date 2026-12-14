@@ -66,6 +66,33 @@ Samples (GC)|采样（回收）|Muestras (GC)|Amostras (GC)|サンプル（GC）
 Build Version|构建版本|Versión de compilación|Versão da compilação|ビルドバージョン|빌드 버전
 Build Time|构建时间|Fecha de compilación|Data da compilação|ビルド日時|빌드 시간
 Sounds & Effects|音色与效果|Sonidos y efectos|Sons e efeitos|サウンドとエフェクト|사운드 및 이펙트
+Soundfonts|音色库|Fuentes de sonido|Bancos de som|サウンドフォント|사운드폰트
+Audio Effects|音频效果|Efectos de audio|Efeitos de áudio|オーディオエフェクト|오디오 이펙트
+MIDI Effects|MIDI 效果|Efectos MIDI|Efeitos MIDI|MIDI エフェクト|MIDI 이펙트
+Show stock presets|显示在线预设|Mostrar preajustes en línea|Mostrar predefinições online|オンラインプリセットを表示|온라인 프리셋 표시
+Show user presets|显示用户预设|Mostrar preajustes de usuario|Mostrar predefinições do usuário|ユーザープリセットを表示|사용자 프리셋 표시
+Online library|在线资源库|Biblioteca en línea|Biblioteca online|オンラインライブラリ|온라인 라이브러리
+Local library|本地资源库|Biblioteca local|Biblioteca local|ローカルライブラリ|로컬 라이브러리
+Switch to the local library to import files.|请切换到本地资源库导入文件。|Cambia a la biblioteca local para importar archivos.|Mude para a biblioteca local para importar arquivos.|ファイルを読み込むにはローカルライブラリに切り替えてください。|파일을 가져오려면 로컬 라이브러리로 전환하세요.
+Trash|回收站|Papelera|Lixeira|ゴミ箱|휴지통
+Storage|存储空间|Almacenamiento|Armazenamento|ストレージ|저장 공간
+Stored samples: {0}|采样占用 {0}|Muestras guardadas: {0}|Amostras salvas: {0}|保存済みサンプル: {0}|저장된 샘플: {0}
+Retry|重试|Reintentar|Tentar novamente|再試行|다시 시도
+Online library unavailable. Showing local files.|在线资源库暂不可用，已切换到本地文件。|Biblioteca en línea no disponible. Se muestran los archivos locales.|Biblioteca online indisponível. Exibindo arquivos locais.|オンラインライブラリに接続できないため、ローカルファイルを表示しています。|온라인 라이브러리를 사용할 수 없어 로컬 파일을 표시합니다.
+Online presets unavailable. Built-in devices are still available.|在线预设暂不可用，仍可使用内置乐器和效果器。|Preajustes en línea no disponibles. Puedes usar los dispositivos integrados.|Predefinições online indisponíveis. Use os dispositivos integrados.|オンラインプリセットは利用できません。内蔵デバイスは使えます。|온라인 프리셋을 사용할 수 없습니다. 내장 장비는 사용할 수 있습니다.
+Could not read the local library.|无法读取本地资源库。|No se pudo leer la biblioteca local.|Não foi possível ler a biblioteca local.|ローカルライブラリを読み込めませんでした。|로컬 라이브러리를 읽을 수 없습니다.
+Drop audio files here or import them.|将音频文件拖到这里，或点击导入。|Arrastra archivos de audio aquí o impórtalos.|Arraste arquivos de áudio para cá ou importe-os.|オーディオファイルをここにドロップするか、読み込んでください。|오디오 파일을 여기에 놓거나 가져오세요.
+Drop SF2 files here or import them.|将 SF2 音色文件拖到这里，或点击导入。|Arrastra archivos SF2 aquí o impórtalos.|Arraste arquivos SF2 para cá ou importe-os.|SF2 ファイルをここにドロップするか、読み込んでください。|SF2 파일을 여기에 놓거나 가져오세요.
+Size|大小|Tamaño|Tamanho|サイズ|크기
+Sec|秒|Seg|Seg|秒|초
+Track added to the timeline.|已在时间线添加轨道。|Pista añadida a la línea de tiempo.|Faixa adicionada à linha do tempo.|タイムラインにトラックを追加しました。|타임라인에 트랙을 추가했습니다.
+Effect added.|已添加效果器。|Efecto añadido.|Efeito adicionado.|エフェクトを追加しました。|이펙트를 추가했습니다.
+Select a track or bus first.|请先选择音轨或总线。|Selecciona una pista o un bus.|Selecione uma faixa ou um barramento.|先にトラックまたはバスを選択してください。|먼저 트랙이나 버스를 선택하세요.
+The selected target does not accept MIDI effects.|当前位置不支持 MIDI 效果器。|El destino seleccionado no admite efectos MIDI.|O destino selecionado não aceita efeitos MIDI.|選択した対象は MIDI エフェクトに対応していません。|선택한 대상은 MIDI 이펙트를 지원하지 않습니다.
+The selected target does not accept audio effects.|当前位置不支持音频效果器。|El destino seleccionado no admite efectos de audio.|O destino selecionado não aceita efeitos de áudio.|選択した対象はオーディオエフェクトに対応していません。|선택한 대상은 오디오 이펙트를 지원하지 않습니다.
+Downloading preset…|正在下载预设…|Descargando preajuste…|Baixando predefinição…|プリセットをダウンロード中…|프리셋 다운로드 중…
+Cannot load preset.|无法加载预设。|No se puede cargar el preajuste.|Não foi possível carregar a predefinição.|プリセットを読み込めません。|프리셋을 불러올 수 없습니다.
+Cannot apply preset.|无法应用预设。|No se puede aplicar el preajuste.|Não foi possível aplicar a predefinição.|プリセットを適用できません。|프리셋을 적용할 수 없습니다.
 Notepad|记事本|Bloc de notas|Bloco de notas|メモ帳|메모장
 Project Info|工程信息|Información del proyecto|Informações do projeto|プロジェクト情報|프로젝트 정보
 Analysis|分析|Análisis|Análise|解析|분석

@@ -3,6 +3,7 @@ import {InstrumentFactories, PresetDecoder} from "@opendaw/studio-adapters"
 import {PresetSource, PresetStorage, Project} from "@opendaw/studio-core"
 import {OpenPresetAPI} from "@/opendaw-api"
 import type {AudioUnitBox} from "@opendaw/studio-boxes"
+import {tr} from "@/flowtu/studio-language"
 
 export namespace PresetApplication {
     export const loadBytes = (uuid: UUID.String, source: PresetSource): Promise<ArrayBuffer> => {
@@ -10,7 +11,7 @@ export namespace PresetApplication {
         const progress = new DefaultObservableValue(0.0)
         const controller = new AbortController()
         const dialog = RuntimeNotifier.progress({
-            headline: "Downloading Preset",
+            headline: tr("Downloading preset…"),
             progress,
             cancel: () => controller.abort()
         })
@@ -50,7 +51,7 @@ export namespace PresetApplication {
                 bytes, product.audioUnitBox,
                 {keepMIDIEffects: true, keepAudioEffects: true})
             if (attempt.isFailure()) {
-                RuntimeNotifier.notify({message: "Cannot apply preset.", icon: "Warning"})
+                RuntimeNotifier.notify({message: tr("Cannot apply preset."), icon: "Warning"})
             }
             return product.audioUnitBox
         }).unwrapOrUndefined()

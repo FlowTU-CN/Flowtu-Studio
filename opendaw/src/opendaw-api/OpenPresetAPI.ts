@@ -17,20 +17,20 @@ export class OpenPresetAPI {
 
     private constructor() {}
 
-    @Lazy
-    async list(): Promise<ReadonlyArray<PresetMeta>> {
+    // Share successful and in-flight reads. A failed request must remain retryable in the browser.
+    readonly readIndex = Promises.memoizeAsync(async (): Promise<ReadonlyArray<PresetMeta>> => {
         const url = `${OpenPresetAPI.FileRoot}/index.json`
-        const result = await Promises.tryCatch(fetchIndex(url, libraryRequest))
-        if (result.status === "rejected") {
-            console.warn("OpenPresetAPI.list fetch failed", url, result.error)
+        const index = await fetchIndex(url, libraryRequest)
+        if (!Array.isArray(index)) {throw new Error("Invalid preset catalogue")}
+        return index as ReadonlyArray<PresetMeta>
+    })
+
+    // FactoryCatalog must still resolve when the optional preset library is unavailable.
+    async list(): Promise<ReadonlyArray<PresetMeta>> {
+        return this.readIndex().catch(reason => {
+            console.warn("OpenPresetAPI.list failed", reason)
             return []
-        }
-        if (!Array.isArray(result.value)) {
-            console.warn("OpenPresetAPI.list unexpected payload", result.value)
-            return []
-        }
-        console.info(`OpenPresetAPI.list loaded ${result.value.length} cloud preset(s)`)
-        return result.value as ReadonlyArray<PresetMeta>
+        })
     }
 
     async load(uuid: UUID.Bytes,
