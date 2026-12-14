@@ -56,6 +56,8 @@
 .ft-score-left-views button{padding:3px 9px;color:#abc0d5;background:transparent;border:1px solid transparent;font-size:12px}
 .ft-score-left-views button[aria-pressed=true]{background:#243a4f;color:#eff8ff;border-color:#486781}
 .ft-score-collection,.ft-score-detail{display:flex;flex:1;flex-direction:column;gap:8px;min-height:0}
+.ft-score-collection > .ft-score-section-title { flex-wrap: wrap; }
+.ft-score-collection > .ft-score-section-title strong { white-space: nowrap; }
 .ft-score-detail{overflow:auto;scrollbar-width:thin;padding:1px 3px 8px 0}.ft-score-detail>*{flex:none}.ft-score-detail .ft-score-prompt-label{min-height:92px}
 .ft-score-detail .ft-score-range{grid-template-columns:1fr 1fr;padding:9px;border:1px solid #344a60;border-radius:8px;background:#142231}
 .ft-score-detail .ft-score-range button{display:block}
