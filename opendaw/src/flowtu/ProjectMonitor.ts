@@ -8,7 +8,7 @@ import {formatTimelineTime, getFrameRate} from './time-format'
 import {timeSettings} from './time-settings'
 import './project-monitor.css'
 
-const labels = {time:'Time', bars:'Bars / Beats', timecode:'Timecode', samples:'Samples', mixer:'Mixer', video:'Video'} as const
+const labels = {time:'Time', bars:'Bars / Beats', timecode:'Timecode', mixer:'Mixer', video:'Video'} as const
 type View = keyof typeof labels
 type NonVideoView = Exclude<View, 'video'>
 const preference = 'flowtu.studio.audioMonitor.view'
@@ -51,7 +51,7 @@ export function installProjectMonitor(stage: HTMLElement, service: StudioService
             if (desired) mixer.append(Mixer({lifecycle:mixerLife, service, compact:true, monitor:true}))
         }
         if (!visible || current === 'video' || current === 'mixer') return
-        const rate = service.audioContext.sampleRate, fps = getFrameRate(timeSettings.fps)
+        const fps = getFrameRate(timeSettings.fps)
         let primary = '—', secondary = ''
         if (project) {
             const tick = Math.max(0, timelinePosition(project)), seconds = project.tempoMap.ppqnToSeconds(tick)
@@ -59,8 +59,6 @@ export function installProjectMonitor(stage: HTMLElement, service: StudioService
                 const signature = project.timelineBoxAdapter.signatureTrack
                 const {bars, beats} = signature.toParts(tick)
                 primary = `${bars + 1} · ${beats + 1}`; secondary = signature.signatureAt(tick).join('/')
-            } else if (current === 'samples') {
-                primary = String(Math.round(seconds * rate)); secondary = `${rate / 1000} kHz`
             } else {
                 primary = formatTimelineTime(seconds, current, fps)
                 if (current === 'timecode') secondary = fps.label
