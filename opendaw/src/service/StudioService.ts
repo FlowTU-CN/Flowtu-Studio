@@ -25,6 +25,7 @@ import {populateStudioMenu} from "@/service/StudioMenu"
 import {installSharedLocators} from "@/flowtu/work-area"
 import {installPlaybackEnd} from "@/flowtu/playback-end"
 import {Snapping} from "@/ui/timeline/Snapping.ts"
+import {timeSettings} from "@/flowtu/time-settings"
 import {PanelContents} from "@/ui/workspace/PanelContents.tsx"
 import {createPanelFactory} from "@/ui/workspace/PanelFactory.tsx"
 import {SpotlightDataSupplier} from "@/ui/spotlight/SpotlightDataSupplier.ts"
@@ -96,6 +97,7 @@ range.maxUnits = PPQN.fromSignature(128, 1)
 range.showUnitInterval(0, PPQN.fromSignature(9, 1))
 
 const snapping = new Snapping(range)
+snapping.index = snapping.units.findIndex(unit => unit.name === (timeSettings.display === "time" ? "10 ms" : "1 frame"))
 
 // The offline analyzer (transient descriptors, tempo, material features) the core worker instantiates once.
 const STRETCH_WASM_URL = `${import.meta.env.BASE_URL}wasm-engine/wasm/stretch_wasm.wasm`

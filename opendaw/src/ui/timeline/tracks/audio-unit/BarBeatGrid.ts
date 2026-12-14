@@ -1,23 +1,26 @@
 import {Iterables, Lifecycle} from "@opendaw/lib-std"
-import {PPQN} from "@opendaw/lib-dsp"
+import {PPQN, type TempoMap} from "@opendaw/lib-dsp"
 import {SignatureTrackAdapter} from "@opendaw/studio-adapters"
 import {CanvasPainter, TimelineRange} from "@opendaw/studio-core"
+import type {Snapping} from "@/ui/timeline/Snapping"
 
-type Props = {lifecycle: Lifecycle, range: TimelineRange, signatureTrack: SignatureTrackAdapter}
+type Props = {lifecycle: Lifecycle, snapping: Snapping, tempoMap: TempoMap, signatureTrack: SignatureTrackAdapter}
 
 /** A single backdrop stays aligned underneath every arrangement lane, including empty space. */
-export const BarBeatGrid = ({lifecycle, range, signatureTrack}: Props) => {
+export const BarBeatGrid = ({lifecycle, snapping, tempoMap, signatureTrack}: Props) => {
+    const {range} = snapping
     const canvas = document.createElement("canvas")
     canvas.className = "bar-beat-grid"
     canvas.setAttribute("aria-hidden", "true")
-    const painter = lifecycle.own(new CanvasPainter(canvas, surface => renderBarBeatGrid(surface, range, signatureTrack)))
-    lifecycle.ownAll(range.subscribe(painter.requestUpdate), signatureTrack.subscribe(painter.requestUpdate))
+    const painter = lifecycle.own(new CanvasPainter(canvas, surface => renderBarBeatGrid(surface, range, signatureTrack, snapping)))
+    lifecycle.ownAll(range.subscribe(painter.requestUpdate), signatureTrack.subscribe(painter.requestUpdate),
+        snapping.subscribe(painter.requestUpdate), tempoMap.subscribe(painter.requestUpdate))
     return canvas
 }
 
 export function renderBarBeatGrid(
     {context, width, actualHeight, devicePixelRatio: dpr}: Pick<CanvasPainter, "context" | "width" | "actualHeight" | "devicePixelRatio">,
-    range: TimelineRange, signatureTrack: SignatureTrackAdapter
+    range: TimelineRange, signatureTrack: SignatureTrackAdapter, snapping?: Snapping
 ) {
     const scale = range.unitsPerPixel
     if (!(scale > 0 && Number.isFinite(scale))) {return}
@@ -51,5 +54,15 @@ export function renderBarBeatGrid(
                 context.fillRect(toX(tick), 0, dpr, actualHeight)
             }
         }
+    }
+    if (!snapping?.gridEnabled) {return}
+    context.fillStyle = "rgba(138, 202, 242, 0.42)"
+    // Only draw real snap points. Thin the lines at wide zoom levels to keep the lanes readable.
+    const minSpacing = 8 * scale
+    for (let pulse = snapping.ceil(left); pulse < right;) {
+        context.fillRect(toX(pulse), 0, dpr, actualHeight)
+        const next = snapping.ceil(pulse + minSpacing)
+        if (next <= pulse) {break}
+        pulse = next
     }
 }

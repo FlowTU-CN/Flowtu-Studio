@@ -66,16 +66,11 @@ export function createPrecisionTransport(service:StudioService,lifecycle:Lifecyc
         root.querySelectorAll<HTMLInputElement|HTMLButtonElement>('.transport-position,.frame-step').forEach(el=>el.disabled=profile.isEmpty())
         update()
     }))
-    let previousDisplay:TimeDisplayMode|undefined
     const unsubscribe=subscribeTimeSettings(()=>{
         display.value=timeSettings.display;selectFrameRate(fps,timeSettings.fps)
         settings.setLabel(display.selectedOptions[0].text)
         settings.trigger.title=`${display.selectedOptions[0].text} · ${fps.selectedOptions[0].text}`
         service.timeline.snapping.setFrameRate(getFrameRate(timeSettings.fps))
-        if(previousDisplay!==timeSettings.display){
-            service.timeline.snapping.index=service.timeline.snapping.units.findIndex(unit=>unit.name===(timeSettings.display==='time'?'10 ms':'1 frame'))
-            previousDisplay=timeSettings.display
-        }
         position.title=timeSettings.display==='time'?'HH:MM:SS.mmm or seconds; Enter to locate':timeSettings.display==='timecode'?'HH:MM:SS:FF · Non-drop-frame; Enter to locate':'HH:MM:SS.FF · Frames within the second. Enter to locate'
         position.value=format(seconds());error.hidden=true;position.removeAttribute('aria-invalid')
     })

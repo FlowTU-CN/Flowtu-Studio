@@ -175,6 +175,7 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
         button.onclick = () => {
             if (value !== 'edges' && snapping.unit.name === 'Off') snapping.index = snapping.units.findIndex(unit => unit.name === 'Smart')
             snapping.target = value
+            snapping.enabled = true
         }
         snapMenu.panel.append(button)
         return button
@@ -182,7 +183,10 @@ export function installEditingToolbar(service:StudioService,bar:HTMLElement) {
     const grid = document.createElement('select')
     grid.setAttribute('aria-label', 'Edit snap grid')
     snapping.units.forEach((unit, i) => grid.add(new Option(unit.name === 'Off' ? 'No grid' : unit.name, String(i))))
-    grid.onchange = () => {snapping.index = Number(grid.value)}
+    grid.onchange = () => {
+        snapping.index = Number(grid.value)
+        if (snapping.unit.name !== 'Off') snapping.enabled = true
+    }
     const gridLabel = document.createElement('label')
     gridLabel.className = 'toolbar-menu-field'
     gridLabel.append('Grid spacing', grid)

@@ -108,7 +108,8 @@ export const AudioUnitsTimeline = ({lifecycle, service}: Construct) => {
     }
     const element: HTMLElement = (
         <div className={className}>
-            <BarBeatGrid lifecycle={lifecycle} range={range} signatureTrack={service.project.timelineBoxAdapter.signatureTrack}/>
+            <BarBeatGrid lifecycle={lifecycle} snapping={service.timeline.snapping} tempoMap={service.project.tempoMap}
+                         signatureTrack={service.project.timelineBoxAdapter.signatureTrack}/>
             <HeadersArea lifecycle={lifecycle}
                          service={service}
                          manager={manager}

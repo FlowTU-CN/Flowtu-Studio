@@ -431,7 +431,7 @@ function mountTouchTimeline(service: StudioService, project: Project, timelineHe
     function snapped(project:Project, pulse:number) {
         const snapping=service.timeline.snapping
         if (!snapping.gridEnabled) return Math.round(pulse)
-        if (snapping.unit.timeGrid) return snapping.round(pulse)
+        if (snapping.unit.name !== 'Smart') return snapping.round(pulse)
         const interval = timeSettings.display === 'time' ? .01 : frameToSeconds(1,getFrameRate(timeSettings.fps))
         return snapTimePosition(project.tempoMap,pulse,interval,"round")
     }

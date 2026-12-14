@@ -76,15 +76,17 @@ assert.deepEqual(reopened.timelineBoxAdapter.signatureTrack.signatureAt(changeAt
 // A viewport beginning inside an odd bar must preserve the same shading and beat phase as the whole score.
 const {TimelineRange} = await import('@opendaw/studio-core')
 const {renderBarBeatGrid} = await import('../src/ui/timeline/tracks/audio-unit/BarBeatGrid')
+const {Snapping} = await import('../src/ui/timeline/Snapping')
+const {getFrameRate} = await import('../src/flowtu/time-format')
 const range = new TimelineRange()
 range.maxUnits = 16 * PPQN.Bar
 range.width = 850
 const eighth = PPQN.Quarter / 2
-const paintGrid = (start: number, end: number) => {
+const paintGrid = (start: number, end: number, snapping?: InstanceType<typeof Snapping>) => {
     range.showUnitInterval(start, end)
     const fills: {x: number, width: number}[] = []
     const context = {fillRect(x: number, _y: number, width: number) {fills.push({x, width})}} as CanvasRenderingContext2D
-    renderBarBeatGrid({context, width: range.width, actualHeight: 96, devicePixelRatio: 1}, range, meter)
+    renderBarBeatGrid({context, width: range.width, actualHeight: 96, devicePixelRatio: 1}, range, meter, snapping)
     return fills
 }
 const allBars = paintGrid(0, changeAt + 11 * eighth)
@@ -95,6 +97,30 @@ const partial = paintGrid(changeAt + 3 * eighth, changeAt + 7 * eighth)
 assert.ok(partial.some(rect => rect.x < 0 && rect.x + rect.width >= range.width - 1))
 assert.deepEqual(partial.filter(rect => rect.width === 1 && rect.x >= 0).map(rect => rect.x),
     [3, 4, 5, 6].map(beat => Math.floor(range.unitToX(changeAt + beat * eighth))))
+
+const snapping = new Snapping(range)
+const tempoBinding = snapping.registerTempoMap(curveMap)
+snapping.target = 'grid'
+snapping.index = snapping.units.findIndex(unit => unit.name === '1/16')
+const snapLines = (start: number, end: number) =>
+    paintGrid(start, end, snapping).slice(paintGrid(start, end).length).map(rect => rect.x)
+const firstBarGrid = snapLines(0, changeAt)
+assert.deepEqual(firstBarGrid, Array.from({length: 12}, (_, index) =>
+    Math.floor(range.unitToX(index * PPQN.Quarter / 4))))
+snapping.target = 'edges'
+assert.deepEqual(snapLines(0, changeAt), [])
+snapping.target = 'both'
+snapping.enabled = false
+assert.deepEqual(snapLines(0, changeAt), [])
+snapping.enabled = true
+snapping.index = snapping.units.findIndex(unit => unit.name === '1 frame')
+snapping.setFrameRate(getFrameRate('25'))
+const frameGrid = snapLines(0, curveMap.secondsToPPQN(.2) - 1)
+assert.deepEqual(frameGrid, [0, 1, 2, 3, 4].map(frame =>
+    Math.floor(range.unitToX(Math.round(curveMap.secondsToPPQN(frame / 25))))))
+tempoBinding.terminate()
+snapping.terminate()
+
 const {musicalRulerTicks} = await import('../src/ui/timeline/musical-ruler')
 range.showUnitInterval(0, changeAt + 11 * eighth)
 assert.equal(musicalRulerTicks(range, meter, 0).find(t => t.x === 0)?.label, '0')
