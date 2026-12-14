@@ -4,6 +4,7 @@ import type {StudioService} from '../service/StudioService'
 import {Mixer} from '../ui/mixer/Mixer'
 import {Terminator} from '@opendaw/lib-std'
 import {mountLiteEditTools} from './LiteEditTools'
+import {installLiteSidebarSplit} from './LiteSidebarSplit'
 
 const icons = {
     direction: '<path d="M4 6h16M4 12h16M4 18h16"/><path d="M8 3v6m8 0v6m-5 0v6" stroke-width="3"/>',
@@ -43,6 +44,7 @@ export function installLiteDesktop(root: HTMLElement, bar: HTMLElement, inspecto
     scenes.setAttribute('aria-controls',analysis.id)
     rail.append(direction, scenes, sheets)
     layout.prepend(rail)
+    const sidebarSplit = installLiteSidebarSplit(layout, rail)
     const detail = document.createElement('section')
     detail.className = 'ft-lite-native'
     detail.dataset.liteNativeEditor = ''
@@ -213,6 +215,7 @@ export function installLiteDesktop(root: HTMLElement, bar: HTMLElement, inspecto
             if (topline.parentElement!==root) topAnchor.after(topline)
             if (analysis.parentElement!==timeline) analysisAnchor.after(analysis)
         }
+        sidebarSplit.sync(enabled && !collapsed ? (left === 'analysis' ? analysis : inspector) : undefined)
     }
     function showPanel(value: LeftPanel) {
         if (value !== 'closed') previousLeft=value
@@ -229,6 +232,7 @@ export function installLiteDesktop(root: HTMLElement, bar: HTMLElement, inspecto
     const unlang = watchStudioLanguage(paint)
     return {activate(on:boolean){active=on;paint()}, dispose() {
         active=false;paint();panels.disconnect();media.removeEventListener('change',paint);unlang()
+        sidebarSplit.dispose()
         profileChanges.terminate();mixerLife.terminate();mixerToggle.remove();mixerBody.remove()
         heading.before(title);heading.remove();inspector.hidden=false
         rail.remove();detail.remove();editTools.remove();topAnchor.remove();analysisAnchor.remove()
