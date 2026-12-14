@@ -68,14 +68,14 @@ export const AudioUnitTrackHeader = ({lifecycle, service, trackManager, trackBox
     if (trackBoxAdapter.type === TrackType.Audio) {
         bindAnalysisContextMenu(lifecycle, labels, service, {track: trackBoxAdapter})
     }
-    const isLiteAudioMenu = () => trackBoxAdapter.type === TrackType.Audio
-        && nameLabel.closest(".ft-lite-native") !== null
+    // The timeline is reparented on mode changes. Resolve its menu at the time of the click.
+    const inLiteTimeline = () => nameLabel.closest(".ft-lite-native") !== null
     const populateTrackMenu = installTrackHeaderMenu(service, audioUnitBoxAdapter, Option.wrap(trackBoxAdapter), {
         rename: () => {
             const bounds = nameLabel.getBoundingClientRect()
             void rename({clientX: bounds.left, clientY: bounds.bottom})
         },
-        isLiteAudioMenu
+        isLiteAudioMenu: () => trackBoxAdapter.type === TrackType.Audio && inLiteTimeline()
     })
     const element: HTMLElement = (
         <div className={Html.buildClassList(TrackHeaderClassName, "is-primary")} tabindex={-1} data-flowtu-track-header="">
@@ -150,7 +150,7 @@ export const AudioUnitTrackHeader = ({lifecycle, service, trackManager, trackBox
         ? UUID.toString(trackBoxAdapter.uuid) : undefined
     lifecycle.ownAll(
         ContextMenu.subscribe(element, ({addItems, client}) => {
-            if (!isLiteAudioMenu()) return
+            if (!soundTrack || (isMidi && inLiteTimeline())) return
             const target = element.ownerDocument.elementFromPoint(client.clientX, client.clientY)
             if (!target || !element.contains(target) || labels.contains(target) || iconContainer.contains(target)
                 || target.closest('button, a[href], input, select, textarea, [role="button"], [role="slider"], [data-no-auto-scroll]')) return
