@@ -144,6 +144,7 @@ assert.equal(partAt(2,65),'start')
 assert.equal(partAt(8*Q/10-2,65),'complete')
 assert.equal(partAt(9*Q/10,65),'track')
 installRangeSelection(arrangement as never,{project,timeline:{snapping}} as never,capturing,range,manager as never,
+ region=>project.timelineFocus.focusRegion(region),
  {own:(resource:{terminate():void})=>{arrangementResources.push(resource)}} as never)
 const locations:number[]=[]
 const originalSeek = project.engine.setPosition

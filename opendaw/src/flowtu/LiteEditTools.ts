@@ -1,7 +1,7 @@
 import type {StudioService} from '../service/StudioService'
 import type {EditingTool} from './editing-state'
 import {getExplicitTimelineSelection} from './timeline-selection'
-import {toolKeyLabel, splitKeyLabel, keyProfile, onKeyProfileChange} from './tool-shortcuts'
+import {toolKeyLabel, onKeyProfileChange} from './tool-shortcuts'
 import {createToolbarMenu} from './ToolbarMenu'
 import {tr, watchStudioLanguage} from './studio-language'
 import {regionDuplicateShortcut} from '../ui/shortcuts/RegionsShortcuts'
@@ -12,7 +12,6 @@ const paths = {
     select:'M5 3l14 10-7 1-4 7z',
     undo:'M9 5 4 10l5 5M5 10h9a6 6 0 0 1 6 6v2',
     redo:'m15 5 5 5-5 5m4-5h-9a6 6 0 0 0-6 6v2',
-    split:'M7 5h-3v14h3m10-14h3v14h-3m-5-16v5m0 3v2m0 3v5',
     range:'M7 5H4v14h3M17 5h3v14h-3M9 12h6',
     trim:'M7 4v16M4 4h6M4 20h6m3-8h8m-3-3 3 3-3 3',
     stretch:'M3 5v14m18-14v14M5 12h14m-11-3-3 3 3 3m8-6 3 3-3 3',
@@ -71,13 +70,9 @@ export function mountLiteEditTools(service:StudioService, slot:HTMLElement, nati
     const mod=mac?'⌘':'Ctrl+'
     const mode=(id:EditingTool & Icon,label:string):Tool=>({icon:id,label,shortcut:()=>toolKeyLabel(id),
         target:()=>native.querySelector<HTMLButtonElement>('[data-tool="'+id+'"]')})
-    const splitLabel=()=>selection()?'Split Range':'Split at Cursor'
-    const split:Tool={icon:'split',label:'Split',target:()=>command(splitLabel()),
-        shortcut:()=>selection()&&keyProfile()==='flowtu'?'B':splitKeyLabel().replace('Cmd/Ctrl+',mod).replace('Alt/Opt+',mac?'⌥':'Alt+')}
     const fixed:Tool[]=[
         {icon:'undo',label:'Undo',shortcut:()=>mod+'Z',target:()=>command('Undo')},
         {icon:'redo',label:'Redo',shortcut:()=>mod+(mac?'⇧':'Shift+')+'Z',target:()=>command('Redo')},
-        split,
         {icon:'delete',label:'Delete',shortcut:()=>mac?'⌫':'Delete',target:()=>command(selection()?'Delete Range':'Delete')}
     ]
     const candidates:Tool[]=[
@@ -187,7 +182,7 @@ export function mountLiteEditTools(service:StudioService, slot:HTMLElement, nati
         }
         for(const [b,{tool,caption}] of bindings){
             const target=tool.target()
-            const label=tr(tool===split?splitLabel():tool.label)
+            const label=tr(tool.label)
             const key=tool.shortcut?.()
             const description=key?label+' · '+key:label
             if(b.title!==description){b.ariaLabel=b.title=description}
