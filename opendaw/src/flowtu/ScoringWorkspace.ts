@@ -64,7 +64,7 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
     root.className = 'ft-score'
     root.setAttribute('aria-label', 'Video scoring workspace')
     root.hidden = true
-    root.innerHTML = `<header class="ft-score-heading"><div><span class="ft-score-file">Import a reference video to begin</span></div><nav aria-label="Scoring workspace views"><button data-action="canvas">FlowDeck</button><button data-action="collapse" aria-expanded="true">Collapse</button></nav></header>
+    root.innerHTML = `<header class="ft-score-heading"><div><span class="ft-score-file">Import a reference video to begin</span></div><nav aria-label="Scoring workspace views"><button data-action="canvas">FlowDeck</button><button data-action="collapse" aria-controls="ft-score-monitor" aria-expanded="true">Collapse</button></nav></header>
       <div class="ft-score-body">
         <section class="ft-score-prompt ft-score-left">
           <nav class="ft-score-left-views" aria-label="Left pane"><button type="button" data-view="cues" aria-pressed="true">Cue sheet</button><button type="button" data-view="direction" aria-pressed="false">Music Creation</button></nav>
@@ -78,7 +78,7 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
           <p class="ft-score-caption">Generated audio is placed on a new track. Selected media is not sent as a reference.</p>
           <div class="ft-cloud-gen-host"></div></section>
         </section>
-        <section class="ft-score-monitor" aria-label="Reference video">
+        <section class="ft-score-monitor" id="ft-score-monitor" aria-label="Reference video">
           <div class="ft-score-stage" data-monitor-state="empty">
             <div class="ft-score-empty"><button data-action="import-video" class="ft-score-primary">Choose reference video</button></div>
             <div class="ft-score-detached"><small></small><span class="ft-score-readout" role="timer" aria-label="Project position" aria-live="off"></span></div>
@@ -149,14 +149,14 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
     let cueDeletion: HTMLDialogElement | undefined
     for (const [key, value] of Object.entries(tones)) tone.add(new Option(value.label, key))
     let state: ScoringState | undefined, stateSignature = '', videoSignature = '', selectedCue: string | undefined
-    let lastProject: unknown, active = false, collapsed = false, disposed = false
+    let lastProject: unknown, active = false, disposed = false
     const cueTime = (seconds: number) => formatTimelineTime(seconds, timeSettings.display, getFrameRate(timeSettings.fps))
     const tell = (message: string, error = false) => {status.textContent = message; status.dataset.error = String(error)}
     const run = (action: () => void) => {try {action()} catch (error) {tell(error instanceof Error ? error.message : String(error), true)}}
     const position = () => service.hasProfile ? service.project.tempoMap.ppqnToSeconds(timelinePosition(service.project)) : 0
     const updateClock = () => {
-        if (disposed || ((!active || collapsed) && players.size < 2)) return
-        projectMonitor.refresh(active && !collapsed)
+        if (disposed || ((!active || monitor.hidden) && players.size < 2)) return
+        projectMonitor.refresh(active && !monitor.hidden)
         const seconds = position()
         const contentEnd = service.hasProfile ? projectDurationSeconds(service.project) : 0
         const maximum = contentEnd > 0 ? contentEnd : 8
@@ -358,7 +358,6 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
         onStatus: (message,error) => tell(message,error)
     }, root.querySelector('.ft-cloud-gen-host')!)
     const selectCue = (id: string) => {
-        if (active && collapsed) open()
         refresh()
         const cue = state?.cues.find(item => item.id === id)
         if (!state || !cue) return
@@ -569,7 +568,7 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
     }
     const refresh = () => {
         if (disposed) return
-        projectMonitor.refresh(active && !collapsed)
+        projectMonitor.refresh(active && !monitor.hidden)
         refreshRetrieval()
         const external = api.isVideoWindowOpen(), info = api.getVideo()
         const monitorState = external ? 'clock' : info.name ? 'picture' : 'empty'
@@ -604,7 +603,7 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
             const output = project.rootBoxAdapter.audioUnits.adapters().find(unit => unit.isOutput)
             for (const player of players) player.levels(0, 0)
             const meter = output ? project.liveStreamReceiver.subscribeFloats(output.address, values => {
-                if ((active && !collapsed) || players.size > 1) {
+                if ((active && !monitor.hidden) || players.size > 1) {
                     for (const player of players) player.levels(values[0], values[1])
                 }
             }) : Terminable.Empty
@@ -612,7 +611,7 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
             updateSelection()
             takeChanges = Terminable.many(project.editing.subscribe(() => {dirtyTakes(); updateEmptyMonitor()}), project.tempoMap.subscribe(dirtyTakes),
                 subscribeTimelineSelection(project, updateSelection), subscribeTimelineRangeGesture(project, bounds => {
-                    if (!active || collapsed || leftView !== 'direction' || document.documentElement.classList.contains('ft-lite-open') || !deck.element.hidden) return
+                    if (!active || leftView !== 'direction' || document.documentElement.classList.contains('ft-lite-open') || !deck.element.hidden) return
                     run(() => commit(true,{start:project.tempoMap.ppqnToSeconds(bounds.start),end:project.tempoMap.ppqnToSeconds(bounds.end)}))
                 }), meter,
                 {terminate:subscribeScoringSelection(project,()=>{
@@ -634,7 +633,7 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
             }
             paintTakes()
         }
-        if (active && !collapsed) {
+        if (active) {
             deck.refreshPreview()
             if (mediaVisible) library.refreshPreview()
             else if (leftView === 'cues') paintPreview()
@@ -664,11 +663,19 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
         restoreBounds()
         scoringResize.fitVideo(info.url, info.width, info.height)
         videoSignature = signature
-        if (active && !collapsed) api.setVideoDock(stage)
+        if (active && !monitor.hidden) api.setVideoDock(stage)
+    }
+    function setMonitorCollapsed(collapsed: boolean) {
+        monitor.hidden = collapsed
+        root.classList.toggle('collapsed', collapsed)
+        const button = root.querySelector('[data-action=collapse]')!
+        button.textContent = collapsed ? 'Expand' : 'Collapse'
+        button.setAttribute('aria-expanded', String(!collapsed))
+        scoringResize.updateDividerLabel()
     }
     function open() {
-        active = true; collapsed = false; root.hidden = false; root.classList.remove('collapsed')
-        root.querySelector('[data-action=collapse]')!.textContent = 'Collapse'; root.querySelector('[data-action=collapse]')!.setAttribute('aria-expanded','true')
+        active = true; root.hidden = false
+        setMonitorCollapsed(false)
         document.documentElement.classList.add('ft-scoring-open', 'ft-video-mode')
         if (service.hasProfile) service.switchScreen('default')
         refreshVideo()
@@ -677,15 +684,12 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
     const actions: Record<string, () => void> = {
         'clear-reference': () => setReference(),
         'import-video': api.importVideo,
-        canvas: () => {if (collapsed) open(); deck.open(undefined, true)},
+        canvas: () => deck.open(undefined, true),
         direction: () => {chooseLeftView('direction'); prompt.focus()},
         collapse: () => {
-            collapsed = !collapsed
-            root.classList.toggle('collapsed', collapsed)
-            const button = root.querySelector('[data-action=collapse]')!
-            button.textContent = collapsed ? 'Expand' : 'Collapse'
-            button.setAttribute('aria-expanded', String(!collapsed))
-            api.setVideoDock(collapsed ? null : stage, collapsed)
+            setMonitorCollapsed(!monitor.hidden)
+            api.setVideoDock(monitor.hidden ? null : stage, monitor.hidden)
+            refresh()
         },
         play: () => {if (service.hasProfile) service.engine.isPlaying.getValue() ? service.engine.stop() : service.engine.play()},
         'cue-play': () => {const value = commit(); service.engine.stop(); seek(value.start); service.engine.play()},
@@ -797,7 +801,7 @@ export function installScoringWorkspace(api: ScoringWorkspaceAPI, bar: HTMLEleme
     }
     window.addEventListener('keydown', cueKeys, true)
     const timer = setInterval(refresh, 200)
-    return {setComposerActive:composer.setActive, showAssets() {if (collapsed) open(); library.refresh(); showMedia(true)}, markCueAtPlayhead: markCue, open, restoreMode, refreshVideo, attachTransport, dispose() {
+    return {setComposerActive:composer.setActive, showAssets() {library.refresh(); showMedia(true)}, markCueAtPlayhead: markCue, open, restoreMode, refreshVideo, attachTransport, dispose() {
         projectMonitor.dispose()
         cloudPanel?.dispose()
         retrievers.melodyArrangement.clear(); retrievers.emotionStyle.clear()

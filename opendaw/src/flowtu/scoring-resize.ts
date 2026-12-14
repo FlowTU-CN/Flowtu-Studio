@@ -31,8 +31,8 @@ export function installScoringResize(root: HTMLElement) {
     const side = (pane: HTMLElement, variable: string, direction = 1) => () => {
         const width = pane.offsetWidth
         const total = surface.clientWidth
-        const monitorMinimum = parseFloat(getComputedStyle(monitor).minWidth)
-        const max = width + monitor.offsetWidth - monitorMinimum
+        // With no monitor, the grid itself reserves space for the timeline.
+        const max = monitor.hidden ? total : width + monitor.offsetWidth - parseFloat(getComputedStyle(monitor).minWidth)
         return (delta: number) => {
             surface.style.setProperty(variable, `${100 * Math.min(max, width + direction * delta) / total}%`)
         }
@@ -97,6 +97,9 @@ export function installScoringResize(root: HTMLElement) {
     root.append(bottom.grip)
     const gestures = Terminable.many(left.drag, right.drag, toolboxDivider.drag, bottom.drag, cornerDrag)
     return {
+        updateDividerLabel() {
+            right.grip.title = right.grip.ariaLabel = monitor.hidden ? 'Resize scoring sidebar' : 'Resize cue results and video'
+        },
         fitVideo(url: string, width: number, height: number) {
             if (source !== url) {
                 source = url
