@@ -1,4 +1,5 @@
 import {ClipModifier} from "@/ui/timeline/tracks/audio-unit/clips/ClipModifier.ts"
+import {tr} from "@/flowtu/studio-language"
 import {Arrays, asDefined, clamp, int, isDefined, Option, panic, RuntimeNotifier, Selection, ValueAxis} from "@opendaw/lib-std"
 import {AnyClipBox, AnyClipBoxAdapter} from "@opendaw/studio-adapters"
 import {TracksManager} from "@/ui/timeline/tracks/audio-unit/TracksManager.ts"
@@ -130,7 +131,7 @@ export class ClipMoveModifier implements ClipModifier {
             return trackAdapter.accepts(adapter)
         })) {
             this.cancel()
-            RuntimeNotifier.notify({message: "Cannot move clip to different track type.", icon: "Info"})
+            RuntimeNotifier.notify({message: tr("Cannot move clip to different track type."), icon: "Info"})
             return
         }
         const occupied: ReadonlyArray<Array<true>> = Arrays.create(() => [], tracks.length)

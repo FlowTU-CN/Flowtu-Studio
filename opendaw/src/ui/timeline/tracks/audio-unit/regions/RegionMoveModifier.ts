@@ -1,6 +1,7 @@
 import {clipDragSnap} from "@/ui/timeline/AudioClipSnap"
 import {AudioRegionBoxAdapter} from "@opendaw/studio-adapters"
 import {moveIntoCrossfade, syncCrossfades} from "@/flowtu/crossfades"
+import {tr} from "@/flowtu/studio-language"
 import {Arrays, clamp, int, Option, RuntimeNotifier, Selection} from "@opendaw/lib-std"
 import {AnyLoopableRegionBoxAdapter, AnyRegionBoxAdapter, TrackBoxAdapter} from "@opendaw/studio-adapters"
 import {ppqn, RegionCollection} from "@opendaw/lib-dsp"
@@ -151,7 +152,7 @@ export class RegionMoveModifier implements RegionModifier {
             return trackAdapter.accepts(adapter)
         })) {
             this.cancel()
-            RuntimeNotifier.notify({message: "Cannot move region to different track type.", icon: "Info"})
+            RuntimeNotifier.notify({message: tr("Cannot move region to different track type."), icon: "Info"})
             return
         }
         const modifiedTracks: ReadonlyArray<TrackBoxAdapter> = Arrays.removeDuplicates(adapters

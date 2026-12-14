@@ -1,4 +1,6 @@
 export const editingMessages = `
+Cannot move region to different track type.|无法将片段移动到不同类型的轨道。|No se puede mover la región a una pista de otro tipo.|Não é possível mover a região para uma faixa de outro tipo.|異なる種類のトラックにリージョンを移動できません。|다른 유형의 트랙으로 리전을 이동할 수 없습니다.
+Cannot move clip to different track type.|无法将片段移动到不同类型的轨道。|No se puede mover el clip a una pista de otro tipo.|Não é possível mover o clipe para uma faixa de outro tipo.|異なる種類のトラックにクリップを移動できません。|다른 유형의 트랙으로 클립을 이동할 수 없습니다.
 Click to locate. Drag to select a time range.|单击定位，拖动选择时间范围。|Haz clic para localizar y arrastra para seleccionar un intervalo.|Clique para posicionar e arraste para selecionar um intervalo.|クリックで移動、ドラッグで時間範囲を選択します。|클릭으로 이동하고 드래그하여 시간 범위를 선택하세요.
 Click to locate. Drag to select a time range. Use the arrow keys to step.|单击定位，拖动选择时间范围，方向键可微调。|Haz clic para localizar, arrastra para seleccionar un intervalo y usa las flechas para ajustar.|Clique para posicionar, arraste para selecionar um intervalo e use as setas para ajustar.|クリックで移動、ドラッグで時間範囲を選択し、矢印キーで微調整します。|클릭으로 이동하고 드래그하여 범위를 선택하세요. 방향키로 미세 조절할 수 있습니다.
 Resize track height|调整轨道高度|Cambiar la altura de la pista|Ajustar a altura da faixa|トラックの高さを調整|트랙 높이 조절
