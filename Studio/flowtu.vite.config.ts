@@ -1,5 +1,5 @@
 import {videoBriefPlugin} from './server/video-brief.mjs'
-import {defineConfig} from 'vite'
+import {defineConfig, type Plugin} from 'vite'
 import {resolve, dirname} from 'node:path'
 import {readFileSync,writeFileSync,cpSync,mkdirSync} from 'node:fs'
 import {createRequire} from 'node:module'
@@ -21,9 +21,33 @@ cpSync('engine/engine.wasm', 'public/wasm-engine/wasm/engine.wasm')
 cpSync('engine/airwindows-LICENSE.txt','public/wasm-engine/airwindows-LICENSE.txt')
 buildOfflineWorker(wasmDist, import.meta.dirname)
 const uuid = 'flowtu-studio-independent-1.0'
+// Opt in only for local dev/preview. Production serves the API at the
+// platform gateway, ahead of the static site. Never embed a host or a token.
+function platformApi():Plugin {
+  const origin = process.env.STUDIO_API_ORIGIN
+  const prefix = '/api/e/me/studio/'
+  if (origin) {
+    const target = new URL(origin)
+    const local = ['localhost','127.0.0.1','[::1]'].includes(target.hostname)
+    if (target.origin !== origin.replace(/\/$/, '') ||
+        !(target.protocol === 'https:' || local && target.protocol === 'http:')) {
+      throw Error('STUDIO_API_ORIGIN must be a trusted HTTPS origin or a loopback HTTP origin')
+    }
+    const proxy = {[prefix]:{target:target.origin, changeOrigin:true, followRedirects:false}}
+    return {name:'studio-platform-api', apply:'serve', config:()=>({server:{proxy},preview:{proxy}})}
+  }
+  // Prevent Vite's SPA fallback from answering API requests with index.html.
+  function unavailable(server: {middlewares:import('vite').Connect.Server}) {
+    server.middlewares.use(prefix, (_req,res) => {
+      res.writeHead(503, {'Content-Type':'application/json','Cache-Control':'no-store'})
+      res.end(JSON.stringify({error:'未连接平台服务，请检查同源网关或 STUDIO_API_ORIGIN 配置。'}))
+    })
+  }
+  return {name:'studio-platform-api', apply:'serve', configureServer:unavailable, configurePreviewServer:unavailable}
+}
 writeFileSync('public/build-info.json', JSON.stringify({date:Date.now(),uuid,env:'development',studioVersion:'0.9'}))
 export default defineConfig({
-  plugins:[communityTemplatesPlugin(), studioModelsPlugin(), videoBriefPlugin(), studioRoomBridgePlugin(), studioRoomsPlugin(), musicPlugin(), studioAgentPlugin(), studioAnalysisPlugin(), {name:'external-optional-onnx-binary', generateBundle(_options, bundle) {
+  plugins:[platformApi(), communityTemplatesPlugin(), studioModelsPlugin(), videoBriefPlugin(), studioRoomBridgePlugin(), studioRoomsPlugin(), musicPlugin(), studioAgentPlugin(), studioAnalysisPlugin(), {name:'external-optional-onnx-binary', generateBundle(_options, bundle) {
     for (const name of Object.keys(bundle)) if (/ort-wasm.*\.wasm$/.test(name)) delete bundle[name]
   }}],
   define:{'import.meta.env.BUILD_UUID':JSON.stringify(uuid),'import.meta.env.FLOWTU_STANDALONE':'true'},
