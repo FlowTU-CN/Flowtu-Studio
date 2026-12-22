@@ -1,3 +1,4 @@
+import {readStudioJson, templatePath, StudioSessionError} from './studio-api.ts'
 import {MetaData} from '@opendaw/studio-adapters'
 import {PPQN} from '@opendaw/lib-dsp'
 import type {StudioService} from '../service/StudioService'
@@ -6,7 +7,7 @@ import {studioLanguage,watchStudioLanguage} from './studio-language'
 import {projectExtent} from './work-area'
 import {areaFrames,exportArea,exportTracks} from './work-area-render'
 import type {SimpleSelection} from './simple-types'
-import {authorRequest,communityText,isEntry,myTemplates,type Entry} from './community-access'
+import {authorRequest,endpoint,communityText,isEntry,myTemplates,type Entry} from './community-access'
 import {exportTemplateProject,templateLimit} from './TemplateProject'
 import './community-publish.css'
 
@@ -30,11 +31,12 @@ export function mountMyTemplates(element:HTMLElement):()=>void{
     }
     async function refresh(){
         const version=++revision,t=communityText(lang())
-        const data=await myTemplates(signal).catch(()=>undefined)
+        const data=await myTemplates(signal).catch(error=>error instanceof StudioSessionError?error:undefined)
         if(signal.aborted||version!==revision)return
         section.hidden=!data
         section.replaceChildren()
         if(!data)return
+        if(data instanceof StudioSessionError){section.textContent=t('login');return}
         const header=document.createElement('div'),title=document.createElement('strong'),list=document.createElement('div')
         title.textContent=t('templates')+' · '+data.items.length
         header.append(title,open(mine(),t('mine')+' ↗'))
@@ -58,8 +60,7 @@ export function mountMyTemplates(element:HTMLElement):()=>void{
 
 export function mountTemplatePanel(host:HTMLElement, service:StudioService, selected:()=>SimpleSelection, allowed:()=>boolean){
     const project=service.project, life=new AbortController()
-    let community=location.origin
-    const link=(id?:string)=>community+'/community.html?lang='+lang()+(id?'&template='+encodeURIComponent(id):'')
+    const link=(id?:string)=>location.origin+'/community.html?lang='+lang()+(id?'&template='+encodeURIComponent(id):'')
     const panel=document.createElement('div')
     panel.className='ft-publish'
     panel.innerHTML=`
@@ -143,10 +144,14 @@ export function mountTemplatePanel(host:HTMLElement, service:StudioService, sele
             if(!armed){armed=true;remove.textContent='确认撤下';return}
             remove.disabled=true
             try{
-                const r=await authorRequest('/'+item.id,{method:'DELETE',signal:life.signal})
+                const r=await authorRequest(templatePath(item.id),{method:'DELETE',signal:life.signal})
                 if(!r.ok)throw Error()
                 div.remove()
-            }catch{notice.textContent='撤下失败，请重试。';remove.disabled=false}
+            }catch(error){
+                if(error instanceof StudioSessionError){writer=false;state()}
+                notice.textContent=error instanceof StudioSessionError?text('login'):'撤下失败，请重试。'
+                remove.disabled=false
+            }
         }
         remove.onblur=()=>{armed=false;remove.textContent='撤下'}
         const details=document.createElement('small')
@@ -161,15 +166,20 @@ export function mountTemplatePanel(host:HTMLElement, service:StudioService, sele
         try{
             const data=await myTemplates(life.signal)
             if(serial!==update||life.signal.aborted)return
-            community=data?.origin??location.origin
             gallery.href=link()
             personal.hidden=!data
             writer=!!data
-            if(writer)find('.fp-network').textContent=community===location.origin?'当前为本机链接。':'链接可从公网访问。'
+            find('.fp-network').textContent=writer?'访问分享链接需要登录 FlowTU。':''
             list.replaceChildren(...(data?data.items.map(row):[]))
-            if(!data)list.textContent='请从本机 Studio 发布。'
+            if(!data)list.textContent=text('restricted')
             else if(!data.items.length)list.textContent='还没有发布的模版'
-        }catch{if(!life.signal.aborted)list.textContent='社区服务暂不可用，可在本机试听。'}
+        }catch(error){
+            if(serial!==update||life.signal.aborted)return
+            writer=false
+            personal.hidden=true
+            find('.fp-network').textContent=''
+            list.textContent=error instanceof StudioSessionError?text('login'):'社区服务暂不可用，可在本机试听。'
+        }
         state()
     }
     render.onclick=async()=>{
@@ -199,6 +209,10 @@ export function mountTemplatePanel(host:HTMLElement, service:StudioService, sele
             const onset=next<end?snapshot.tempoMap.intervalToSeconds(start,next):0
             const demo=await exportArea(snapshot,areaNow,'mix',true,signal,report)
             signal.throwIfAborted()
+            if(!demo.size||demo.size>24*1024*1024||to-from>61*48000){
+                notice.textContent='请将试听控制在 61 秒和 24 MiB 以内。'
+                return
+            }
             let archive:Blob|undefined
             if(full){
                 notice.textContent=text('packing')
@@ -230,9 +244,10 @@ export function mountTemplatePanel(host:HTMLElement, service:StudioService, sele
         if(archive)form.set('project',archive,'project.flowtu')
         busy=true;state();notice.textContent='正在发布…'
         try{
-            const r=await authorRequest('',{method:'POST',body:form,signal:life.signal})
-            if(!r.ok)throw Error()
-            const result=await r.json()
+            const r=await authorRequest(endpoint,{method:'POST',body:form,signal:life.signal})
+            if(r.status===403){writer=false;notice.textContent=text('restricted');return}
+            if(r.status!==201)throw Error()
+            const result=await readStudioJson(r)
             if(!isEntry(result))throw Error()
             if(life.signal.aborted)return
             update++
@@ -240,7 +255,10 @@ export function mountTemplatePanel(host:HTMLElement, service:StudioService, sele
             if(!list.children.length)list.replaceChildren()
             list.prepend(row(result))
             notice.textContent='已发布，点击下方作品查看试听页。'
-        }catch{notice.textContent='发布失败，试听已保留。'}
+        }catch(error){
+            if(error instanceof StudioSessionError)writer=false
+            notice.textContent=error instanceof StudioSessionError?text('login'):'发布失败，试听已保留。'
+        }
         finally{busy=false;state()}
     }
     range.onchange=access.onchange=refresh

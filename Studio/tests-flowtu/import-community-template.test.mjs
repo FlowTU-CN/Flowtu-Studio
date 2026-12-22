@@ -28,7 +28,7 @@ writeFileSync(entry,outputFiles[0].contents)
 const {airwindowsId,airwindowsControls,insertAirwindowsBox,importCommunityTemplate,importDownloadedTemplate,isCommunityTemplate,templateWaves,ProjectSkeleton,Project,AudioData,WavFile,Option,UUID,Terminable,
     MetaData,liteTracks,songKeyId,pickupInfo,seedSongTempo,exportTemplateProject,openTemplateProject,AudioFileBox,
     AudioContentFactory,InstrumentFactories,EffectFactories,ProjectProfile,ProjectMeta}=await import(pathToFileURL(entry).href).finally(()=>rmSync(folder,{recursive:true,force:true}))
-const id='0123456789abcdef0123456789abcdef',path='/api/flowtu/templates/'+id
+const id='0123456789abcdef0123456789abcdef',path='/api/e/me/studio/templates/'+id
 const meta={id,access:'remix',seconds:.5,bpm:95,key:'F#m',title:'Blank project template'}
 const wave=frames=>WavFile.encodeFloats(AudioData.create(48000,frames,2))
 const stems={'01 - 吉他.wav':wave(24000),'02 - Drums.wav':wave(24000)}
@@ -58,6 +58,7 @@ function session(t){
         calls.push(url)
         assert.equal(options.redirect,'error')
         assert.equal(options.mode,'same-origin')
+        assert.equal(options.credentials,'same-origin')
         if(url===path)return Response.json(state.meta)
         if(url===path+'/remix.zip'||url===path+'/project.flowtu')return state.zip()
         throw Error('Unexpected request')
@@ -114,8 +115,12 @@ test('Existing projects, invalid IDs, listen-only links, denied and oversized re
         assert.equal(calls.at(-1),path)
     }
     state.meta=meta
+    state.zip=()=>new Response('login',{status:401})
+    await run()
+    assert.match(messages.at(-1),/登录|sign in/i)
     state.zip=()=>new Response(null,{status:403})
     await run()
+    assert.doesNotMatch(messages.at(-1),/登录|sign in/i)
     state.zip=()=>new Response(good,{headers:{'Content-Type':'application/zip','Content-Length':String(240*1024*1024+1)}})
     await run()
     assert.ok(messages.length>=5)

@@ -1,8 +1,9 @@
+import {studioFetch, studioRoutes, readStudioJson, validTemplateId as validId} from './studio-api.ts'
 // Shared by the lightweight visitor page and Studio. Keep DAW imports out of this module.
-export const endpoint='/api/flowtu/templates'
+export const endpoint=studioRoutes.templates
 export type Access='demo'|'remix'|'project'
 export type Entry={id:string,title:string,description:string,bpm:number,key:string,seconds:number,access:Access,originalAccess?:Access,listed:boolean}
-export const validId=(id:unknown):id is string=>typeof id==='string'&&/^[a-f0-9]{32}$/.test(id)
+export {validId}
 export function isEntry(item:unknown):item is Entry{
     if(!item||typeof item!=='object')return false
     const entry=item as Partial<Entry>
@@ -14,25 +15,25 @@ export function isEntry(item:unknown):item is Entry{
 export function authorRequest(path:string,init:RequestInit={}){
     // The standalone page defaults to no-referrer. Same-origin writes require a
     // verifiable Origin. Never forward the form or its headers on redirects.
-    return fetch(endpoint+path,{...init,mode:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'same-origin',
-        headers:{...init.headers,'X-Flowtu-Template':'1'}})
+    const headers=new Headers(init.headers)
+    headers.set('X-Flowtu-Template','1')
+    return studioFetch(path,{...init,referrerPolicy:'same-origin',headers})
 }
 export async function myTemplates(signal?:AbortSignal){
-    const response=await authorRequest('?mine=1',{signal})
+    const response=await authorRequest(endpoint+'?mine=1',{signal})
     if(response.status===403)return
     if(!response.ok)throw Error()
-    const data=await response.json()
+    const data=await readStudioJson(response)
     if(data?.canPublish!==true)return
     if(!Array.isArray(data.items))throw Error()
-    const origin=typeof data.publicOrigin==='string'&&/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(data.publicOrigin)
-        ?data.publicOrigin:location.origin
-    return {items:data.items.filter(isEntry) as Entry[],origin}
+    return {items:data.items.filter(isEntry) as Entry[]}
 }
 
 const phrases={
     mine:['我的社区','My community','Mi comunidad','Minha comunidade','マイコミュニティ','내 커뮤니티'],
     templates:['我的模版','My templates','Mis plantillas','Meus modelos','マイテンプレート','내 템플릿'],
-    restricted:['请在发布作品的本机 Studio 中管理。','Manage your music in the local Studio that published it.','Gestiona tu música desde el Studio local donde la publicaste.','Gerencie suas músicas no Studio local usado para publicar.','公開した端末の Studio から管理してください。','게시한 기기의 Studio에서 관리해 주세요.'],
+    login:['请登录 FlowTU 后重试。','Sign in to FlowTU and try again.','Inicia sesión en FlowTU e inténtalo de nuevo.','Entre no FlowTU e tente de novo.','FlowTU にログインして再試行してください。','FlowTU에 로그인한 후 다시 시도하세요.'],
+    restricted:['当前账号没有模板发布权限。','This account cannot publish templates.','Esta cuenta no puede publicar plantillas.','Esta conta não pode publicar modelos.','このアカウントにはテンプレートの公開権限がありません。','이 계정에는 템플릿 게시 권한이 없습니다.'],
     empty:['还没有发布的作品。','You haven’t published any tracks yet.','Aún no has publicado obras.','Você ainda não publicou músicas.','公開した作品はまだありません。','아직 게시한 곡이 없습니다.'],
     saving:['保存中…','Saving…','Guardando…','Salvando…','保存中…','저장 중…'],
     save:['保存更改','Save changes','Guardar cambios','Salvar alterações','変更を保存','변경 사항 저장'],

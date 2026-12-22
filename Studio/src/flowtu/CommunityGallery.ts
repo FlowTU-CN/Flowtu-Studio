@@ -1,3 +1,4 @@
+import {studioFetch, readStudioJson, templatePath, StudioSessionError} from './studio-api.ts'
 import './community-gallery.css'
 import {authorRequest,communityText,endpoint,isEntry,myTemplates,validId,type Entry} from './community-access'
 
@@ -54,7 +55,7 @@ function metadata(entry:Entry,access:string){
     return row
 }
 
-/** Standalone visitor view. No project, DAW, local credentials or storage required. */
+/** The gallery shares the platform session but does not load the DAW. */
 export function mountCommunityGallery(root:HTMLElement,id:string|null):void {
     const requested=new URLSearchParams(location.search).get('lang')?.toLowerCase().split('-')[0]??''
     const lang=Object.hasOwn(languages,requested)?requested as Language:'zh'
@@ -67,7 +68,6 @@ export function mountCommunityGallery(root:HTMLElement,id:string|null):void {
         query.set('lang',locale)
         return '/community.html?'+query
     }
-    let shareOrigin=location.origin
     const title=mine?label('mine'):t.gallery
     const badge=(entry:Entry)=>entry.access==='project'?label('project'):t.remix
     document.documentElement.lang=lang
@@ -113,7 +113,7 @@ export function mountCommunityGallery(root:HTMLElement,id:string|null):void {
         problem.setAttribute('role','status')
         player.onerror=()=>{problem.textContent=t.audio}
         player.onplaying=()=>{problem.textContent=''}
-        player.src=endpoint+'/'+entry.id+'/demo.wav'
+        player.src=templatePath(entry.id,'demo.wav')
         const actions=node('div','cg-actions')
         const share=node('button','cg-share',t.share)
         share.type='button'
@@ -124,7 +124,7 @@ export function mountCommunityGallery(root:HTMLElement,id:string|null):void {
         fallback.onclick=()=>fallback.select()
         share.onclick=async()=>{
             // Build a clean, public-facing URL. Never copy unrelated query or hash data.
-            const url=shareOrigin+route(entry.id,lang,false)
+            const url=location.origin+route(entry.id,lang,false)
             try{
                 await navigator.clipboard.writeText(url)
                 share.textContent=t.copied
@@ -141,7 +141,7 @@ export function mountCommunityGallery(root:HTMLElement,id:string|null):void {
             use.target='_blank'
             use.rel='noopener noreferrer'
             const full=entry.access==='project'
-            const download=link(endpoint+'/'+entry.id+(full?'/project.flowtu':'/remix.zip'),'cg-download',full?label('download'):t.download)
+            const download=link(templatePath(entry.id,full?'project.flowtu':'remix.zip'),'cg-download',full?label('download'):t.download)
             download.download=''
             actions.append(use,download)
         }
@@ -187,21 +187,21 @@ export function mountCommunityGallery(root:HTMLElement,id:string|null):void {
             state(true)
             result.textContent=label('saving')
             try{
-                const response=await authorRequest('/'+entry.id,deleting?{method:'DELETE'}:{
+                const response=await authorRequest(templatePath(entry.id),deleting?{method:'DELETE'}:{
                     method:'PATCH',headers:{'Content-Type':'application/json'},
                     body:JSON.stringify({listed:visibility.value==='listed',access:access.value})
                 })
                 if(!response.ok)throw Error()
                 if(deleting){removed();return}
-                const data=await response.json()
+                const data=await readStudioJson(response)
                 if(!isEntry(data)||data.id!==entry.id)throw Error()
                 entry=data
                 updated(entry)
                 access.value=entry.access
                 visibility.value=entry.listed?'listed':'link'
                 result.textContent=label('saved')
-            }catch{
-                result.textContent=label('failed')
+            }catch(error){
+                result.textContent=label(error instanceof StudioSessionError?'login':'failed')
             }finally{state()}
         }
         remove.onclick=()=>apply(true)
@@ -235,7 +235,6 @@ export function mountCommunityGallery(root:HTMLElement,id:string|null):void {
                 const data=await myTemplates()
                 if(!root.contains(page))return
                 if(!data){status.textContent=label('restricted');return}
-                shareOrigin=data.origin
                 if(id===null)showList(data.items)
                 else{
                     const item=data.items.find(entry=>entry.id===id)
@@ -244,21 +243,20 @@ export function mountCommunityGallery(root:HTMLElement,id:string|null):void {
                 }
                 return
             }
-            const response=await fetch(endpoint+(id===null?'':'/'+id),{
-                cache:'no-store',referrerPolicy:'no-referrer',redirect:'error',credentials:'omit'
-            })
+            const response=await studioFetch(id===null?endpoint:templatePath(id),{referrerPolicy:'no-referrer'})
             if(!root.contains(page))return
             if(id!==null&&[403,404,410].includes(response.status)){status.textContent=t.missing;return}
             if(!response.ok)throw new Error()
-            const data=await response.json()
+            const data=await readStudioJson(response)
             if(!root.contains(page))return
             if(id===null&&Array.isArray(data?.items)){
                 if(data.canPublish===true)nav.append(link(route(null,lang,true),'cg-back',label('mine')+' →'))
                 showList(data.items.filter(isEntry).filter((entry:Entry)=>entry.listed===true))
             }else if(isEntry(data)&&data.id===id)showEntry(data)
             else throw new Error()
-        }catch{
-            status.textContent=t.offline
+        }catch(error){
+            if(!root.contains(page))return
+            status.textContent=error instanceof StudioSessionError?label('login'):t.offline
             content.append(link(route(id),'cg-share',t.retry))
         }
     }

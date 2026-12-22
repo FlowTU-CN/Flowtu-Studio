@@ -26,16 +26,18 @@ test('Community preview confines unlisted items to direct links, plays WAV and g
     const errors=[], urls=[]
     page.on('pageerror',error=>errors.push(error.message))
     await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async v=>window.share=v}}))
-    const site='http://127.0.0.1:38172', path='/api/flowtu/templates'
+    const site='http://127.0.0.1:38172', path='/api/e/me/studio/templates'
     const demo={id:'0'.repeat(32),title:'<img src=x onerror=alert(1)>',description:'<b>Preview</b>',access:'demo',listed:true,seconds:60,bpm:98,key:'Em'}
     const hidden={...demo,id:'b'.repeat(32),access:'remix',title:'Not listed',listed:false}
     const project={...hidden,id:'d'.repeat(32),title:'My song',access:'project',originalAccess:'project'}
-    let author=false
+    let author=false,expired=false
     const writes=[]
     const audio=Buffer.alloc(16044)
     for(const [offset,text] of [[0,'RIFF'],[8,'WAVEfmt '],[36,'data']])audio.write(text,offset)
     for(const [offset,value] of [[4,16036],[16,16],[20,65537],[24,8000],[28,16000],[32,1048578],[40,16000]])audio.writeUInt32LE(value,offset)
-    await page.route('**/*',route=>{
+    await page.context().addCookies([{name:'session',value:'fixture',url:site,httpOnly:true}])
+    const authenticated=[]
+    await page.route('**/*',async route=>{
         const {origin,pathname,search}=new URL(route.request().url())
         urls.push(route.request().url())
         if(origin!==site)return route.abort()
@@ -43,6 +45,10 @@ test('Community preview confines unlisted items to direct links, plays WAV and g
         if(pathname==='/flowtu-wordmark.png')return route.fulfill({path:root+'public/flowtu-wordmark.png'})
         if(pathname==='/gallery.js'||pathname==='/gallery.css')return route.fulfill({body:assets.find(a=>a.path.endsWith(pathname)).text,
             contentType:pathname.endsWith('.css')?'text/css':'text/javascript'})
+        if(pathname.startsWith(path)){
+            authenticated.push([pathname,(await route.request().allHeaders()).cookie])
+            if(expired)return route.fulfill({status:401,body:'sign in'})
+        }
         if(pathname===path&&search==='?mine=1')return route.fulfill(author?{json:{canPublish:true,items:[demo,hidden,project]}}:{status:403})
         if(pathname===path)return route.fulfill({json:{items:[demo,hidden,project,{...demo,id:'../bad'}]}})
         if([demo,hidden,project].some(item=>pathname===path+'/'+item.id+'/demo.wav'))return route.fulfill({contentType:'audio/wav',body:audio})
@@ -85,7 +91,7 @@ test('Community preview confines unlisted items to direct links, plays WAV and g
     await page.getByText('此作品不存在或已取消分享。').waitFor()
     assert.equal(await page.locator('audio,.cg-actions').count(),0)
     await page.goto(site+'/community.html?view=mine')
-    await page.getByText('请在发布作品的本机 Studio 中管理。').waitFor()
+    await page.getByText('当前账号没有模板发布权限。').waitFor()
     assert.equal(await page.locator('.cg-card').count(),0)
     author=true
     await page.reload()
@@ -119,6 +125,13 @@ test('Community preview confines unlisted items to direct links, plays WAV and g
     await card.waitFor({state:'detached'})
     assert.equal(writes.at(-1).method,'DELETE')
     assert.ok(!urls.some(url=>!url.startsWith(site+'/')||new URL(url).pathname.endsWith('/other')))
+    assert.ok(authenticated.some(([url])=>url===path))
+    assert.ok(authenticated.some(([url])=>url.endsWith('/demo.wav')))
+    assert.ok(authenticated.every(([,cookie])=>cookie==='session=fixture'))
+    expired=true
+    await page.goto(site+'/community.html')
+    await page.getByText('请登录 FlowTU 后重试。').waitFor()
+    assert.equal(await page.locator('.cg-card').count(),0)
     assert.deepEqual(errors,[])
 })
 
@@ -167,12 +180,13 @@ test('The publisher keeps the selected preview separate from the uncut project a
         window.posted=[]
         window.packed=0
         window.fetch=async(path,options)=>{
-            if(path==='/api/flowtu/templates?mine=1')return Response.json({canPublish:true,items})
-            if(options.method!=='POST')throw Error()
+            if(options.credentials!=='same-origin'||options.headers.get('X-Flowtu-Template')!=='1')throw Error('session')
+            if(path==='/api/e/me/studio/templates?mine=1')return Response.json({canPublish:true,items})
+            if(path!=='/api/e/me/studio/templates'||options.method!=='POST'||options.headers.has('content-type'))throw Error()
             const form=options.body,entry={...JSON.parse(form.get('meta')),id:String(items.length).repeat(32)}
             window.posted.push({access:entry.access,seconds:entry.seconds,fields:[...form.keys()],archive:await form.get('project')?.text()})
             items.push(entry)
-            return Response.json(entry)
+            return Response.json(entry,{status:201})
         }
         window.publisher=window.panel.mountTemplatePanel(document.getElementById('panel'),{project,profile:{meta:{name:'Untitled'}}},
             ()=>({start:12,end:22}),()=>true)

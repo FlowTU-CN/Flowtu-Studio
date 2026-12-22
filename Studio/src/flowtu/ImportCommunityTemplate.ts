@@ -1,3 +1,4 @@
+import {studioFetch, templatePath, validTemplateId, StudioSessionError} from './studio-api.ts'
 import {AudioContentFactory} from '@opendaw/studio-core'
 import {InstrumentFactories,MetaData,type Sample} from '@opendaw/studio-adapters'
 import {AudioFileBox} from '@opendaw/studio-boxes'
@@ -21,8 +22,8 @@ function check(valid:unknown,reason=invalid):asserts valid {
 
 // Both advertised size and actual bytes are bounded, including chunked responses.
 async function download(path:string,limit:number,type:string,signal:AbortSignal){
-    const r=await fetch(path,{signal,mode:'same-origin',credentials:'same-origin',redirect:'error',cache:'no-store'})
-    if([401,403,404,410].includes(r.status))throw Error(unavailable)
+    const r=await studioFetch(path,{signal})
+    if([403,404,410].includes(r.status))throw Error(unavailable)
     check(r.status===200&&r.body,failed)
     check(r.headers.get('content-type')?.split(';')[0]===type&&Number(r.headers.get('content-length'))<=limit)
     let received=0
@@ -58,6 +59,7 @@ function targetGuard(service:StudioService,valid:()=>boolean){
     return {project,profile,guard}
 }
 function fail(error:unknown,tell:(text:string)=>void){
+    if(error instanceof StudioSessionError){tell(caption(error.message));return}
     const reason=error instanceof Error?error.message:''
     const known=[occupied,invalid,unavailable,'工程包含不支持的设备、私密数据或无效参数。']
     tell(caption(known.includes(reason)?reason:failed))
@@ -86,9 +88,9 @@ export async function importDownloadedTemplate(service:StudioService,file:File,v
 
 export async function importCommunityTemplate(service:StudioService,id:string,valid:()=>boolean,tell:(text:string)=>void){
     try{
-        check(/^[0-9a-f]{32}$/.test(id),unavailable)
+        check(validTemplateId(id),unavailable)
         const {project,profile,guard}=targetGuard(service,valid)
-        const path='/api/flowtu/templates/'+id,signal=AbortSignal.timeout(120000)
+        const path=templatePath(id),signal=AbortSignal.timeout(120000)
         tell(caption('正在载入社区模板…'))
         const meta=JSON.parse(utf8.decode(await download(path,16384,'application/json',signal)))
         check(meta?.id===id&&(meta.access==='remix'||meta.access==='project'),unavailable)
@@ -102,13 +104,13 @@ export async function importCommunityTemplate(service:StudioService,id:string,va
         if(meta.access==='project'){
             const {openTemplateProject,templateLimit}=await import('./TemplateProject')
             guard()
-            const data=await download(path+'/project.flowtu',templateLimit,'application/octet-stream',signal)
+            const data=await download(templatePath(id,'project.flowtu'),templateLimit,'application/octet-stream',signal)
             guard()
             await openTemplateProject(service,data,title.trim(),guard)
             tell(caption('已打开独立的工程副本。'))
             return
         }
-        const tracks=templateWaves(await download(path+'/remix.zip',maxZip,'application/zip',signal),seconds)
+        const tracks=templateWaves(await download(templatePath(id,'remix.zip'),maxZip,'application/zip',signal),seconds)
         const layers:{name:string,sample:Sample}[]=[]
         for(const {name,data,frames} of tracks){
             guard()
