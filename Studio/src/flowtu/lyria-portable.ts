@@ -1,3 +1,4 @@
+import {studioFetch, studioRoutes, readStudioJson} from './studio-api.ts'
 import type {Project} from '@opendaw/studio-core'
 
 export const projectVersion=(id:unknown):id is string=>typeof id==='string'&&/^p1-[a-f0-9-]{36}$/.test(id)
@@ -18,11 +19,10 @@ export function projectMusicFetch(project:Project,parent?:string):typeof fetch{
         if(projectVersion(parent)){
             const asset=projects.get(project)?.get(parent)
             if(!asset)throw Error('工程缺少签名原版，请打开包含原版的工程文件。')
-            // A server restart can leave this still-open tab with an old cookie.
-            // Re-establish the session before the single billable POST. A
-            // different key cannot decrypt the asset, even after re-bootstrapping.
-            const boot=await fetch('/api/flowtu/models',{cache:'no-store',redirect:'error',signal:init.signal})
+            // Establish the same-site session before the single billable POST.
+            const boot=await studioFetch(studioRoutes.models,{signal:init.signal})
             if(!boot.ok)return boot
+            await readStudioJson(boot)
             const json=new TextEncoder().encode(body),length=new DataView(new ArrayBuffer(4))
             length.setUint32(0,json.length)
             headers.set('Content-Type','application/x-flowtu-lyria')

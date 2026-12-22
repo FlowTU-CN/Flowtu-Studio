@@ -46,11 +46,11 @@ export function stemPlan(status:MusicStatus|undefined,source:StemSource|undefine
     const provider=signed&&choice!=='Mureka'?'Lyria':split?.provider==='External'?'External':choice==='auto'?
         (useLyria?'Lyria':split?.provider??'Lyria'):choice
     const options:SeparationOptions=provider==='Lyria'?{provider,configured:!!status?.configured,
-        parts:signed?[...lyriaParts,'Vocals']:[...lyriaParts]}:provider==='Mureka'&&split?.provider!=='Mureka'?
+        parts:[...lyriaParts]}:provider==='Mureka'&&split?.provider!=='Mureka'?
         {provider,parts:[],configured:false}:separationOptions(status,false)
     const blocked=provider==='Lyria'&&!signed&&voice&&!instrumental?
         '当前选区含人声或无法确认，无法作为 Lyria 器乐参考。请切换到 Mureka。':undefined
-    const reason=!source?'请先选择音频。':signed&&provider==='Lyria'?'Lyria 签名有效，优先使用原版本。':
+    const reason=!source?'请先选择音频。':signed&&provider==='Lyria'?'优先使用 Lyria 原版本，签名需由平台验证。':
         !voice?'正在本机预判人声…':voice==='vocals'?'可能含人声，建议使用 Mureka。':
         native&&instrumental&&provider==='Lyria'?'Lyria 生成的器乐片段，使用选区音频。':
         voice==='unknown'?'人声不确定，建议使用 Mureka。':
@@ -58,15 +58,16 @@ export function stemPlan(status:MusicStatus|undefined,source:StemSource|undefine
     return {...options,blocked,reason}
 }
 
-// The local separator receives raw audio only. A signed Lyria branch uses
-// its existing issuer and may isolate vocals without uploading a recording.
+// The presence of a signed asset does not grant extra platform capabilities.
 export function separationOptions(status:MusicStatus|undefined,signed:boolean):SeparationOptions{
     const split=status?.separation
     if(signed&&split?.provider!=='External'){
-        return {provider:'Lyria',parts:[...lyriaParts,'Vocals'],configured:!!status?.configured}
+        return {provider:'Lyria',parts:[...lyriaParts],configured:!!status?.configured}
     }
-    const parts=[...split?.instruments??lyriaParts]
-    if(split?.instrumentalOnly===false&&!parts.includes('Vocals'))parts.push('Vocals')
+    const parts:string[]=[...split?.instruments??lyriaParts]
+    if(!split||split.provider==='Lyria')
+        return {provider:'Lyria',parts:parts.filter(id=>id!=='Vocals'),configured:!!split?.configured}
+    if(split.instrumentalOnly===false&&!parts.includes('Vocals'))parts.push('Vocals')
     return {provider:split?.provider??'Lyria',parts,configured:!!split?.configured}
 }
 

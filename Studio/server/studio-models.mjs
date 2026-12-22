@@ -46,7 +46,7 @@ async function verify(provider,keys,json,send,ownerKey,ownerMurekaKey){
 }
 
 // Keys are session overrides, never injected into process.env, HTML, project state or disk.
-export function createModelSessions({now=Date.now, send=fetch, sunoFactory=createSunoMiddleware, personalOnly=false,ownerKey,ownerMurekaKey}={}){
+export function createModelSessions({now=Date.now, send=fetch, sunoFactory=createSunoMiddleware, platformWeb=false, personalOnly=false,ownerKey,ownerMurekaKey}={}){
     const sessions=new Map()
     function drop(id){
         const s=sessions.get(id)
@@ -71,6 +71,13 @@ export function createModelSessions({now=Date.now, send=fetch, sunoFactory=creat
             if(res.destroyed||res.headersSent)return
             res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'})
             res.end(JSON.stringify(body))
+        }
+        // The Web client only uses platform music permissions. Do not accept
+        // legacy OAuth callbacks or music keys in Vite dev/preview either.
+        if(platformWeb&&path.startsWith('/api/flowtu/suno/')){
+            if(path==='/api/flowtu/suno/status'&&req.method==='GET')
+                return json(200,{configured:false,connected:false,mode:'none'})
+            if(path!=='/api/flowtu/suno/logout'||req.method!=='POST')return json(404,{error:'Suno 暂不可用。'})
         }
         const {host,origin,cookie=''}=req.headers
         const callback=['/api/flowtu/suno/callback','/api/flowtu/suno/result'].includes(path) && req.method==='GET'
@@ -114,6 +121,8 @@ export function createModelSessions({now=Date.now, send=fetch, sunoFactory=creat
             if(size>8192)return json(413,{error:'密钥过长。'})
             let data
             try{data=JSON.parse(Buffer.concat(chunks).toString('utf8'))}catch{}
+            if(platformWeb&&!['gpt','deepseek'].includes(data?.provider))
+                return json(400,{error:'音乐模型由平台账号授权。'})
             // Guest sessions must never verify with a server-side fallback credential.
             if(checking&&personalOnly&&!session.keys[data?.provider])return json(400,{error:'请先保存个人密钥。'})
             if(checking){
@@ -134,7 +143,7 @@ export function createModelSessions({now=Date.now, send=fetch, sunoFactory=creat
 }
 export function studioModelsPlugin(){
     const install=server=>{
-        const route=createModelSessions({ownerKey:localGptKey,ownerMurekaKey:readMurekaKey})
+        const route=createModelSessions({platformWeb:true,ownerKey:localGptKey,ownerMurekaKey:readMurekaKey})
         server.middlewares.use(route)
         server.httpServer?.once('close',route.dispose)
     }

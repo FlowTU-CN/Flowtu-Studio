@@ -1,3 +1,4 @@
+import {studioJson, studioRoutes} from './studio-api.ts'
 import type {StudioService} from '../service/StudioService'
 import {readMusicReference} from './generation-audio'
 import {selectedReference} from './WorkbenchAudio'
@@ -51,12 +52,12 @@ export function attachExtension(host:HTMLElement,kind:string,service:StudioServi
             preview.src=URL.createObjectURL(input);preview.hidden=false;update()
         }catch(e){if(!signal.aborted)tell(e instanceof Error?e.message:String(e))}
     }
-    void fetch('/api/flowtu/music/status',{signal,cache:'no-store'}).then(r=>r.json()).then(data=>{
+    void studioJson<{recipients?:Record<string,string>}>(studioRoutes['music/status'],{signal}).then(data=>{
         if(signal.aborted)return
         recipient=data.recipients?.[kind]||''
         message.textContent=recipient?'提交时会把所选音频发送至 '+recipient+'，可能产生费用。':kind+' · 接口已预留，可在本机试听素材'
         update()
-    }).catch(()=>{message.textContent='扩展服务不可用。'})
+    }).catch(e=>{if(!signal.aborted)message.textContent=e instanceof Error?e.message:'扩展服务不可用。'})
     browse.onclick=()=>file.click()
     clip.onclick=()=>void load()
     file.onchange=()=>{if(file.files?.[0])void load(file.files[0]);file.value=''}

@@ -21,7 +21,6 @@ import {liteTracks} from './lite-track-edit'
 import {areaBars,areaDescription,barSpan} from './StudioArea'
 
 import {createStudioModels,type Thinking,type Music} from './StudioModels'
-import {prepareSuno} from './StudioSuno'
 import {lyriaAction,requestedParts,requestedSplitParts,requestsVocalPart,selectionAction,type GenerationKind} from './lyria-actions'
 import {createCreationBar} from './StudioCreationBar'
 import {specialTask,smartTasks,type StudioAction} from './smart-music'
@@ -43,8 +42,7 @@ type API={
     prepare:(s:SimpleSelection,text:string,kind:StudioAction,request:string,parts:string[],options:DirectCreation)=>Promise<void>,
     scoreLock:HTMLInputElement,separation:(choice?:SeparationOptions['choice'])=>Promise<SeparationOptions>,history:()=>void,edit:()=>void,
     settings:(kind:StudioAction,prompt:string,parts:string[],choice?:SeparationOptions['choice'])=>Promise<void>,
-    accept:(blob:Blob,s:SimpleSelection,name:string,description:string,valid:()=>boolean)=>Promise<void>,
-    refreshMusic:()=>Promise<void>,musicChanged:(id:Music)=>void
+    musicChanged:(id:Music)=>void
 }
 const prompts=[
     ['写 MIDI','按工程和弦写两小节 MIDI 贝斯，节奏带一点切分。'],
@@ -134,17 +132,13 @@ export function createStudioAgent(service:StudioService,api:API){
     const revise=document.createElement("button")
     revise.className='fa-revise';revise.textContent="简单一点";revise.hidden=true
     revise.onclick=()=>{if(!job){creation.choose('auto');input.value=caption('简单一点');show()}}
-    const models=createStudioModels(element,controller.signal,async()=>{
-        await api.refreshMusic()
-        if(creation.mode==='separate')creation.choose('separate',creation.parts,'',creation.split?.choice)
-    },id=>{
+    const models=createStudioModels(element,controller.signal,id=>{
         suggested=undefined
         creation.musicChanged()
         drawTarget()
         api.musicChanged(id)
     },box)
     let job:AbortController|undefined,project:Project|undefined
-    let closeSuno:(()=>void)|undefined
     let suggested:{kind:GenerationKind,prompt:string,request:string}|undefined
     input.oninput=()=>{suggested=undefined}
     let selection:SimpleSelection={start:0,end:0},contextLabel='',tint='',variation=0,hasMaterial=false
@@ -223,7 +217,7 @@ export function createStudioAgent(service:StudioService,api:API){
     function refresh(p:Project|undefined,s:SimpleSelection,label='',color='',occupied=!!s.clipId,hasAudio=!!p&&onAudio(p,s)){
         hasMaterial=occupied
         if(p!==project){
-            job?.abort();closeSuno?.();closeSuno=undefined;suggested=undefined;job=undefined;creation.choose('auto');busy(false)
+            job?.abort();suggested=undefined;job=undefined;creation.choose('auto');busy(false)
             project=p;lastMidi=undefined;revise.hidden=score.hidden=true;clearAudition();lastConsole=[];history.length=0;turns.replaceChildren();chatInput.value='';input.value='';variation=0;dismissMenus()
         }
         const changed=!sameArea(s,selection)
@@ -313,6 +307,7 @@ export function createStudioAgent(service:StudioService,api:API){
         finally{guard.terminate();finish();if(job===task){job=undefined;busy(false)}}
     }
     async function createAudio(p:Project,kind:StudioAction,text:string,input:Editor){
+        if(models.needsChoice)return api.tell('Suno 暂不可用，请先在音乐菜单重新选择模型。')
         const area={...selection},parts=specialTask(kind)?[]:input===chatInput?requestedParts(text):creation.parts
         if(!sameArea(area,api.currentArea()))return api.tell('选区已变更，请核对后重新提交。')
         if(input===chatInput&&kind==='separate'){
@@ -365,7 +360,7 @@ export function createStudioAgent(service:StudioService,api:API){
         say('user',caption(label)+(detail?' · '+detail:''),undefined,'audio')
         try{
             await api.prepare(area,text,kind,request,parts,{signal:task.signal,provider:split?.provider,
-                music:kind==='separate'?undefined:selected==='suno'?'lyria':selected,
+                music:kind==='separate'?undefined:selected,
                 choice:split?.choice,separated:part=>completed.add(part),
                 melodyReview:message=>{melodyReview=message},
                 progress:phase=>{
@@ -383,8 +378,8 @@ export function createStudioAgent(service:StudioService,api:API){
                 creation.refreshAfterSplitError(completed)
             if(task.signal.aborted||p!==project)return
             handleError(error,'audio')
-            if(error instanceof Error&&error.message.includes('配置 Lyria'))models.open('lyria')
-            if(error instanceof Error&&error.message.includes('配置 Mureka'))models.open('mureka')
+            if(error instanceof Error&&error.message.includes('未开通 Lyria'))models.open('lyria')
+            if(error instanceof Error&&error.message.includes('未开通 Mureka'))models.open('mureka')
         }finally{
             guard.terminate()
             if(job===task){job=undefined;busy(false)}
@@ -418,16 +413,14 @@ export function createStudioAgent(service:StudioService,api:API){
             const target=binding?{...origin,clipId:undefined,trackId:binding.id}:origin
             const intent=await routeProducer(p,target,text,memory,signal,binding)
             guard.check()
+            if(intent.cloud&&(models.needsChoice||intent.provider==='suno'))throw Error('请先在音乐菜单选择可用的音乐模型。')
             if(intent.kind==='midi')return 'midi'
             if(intent.kind==='other')return 'other'
             if(intent.kind==='workbench'){
                 const kind=intent.task
                 if(kind==='none'||kind==='tempo'||kind==='chords'||kind==='transcribe')throw Error('没有确定音乐操作。')
                 const provider=namedMusic(text)??intent.provider
-                if(provider==='suno'||provider==='auto'&&models.music==='suno'){
-                    if(!['stem','song-gen'].includes(kind))throw Error('Suno 不支持这项选区操作。')
-                    return 'other'
-                }
+                if(provider==='suno'||models.needsChoice)throw Error('Suno 暂不可用，请在音乐菜单重新选择模型。')
                 if(kind==='separate'){
                     const choice=provider==='mureka'?'Mureka':provider==='lyria'?'Lyria':'auto'
                     const split=await api.separation(choice)
@@ -477,7 +470,7 @@ export function createStudioAgent(service:StudioService,api:API){
             }
             if(origin.end>origin.start&&intent.kind!=='listen')finish=api.begin(origin,'GPT · 制作与复听')
             const result=await runProducer(service,target,text,intent,{signal,binding,valid:guard.valid,check:guard.check,progress,history:memory,
-                key:api.key(),ready:models.ready,music:models.music,sunoMode:models.account.mode})
+                key:api.key(),ready:models.ready,music:models.music})
             if(signal.aborted||p!==project)return 'done'
             if(result.receipt)lastConsole=result.receipt
             if(result.selection){
@@ -523,6 +516,8 @@ export function createStudioAgent(service:StudioService,api:API){
         if(fromChat&&!entered)return
         // Keep the local command recognizer independent of the displayed preset.
         const text=mode==='auto'?[...prompts.map(([,s])=>s),'简单一点'].find(s=>caption(s)===entered)??entered:entered
+        const requestedModel=namedMusic(text)
+        if(requestedModel==='suno')return api.tell('Suno 暂不可用，请选择其他音乐模型。')
         const explicit=isAudioMode(mode)
         // The Lyria humming workflow needs no chat planner, even when GPT is
         // selected. Keep the original instruction (including marked lyrics).
@@ -540,9 +535,8 @@ export function createStudioAgent(service:StudioService,api:API){
             !/lyria|suno|mureka|创作.*歌|生成.*(?:音频|歌曲)|录音|转写|分离|配乐|扩写/i.test(text)
         if(tools)routed='other'
         else if(writeMidi)routed='midi'
-        else if(!fromChat&&mode==='auto'&&selection.end<=selection.start&&models.music!=='suno'&&
-            freeSong(text)){
-            const chosen=namedMusic(text)
+        else if(!fromChat&&mode==='auto'&&selection.end<=selection.start&&freeSong(text)){
+            const chosen=requestedModel
             if(chosen==='lyria'||chosen==='mureka')models.preferForDraft(chosen)
             return createAudio(p,'song-gen',text,input)
         }
@@ -558,7 +552,7 @@ export function createStudioAgent(service:StudioService,api:API){
             const intent=barIntent(text,onAudio(p,selection))
             if(intent)return createAudio(p,intent,text,input)
         }
-        const named=mode==='auto'?namedMusic(text):undefined
+        const named=mode==='auto'?requestedModel:undefined
         const hum=isHummingPrompt(text)&&!requestsVocalPart(text)&&!/midi|分析|识别|提取|分离|分轨|拆轨|转写|analyse|analyze|detect|transcribe|extract|separate/i.test(text)
         if(hum&&mode==='auto'&&!/^(?:请|帮我)*(?:不用|不要|别)/.test(text)){
             if(models.music==='flowtu'&&named==='mureka')models.preferForDraft('mureka')
@@ -568,7 +562,7 @@ export function createStudioAgent(service:StudioService,api:API){
                 return createAudio(p,'arrange',input.value.trim(),input)
             }
         }
-        if(explicit&&(needsReference(mode)||models.music!=='suno'))return createAudio(p,mode,text,input)
+        if(explicit)return createAudio(p,mode,text,input)
         if(!text){show();return}
         const presetMode=mode==='midi'||routed==='midi'?'midi':explicit?'audio':undefined
         const at=timelinePosition(p),here=p.tempoMap.ppqnToSeconds(at)
@@ -624,7 +618,6 @@ export function createStudioAgent(service:StudioService,api:API){
         const task=job=new AbortController()
         busy(true)
         const guard=protect(p,origin,task.signal)
-        let sunoDialog=false
         const timer=window.setTimeout(()=>task.abort('timeout'),90000)
         let finish:(()=>void)|undefined
         try{
@@ -636,11 +629,9 @@ export function createStudioAgent(service:StudioService,api:API){
             }
             const midi=!!target||wantMidi||!wantAudio&&
                 /贝[斯司]|低音线|bass|钢琴|键盘|旋律|和声|和弦|伴唱|二声部|piano|chords?|harmony|melody/i.test(text)
-            const lyricEdit=!!kind&&!['stem','song-gen','sample'].includes(kind)
-            const useSuno=sound==='suno'&&!lyricEdit
             let harmony:Awaited<ReturnType<typeof analyzeStudioHarmony>>|undefined
             const inventory=tools?toolSnapshot(p,origin,text):undefined
-            if(!mixing&&(tools?writeMidi:inspect||midi||remote||useSuno)){
+            if(!mixing&&(tools?writeMidi:inspect||midi||remote)){
                 if((tools?writeMidi:midi)&&!area.clipId&&area.start===area.end){
                     const at=Math.max(here,p.tempoMap.ppqnToSeconds(pickupInfo(p).first))
                     area={...area,start:at,end:at}
@@ -712,35 +703,22 @@ export function createStudioAgent(service:StudioService,api:API){
             }else{
                 input.blur()
                 const prompt=model?.kind==='lyria'?model.prompt:text
-                if(useSuno&&harmony){
-                    await models.check()
-                    if(p!==project||task.signal.aborted||!api.canEdit())return
-                    guard.check()
-                    const {mode}=models.account
-                    if(mode==='none'||!models.ready('suno')){input.value=text;models.open('suno');return}
-                    closeSuno?.()
-                    closeSuno=prepareSuno({host:element,area:{...area},mode,prompt,harmony,
-                        valid:guard.valid,release:guard.terminate,
-                        begin:api.begin,accept:api.accept})
-                    sunoDialog=true
-                    say('assistant','已准备 Suno 生成，确认后会将首个可下载版本放到选区新轨。')
-                }else{
-                    if(!sameArea(selection,origin))throw Error('选区已变更，请核对后重新提交。')
-                    const mureka=sound==='mureka'
-                    const parts=requestedParts(text)
-                    const action=mureka&&kind==='edit'&&/歌词|lyrics/i.test(text)?'replace':
-                        mureka&&(kind==='arrange'||/\bremix\b/i.test(text))?'edit':
-                        kind??(mureka&&(!occupiedAudio||!parts.length)||!hasMaterial&&!parts.length?'song-gen':'stem')
-                    if(mureka&&!murekaModes.includes(action))throw Error(unsupportedMureka)
-                    if(sound!=='suno')models.preferForDraft(sound)
-                    creation.choose(action,action==='separate'?[]:parts.slice(0,1),action==='separate'?text:'')
-                    musicInput.value=prompt
-                    suggested={kind:action,prompt:musicInput.value,request:text}
-                    show()
-                    const label=mureka?murekaMode(action)![1]:lyriaAction(action,hasMaterial)[0]
-                    const note=mureka&&action==='replace'?'点击「下一步」在工作台填写替换歌词。':'已选择「'+label+'」，核对下方内容后点「创建」。'
-                    say('assistant',note);api.tell(note)
-                }
+                if(!sameArea(selection,origin))throw Error('选区已变更，请核对后重新提交。')
+                const mureka=sound==='mureka'
+                const parts=requestedParts(text)
+                const action=mureka&&kind==='edit'&&/歌词|lyrics/i.test(text)?'replace':
+                    mureka&&(kind==='arrange'||/\bremix\b/i.test(text))?'edit':
+                    kind??(mureka&&(!occupiedAudio||!parts.length)||!hasMaterial&&!parts.length?'song-gen':'stem')
+                if(mureka&&!murekaModes.includes(action))throw Error(unsupportedMureka)
+                if(models.needsChoice)throw Error('请先在音乐菜单重新选择模型。')
+                models.preferForDraft(sound)
+                creation.choose(action,action==='separate'?[]:parts.slice(0,1),action==='separate'?text:'')
+                musicInput.value=prompt
+                suggested={kind:action,prompt:musicInput.value,request:text}
+                show()
+                const label=mureka?murekaMode(action)![1]:lyriaAction(action,hasMaterial)[0]
+                const note=mureka&&action==='replace'?'点击「下一步」在工作台填写替换歌词。':'已选择「'+label+'」，核对下方内容后点「创建」。'
+                say('assistant',note);api.tell(note)
                 dismissMenus()
             }
         }catch(e){
@@ -749,7 +727,7 @@ export function createStudioAgent(service:StudioService,api:API){
                 handleError(task.signal.aborted?Error('模型请求超时。'):e)
             }
         }finally{
-            if(!sunoDialog)guard.terminate()
+            guard.terminate()
             clearTimeout(timer);finish?.()
             if(job===task){job=undefined;busy(false)}
         }
@@ -818,6 +796,6 @@ export function createStudioAgent(service:StudioService,api:API){
         }
     }
     window.addEventListener('pointerdown',e=>{if(!element.contains(e.target as Node)&&!box.contains(e.target as Node))dismissMenus()},{capture:true,signal:controller.signal})
-    return {element,box,setChat,chooseMusic:models.chooseMusic,openModels:()=>models.open(),abort:()=>{job?.abort();closeSuno?.()},show,preset,refresh,transcribe,
-        dispose(){clearAudition();controller.abort();job?.abort();closeSuno?.();box.remove();element.remove()}}
+    return {element,box,setChat,get needsMusicChoice(){return models.needsChoice},chooseMusic:models.chooseMusic,openModels:()=>models.open(),abort:()=>{job?.abort()},show,preset,refresh,transcribe,
+        dispose(){clearAudition();controller.abort();job?.abort();box.remove();element.remove()}}
 }

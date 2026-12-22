@@ -1,4 +1,4 @@
-export type CloudProvider = 'lyria' | 'mureka' | 'suno'
+export type CloudProvider = 'lyria' | 'mureka'
 export type CloudAction = 'layer' | 'separate' | 'extend' | 'replace' | 'inspire' | 'song' | 'remix' | 'melody' | 'sample' | 'isolate' | 'swap' | 'remove' | 'add-part' | 'edit'
 export type CloudTool = {
     provider:CloudProvider
@@ -23,7 +23,6 @@ export type CloudContext = {
     branch?:{version:string,history:'signed'|'cloud',cutAt:number,duration:number}
     /** Seconds into the reference window, not an absolute DAW position. */
     editStart?:number
-    sunoMode?:'key'|'oauth'|'none'
     allowAutoLyrics?:boolean
     hifi?:boolean
     signal?:AbortSignal

@@ -310,7 +310,7 @@ test('The agent forwards only the selected range and unmodified Lyria brief, or 
             const takeRegion=(p,id)=>id==='voice'?new AudioRegionBoxAdapter():undefined
             const liteTracks=()=>[{}],areaBars=[],areaDescription=()=>undefined,caption=s=>s
             const watchStudioTarget=()=>({valid:()=>true,terminate(){}})
-            const createStudioModels=(host,signal,check,changed)=>{
+            const createStudioModels=(host,signal,changed)=>{
                 let music='lyria',draft
                 return {thinking:'gpt',get music(){return draft??music},busy(){},closeMenu(){},
                     ready(){throw Error('Unexpected GPT request')},

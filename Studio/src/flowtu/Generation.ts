@@ -1,3 +1,4 @@
+import {studioJson, studioRoutes} from './studio-api.ts'
 import {rejectedStem,canRecoverStems,recoverStems,recoveryFee,recovered,incomplete} from './StemRecovery'
 import type {StudioService} from '../service/StudioService'
 import type {Project} from '@opendaw/studio-core'
@@ -52,7 +53,7 @@ import './generation.css'
 type Reference=MusicSource&{midi?:true,songInfo?:SongInfo}
 type HumRepair=Awaited<ReturnType<typeof lockHumSong>>
 type Options = {
-    music?:()=> ModeChoice|'suno',chooseMusic?:(id:ModeChoice)=>void,
+    music?:()=> ModeChoice,needsMusicChoice?:()=>boolean,chooseMusic?:(id:ModeChoice)=>void,
     currentArea:()=>SimpleSelection,adjustArea:(bars:number)=>void,
     models:()=>void,begin: BeginGeneration, reveal:(id:string,time?:number)=>void,canEdit:()=>boolean,recording:()=>boolean,
     tell: (s: string) => void, close: () => void, key: () => string,
@@ -91,7 +92,7 @@ export function createGeneration(service: StudioService, options: Options) {
       <div class="fg-info" hidden>
         <b></b>
         <p>创作时会在本机分析工作区、前后乐句和其他声部，发送音乐特征。局部重绘还会把目标轨的器乐参考或原签名版本发给 Google。只有点击生成才会提交音频。</p>
-        <p>签名原版随工程加密保存。续编时请使用生成时的 Lyria 密钥。</p>
+        <p>签名原版随工程加密保存。续编前需要验证原版与账号权限。</p>
         <p>请只提交已获授权的音频。Mureka 分轨可含演唱，选区和 WAV 在本机转换为 M4A。分轨后可选器乐轨交给 Lyria 编辑。Lyria 不接受含人声、说话或哼唱的上传文件，已有签名版本可续编。文件超过 10 MB 会在本机缩小副本。长选区或缩小副本超过 109 秒时混为单声道参考。</p>
         <p>结果自动加入新轨，分轨、音色、节拍和时长可能有偏差。点下载保留原始文件。最近 ${maxTakes} 条结果仅本页可见。切换工程或离开 Studio 会清空试听记录。</p>
       </div>
@@ -204,7 +205,7 @@ export function createGeneration(service: StudioService, options: Options) {
           <button type="button" data-g="hifi" aria-pressed="false" title="请求 WAV 音质"><i></i>HI-FI${icon('bolt')}</button>
           <div class="fg-submit"><button type="button" data-g="submit"></button></div>
         </div>
-        <div class="fg-fee"></div><button type="button" data-g="models" hidden>配置 Lyria 密钥</button>
+        <div class="fg-fee"></div><button type="button" data-g="models" hidden>查看 Lyria 权限</button>
       </div>`
     const get = <T extends HTMLElement = HTMLElement>(s: string) => element.querySelector<T>(s)!
     const all = (s: string) => element.querySelectorAll<HTMLButtonElement>(s)
@@ -278,6 +279,7 @@ export function createGeneration(service: StudioService, options: Options) {
         if(smart()&&intent==='remix')form.whole=true
         return form
     }
+    let statusError = ''
     let status: MusicStatus | undefined, connected = false, expanded = false, hifi = false
     let project: Project | undefined, active: AbortController | undefined, statusCheck: AbortController | undefined
     let reference: Reference | undefined, reading = false, importing = false, disposed = false
@@ -407,6 +409,7 @@ export function createGeneration(service: StudioService, options: Options) {
     // Menu reads can finish out of order. Only a submitted bottom-bar action
     // can apply its explicit provider to the shared generation controller.
     const getSeparationOptions=async(choice:StemChoice='auto')=>{
+        if(statusError)throw Error(statusError)
         const source=timelineSource(true,choice)
         if(source)await inspect(source)
         const current=timelineSource(true,choice)
@@ -418,7 +421,7 @@ export function createGeneration(service: StudioService, options: Options) {
     const historyMode=(source?:Reference):HistoryMode=>mode==='separate'&&separationFor(source).provider!=='Lyria'?'off':
         source?.history??'signed'
     const capable = (feature:string) => usesMureka()?
-        feature==='hifi'||!!status?.mureka?.capabilities.includes(murekaMode(mode)?.[0]??''):!!status?.capabilities.includes(feature)
+        feature==='hifi'||!!status?.mureka?.capabilities?.includes(murekaMode(mode)?.[0]??''):!!status?.capabilities?.includes(feature)
     const message = (s = '') => {output.textContent = s; output.hidden = !s}
     const delivery=get('.fg-delivery')
     function deliveryNote(text=''){
@@ -521,7 +524,7 @@ export function createGeneration(service: StudioService, options: Options) {
         btn('hum').hidden=lyriaHum()||smart()||mk||split||!['extend','arrange'].includes(mode)||!!reference?.version
         btn('hum').disabled=busy
         const lock=btn('lock-melody')
-        lock.hidden=body.hidden||choice!=='lyria'||options.music?.()==='suno'||split||!project||!selection.clipId||!humTarget(project,selection)
+        lock.hidden=body.hidden||choice!=='lyria'||split||!project||!selection.clipId||!humTarget(project,selection)
         lock.disabled=busy||!options.canEdit()||!status?.configured||!capable('isolate')
         get('.fg-engine').hidden=split
         const follow=extension&&useRelative(reference)
@@ -705,17 +708,17 @@ export function createGeneration(service: StudioService, options: Options) {
         get('.fg-info b').textContent = provider ? provider.provider+' · '+provider.model : 'Music generation'
         const legacy=!mk&&status?.provider==='Lyria'&&!status.projectOriginals&&!external
         const temporary='旧服务只能临时保存签名。请在新版 Studio 中生成。'
-        get('.fg-info p:nth-of-type(2)').textContent=legacy?temporary:'签名原版随工程加密保存。续编时请使用生成时的 Lyria 密钥。'
+        get('.fg-info p:nth-of-type(2)').textContent=legacy?temporary:'签名原版随工程加密保存。续编前需要验证原版与账号权限。'
         const serviceText = provider?.provider || 'Lyria'
         btn('models').hidden=loading||!connected||!!provider?.configured||external
-        btn('models').textContent=mk?'配置 Mureka 密钥':'配置 Lyria 密钥'
+        btn('models').textContent=mk?'查看 Mureka 权限':'查看 Lyria 权限'
         get('.fg-fee').hidden=!legacy&&contextual&&!loading&&connected&&!!provider?.configured&&capable(mode)&&!issue&&!needReference
         get('.fg-fee').textContent = loading ? '取消会停止后续请求，已提交的请求可能计费' : !connected ? '正在检查生成服务…' :
-            probing?'正在本机预判人声…':mk&&d.text.length>1024&&allowPrompt()?'请将创作描述缩短至 1024 字以内。':
-            !provider?.configured&&!external?'使用个人密钥生成，按请求计费':
+            statusError?statusError:probing?'正在本机预判人声…':mk&&d.text.length>1024&&allowPrompt()?'请将创作描述缩短至 1024 字以内。':
+            !provider?.configured&&!external?'当前账号未开通该音乐服务':
             !provider?.configured || !capable(mode) ? serviceText+' 暂不可用 · 重新打开面板可重试' :
             issue?issue:legacy?temporary:standalone?serviceText+' · 仅发送文字 · 按次计费':
-            lyriaHum()?humCost:needsWords()?'Mureka · 上传选区或文件，写词与生成分别计费':mk?(reference?'上传至 Mureka · 按次计费':'Mureka · 仅发送文字与音乐参数 · 可能产生费用'):
+            lyriaHum()?humCost:needsWords()?'Mureka · 上传选区或文件，可能产生费用':mk?(reference?'上传至 Mureka · 按次计费':'Mureka · 仅发送文字与音乐参数 · 可能产生费用'):
             local&&!reference?.version?'提交时仅上传目标轨器乐参考及音乐特征至 Google · 按次计费':
             external&&reference?.version?'外部分轨服务无法使用 Lyria 续编版本。请另选文件。':
             reference?.version?'基于完整版本续编 · '+(split?chosen.size:mode==='stem'?2:1)+' 次请求，按次计费':
@@ -786,12 +789,19 @@ export function createGeneration(service: StudioService, options: Options) {
         const request = statusCheck = new AbortController()
         const timeout = window.setTimeout(() => request.abort('timeout'), 8000)
         try {
-            const res = await fetch('/api/flowtu/music/status',{cache:'no-store',signal:request.signal,headers:localStemHeaders})
-            const data = res.ok ? await res.json() : null
-            if (!request.signal.aborted) status = Array.isArray(data?.capabilities) ? data : undefined
-        } catch {if (!request.signal.aborted) status = undefined}
+            const data = await studioJson<MusicStatus>(studioRoutes['music/status'],{signal:request.signal,headers:localStemHeaders})
+            if (!request.signal.aborted) {
+                status = data
+                statusError = ''
+            }
+        } catch (error) {
+            if (!request.signal.aborted) {
+                status = undefined
+                statusError = error instanceof Error ? error.message : '无法查询平台音乐权限。'
+            }
+        }
         clearTimeout(timeout)
-        if (request.signal.reason === 'timeout') status = undefined
+        if (request.signal.reason === 'timeout') {status = undefined; statusError = '查询平台音乐权限超时。'}
         if (!disposed && statusCheck === request) {connected = true; update()}
     }
 
@@ -1329,6 +1339,7 @@ export function createGeneration(service: StudioService, options: Options) {
         }
     }
     async function generate(direct?:DirectCreation) {
+        if(options.needsMusicChoice?.())throw Error('Suno 暂不可用，请先在音乐菜单重新选择模型。')
         update()
         const context = direct?.pictureSpan&&project?musicContext(project,direct.pictureSpan,0,true):chooseContext()
         if (!options.canEdit() || !project || !context || btn('submit').disabled || active) return
@@ -2303,7 +2314,7 @@ export function createGeneration(service: StudioService, options: Options) {
             open(action,false)
             await check()
             validate()
-            if(!status)throw Error('连接生成服务失败，请检查网络。')
+            if(!status)throw Error(statusError||'连接生成服务失败，请检查网络。')
             if(adaptive()){
                 const input=smartSource()
                 if(input?.range&&musicRoute(action,choice,input,status).inspect){
@@ -2326,9 +2337,9 @@ export function createGeneration(service: StudioService, options: Options) {
                 checkSeparation(route,parts,direct.provider)
             }
             else if(usesMureka()){
-                if(!status?.mureka?.configured)throw Error('请先在模型与账号中配置 Mureka。')
+                if(!status?.mureka?.configured)throw Error('当前账号未开通 Mureka。')
             }
-            else if(!status?.configured)throw Error('请先在模型与账号中配置 Lyria。')
+            else if(!status?.configured)throw Error('当前账号未开通 Lyria。')
             if(!capable(mode))throw Error('当前服务暂不支持这项操作。')
         }else if(intent!==action)open(action)
         const kind=mode

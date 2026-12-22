@@ -1,3 +1,4 @@
+import {studioJson, studioRoutes} from './studio-api.ts'
 import {mountTemplatePanel,mountMyTemplates} from './CommunityTemplatePanel'
 import {setPartTool} from './StudioRail'
 import type {GenerationKind} from './lyria-actions'
@@ -129,7 +130,7 @@ export function createWorkbenchPanels(element:HTMLElement,service:StudioService,
         }else if(id==='activity'){
             panel('Notifications','<div class="wb-feed"></div>');renderLog()
         }else if(id==='settings'){
-            panel('<span class="ft-settings-brand"><img class="ft-inline-logo" src="/flowtu-wordmark.png?v=26f" alt="FlowTU" draggable="false">Studio</span>',`<h3>Music provider</h3>${nav('music-workbench','音乐工作台')}<p class="wb-status">正在检查本机服务…</p><p>Lyria 生成时会向 Google 发送指令、和弦走向、节拍及其他声部的音乐特征。局部重绘优先使用原签名版本。没有可用签名时，会自动附上目标轨的器乐选区和前后乐句。手动添加的参考音频也会随请求发送。按请求计费。音频分轨根据来源选择服务，提交前请核对接收方。</p><p>Mureka 支持哼唱成歌、歌曲续写和分轨。使用参考时会上传音频，提交前请确认模型与选区。</p>${nav('stem','Stem Generation')}${nav('separate','音频分轨')}${smart?nav('hum','哼唱成歌'):mureka?nav('arrange','哼唱成歌'):nav('hum','哼唱成歌')+nav('isolate','Instrumental edits')}<h3>Workspace</h3>${nav('keyboard-settings','快捷键与外观')}<div class="wb-clock-settings"><label>时间格式<select aria-label="时间格式"><option value="time">时间</option><option value="timecode">时间码</option><option value="frames">时间 + 帧</option></select></label><label>帧率<select aria-label="帧率"></select></label></div>${nav('models','模型与账号')}${nav('calibrate-tempo','校准速度')}${nav('guide','快捷键与操作')}`)
+            panel('<span class="ft-settings-brand"><img class="ft-inline-logo" src="/flowtu-wordmark.png?v=26f" alt="FlowTU" draggable="false">Studio</span>',`<h3>Music provider</h3>${nav('music-workbench','音乐工作台')}<p class="wb-status">正在查询平台音乐权限…</p><p>Lyria 生成时会向 Google 发送指令、和弦走向、节拍及其他声部的音乐特征。局部重绘优先使用原签名版本。没有可用签名时，会自动附上目标轨的器乐选区和前后乐句。手动添加的参考音频也会随请求发送。按请求计费。音频分轨根据来源选择服务，提交前请核对接收方。</p><p>Mureka 支持哼唱成歌、歌曲续写和分轨。使用参考时会上传音频，提交前请确认模型与选区。</p>${nav('stem','Stem Generation')}${nav('separate','音频分轨')}${smart?nav('hum','哼唱成歌'):mureka?nav('arrange','哼唱成歌'):nav('hum','哼唱成歌')+nav('isolate','Instrumental edits')}<h3>Workspace</h3>${nav('keyboard-settings','快捷键与外观')}<div class="wb-clock-settings"><label>时间格式<select aria-label="时间格式"><option value="time">时间</option><option value="timecode">时间码</option><option value="frames">时间 + 帧</option></select></label><label>帧率<select aria-label="帧率"></select></label></div>${nav('models','模型与账号')}${nav('calibrate-tempo','校准速度')}${nav('guide','快捷键与操作')}`)
             const [format,fps]=element.querySelectorAll<HTMLSelectElement>('.wb-clock-settings select')
             const locale=document.createElement('label')
             locale.className='wb-locale-settings'
@@ -140,12 +141,12 @@ export function createWorkbenchPanels(element:HTMLElement,service:StudioService,
             selectFrameRate(fps,timeSettings.fps)
             format.onchange=()=>setTimeSettings({display:format.value as TimeDisplayMode})
             fps.onchange=()=>setTimeSettings({fps:fps.value})
-            void fetch('/api/flowtu/music/status',{headers:localStemHeaders,cache:'no-store'}).then(r=>r.json()).then(s=>{
+            void studioJson<{configured:boolean,mureka?:{configured:boolean}}>(studioRoutes['music/status'],{headers:localStemHeaders}).then(s=>{
                 if(revision===rev){
                     const ready=[s.configured&&'Lyria',s.mureka?.configured&&'Mureka'].filter(Boolean)
-                    get('.wb-status').textContent=ready.length?ready.join('、')+' · 本机密钥已配置':'尚未配置本机密钥'
+                    get('.wb-status').textContent=ready.length?ready.join('、')+' · 平台已开通':'当前账号未开通音乐模型'
                 }
-            }).catch(()=>{if(revision===rev)get('.wb-status').textContent='生成服务未启动'})
+            }).catch(e=>{if(revision===rev)get('.wb-status').textContent=e instanceof Error?e.message:'无法查询平台音乐权限。'})
         }else if(id==='tools'){
             panel('Studio tools',`<h3>分析与配器</h3>${nav('analyze-chords','分析和弦')}${nav('calibrate-tempo','校准速度')}${nav('split-instruments','按乐器拆分')}${nav('match-instruments','自动匹配音色')}${nav('models','模型与账号')}<h3>音乐工作台</h3>${nav('music-workbench','音乐工作台')}${smart?nav('hum','哼唱成歌')+nav('backing','人声配伴奏')+nav('remix','Remix')+nav('lyrics','局部改词'):mureka?nav('arrange','哼唱成歌')+nav('edit','Remix · 重新编曲'):nav('hum','哼唱成歌')}${nav('song-gen','原创歌曲')}${nav('stem',mureka?'新增独奏轨':'生成单声部')}${nav('inspire','参考创作')}${nav('extend','上下文扩写')}${nav('replace',mureka?'局部改词':'局部重绘')}${nav('separate','音频分轨')}${mureka?'':nav('sample','循环采样')+nav('add-part','添加声部')+nav('arrange','重新编曲')+nav('edit','自由编辑')+nav('isolate','提取声部')+nav('remove','移除声部')+nav('swap','替换乐器')}<h3>EXTENSIONS</h3>${nav('voice','Voice Conversion')}${nav('amp','Amp Modeler')}${nav('mastering','Cloud Mastering')}${nav('transcription','Transcription')}<h3>LOCAL</h3>${nav('inspector','Clip Editor')}${nav('composer','MIDI 配器与局部替换')}${nav('video','导入视频')}${nav('settings','服务设置')}`)
         }else if(id==='guide'){

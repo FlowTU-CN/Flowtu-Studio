@@ -25,7 +25,7 @@ export type Intent={
 }
 type Options={
     signal:AbortSignal,valid:()=>boolean,check:()=>void,progress:(s:string)=>void,
-    binding?:Recalled,history:string,key:string,ready:(id:Music)=>boolean,music:Music,sunoMode:'oauth'|'key'|'none'
+    binding?:Recalled,history:string,key:string,ready:(id:Music)=>boolean,music:Music
 }
 async function ask<T>(data:object,signal:AbortSignal):Promise<T>{
     signal.throwIfAborted()
@@ -111,12 +111,12 @@ export async function runProducer(service:StudioService,origin:SimpleSelection,r
     const context=[target,intent.purpose,'Scope '+intent.scope+'; exact seconds '+area.start+' to '+area.end+'.',guide,c.context,
         'Tempo map '+JSON.stringify(conductorPoints(p,Infinity).slice(0,24)),
         'Project chords '+JSON.stringify(readChordTrack(p).slice(0,100))].join('\n').slice(0,11000)
-    const providers=['lyria','mureka','suno'] as const
+    const providers=['lyria','mureka'] as const
     const choice=intent.provider==='auto'?opts.music:intent.provider
     const available=providers.filter(id=>(choice==='flowtu'||choice===id)&&opts.ready(id)&&
-        (id!=='lyria'||instrumental||!!branch)&&(id!=='suno'||choice==='suno'&&opts.sunoMode!=='none'))
+        (id!=='lyria'||instrumental||!!branch))
     const tools=intent.kind==='production'&&intent.cloud?available.flatMap(id=>
-        id==='suno'||!focus?[id+'.layer']:[id+'.layer',id+'.separate']):[]
+        !focus?[id+'.layer']:[id+'.layer',id+'.separate']):[]
     if(intent.kind==='production'&&intent.cloud&&intent.provider!=='auto'&&!tools.length)
         throw Error('指定的音乐模型不可用或不支持当前音源。未改用其他付费服务。')
     const input={request,goal:intent.kind,history,context,channels,available:tools,beats}
@@ -148,7 +148,7 @@ export async function runProducer(service:StudioService,origin:SimpleSelection,r
             }
             try{
                 return await buildProducerLayers(service,area,first,{prompt:request,bpm,key:opts.key||h.key,guide,tracks:h.tracks,
-                    reference,instrumental,branch:signed,sunoMode:opts.sunoMode,signal,check,progress})
+                    reference,instrumental,branch:signed,signal,check,progress})
             }catch(error){
                 if(signed&&error instanceof Error&&'status' in error&&error.status===410)studioSources.expire(signed.version)
                 throw error

@@ -4,8 +4,7 @@ const routes = {
     lyria:{layer:'stem',separate:'separate',extend:'extend',replace:'replace',inspire:'inspire',song:'song-gen',
         remix:'arrange',sample:'sample',isolate:'isolate',swap:'swap',remove:'remove','add-part':'add-part',edit:'edit'},
     mureka:{layer:'stem',separate:'separate',extend:'extend',replace:'replace',inspire:'inspire',song:'song-gen',
-        remix:'arrange',melody:'melody'},
-    suno:{layer:'stem',song:'song'}
+        remix:'arrange',melody:'melody'}
 }
 export const cloudCapabilities=Object.freeze(Object.fromEntries(
     Object.entries(routes).map(([provider,r])=>[provider,Object.freeze(Object.keys(r))])
@@ -72,11 +71,11 @@ function createRequest(tool,ctx){
     requireThat(typeof provider==='string'&&Object.hasOwn(routes,provider)&&typeof action==='string'&&
         Object.hasOwn(routes[provider],action),'当前服务暂不支持这项操作。')
     const {duration,bpm,reference,referenceDuration:seconds,editStart=0,branch}=ctx
-    const suno=provider==='suno',mureka=provider==='mureka'
+    const mureka=provider==='mureka'
     const kind=routes[provider][action]
     const key=text(ctx.key,20),guide=text(ctx.guide,kind==='replace'?24000:3000)
     const prompt=text(tool.prompt,12000),lyrics=text(tool.lyrics,5001)
-    requireThat(valid(duration,.1,suno?360:307)&&valid(bpm,30,1000),'请选择有效的时长和速度。')
+    requireThat(valid(duration,.1,307)&&valid(bpm,30,1000),'请选择有效的时长和速度。')
     if(['layer','swap','remove','isolate','add-part'].includes(action))
         requireThat(parts.includes(instrument),'请选择乐器或填写创作描述。')
     requireThat(!lyrics||!tool.instrumental,'纯音乐不接受歌词。')
@@ -89,14 +88,6 @@ function createRequest(tool,ctx){
         body.parent=branch.version
         body.history=branch.history
         if(action!=='separate')body.layerRange={offset:branch.cutAt,length:duration}
-    }
-    if(suno){
-        requireThat(['key','oauth'].includes(ctx.sunoMode),'请先登录 Suno 或配置 Suno Platform Key。')
-        requireThat(prompt&&!lyrics,'Suno 目前只接受文字与选区音乐参数。')
-        const role=action==='layer'?'Only a new isolated '+instrument+' part. No other parts.':''
-        const description=[role,prompt,guide].filter(Boolean).join('\n')
-        return {path:'suno/generate',body:{...body,prompt:description.slice(0,3000),mode:ctx.sunoMode,
-            instrumental:tool.instrumental??(instrument!=='Vocals')},offset:0}
     }
     if(reference){
         requireThat(action!=='song','原创歌曲不接收音源，请使用参考创作。')
@@ -171,8 +162,8 @@ export async function runCloudTool(tool,ctx){
     const {signal=AbortSignal.timeout(1800000),send=fetch}=ctx
     signal.throwIfAborted()
     const {path,body,offset,ids}=createRequest(tool,ctx)
-    const mureka=tool.provider==='mureka',suno=tool.provider==='suno'
-    if(!suno&&ctx.reference)body.reference=await encodeReference(ctx.reference,mureka,signal)
+    const mureka=tool.provider==='mureka'
+    if(ctx.reference)body.reference=await encodeReference(ctx.reference,mureka,signal)
     signal.throwIfAborted()
     const headers={'Content-Type':'application/json'}
     if(mureka||ids)headers['X-FlowTU-Local-Stems']='1'
@@ -183,9 +174,6 @@ export async function runCloudTool(tool,ctx){
     signal.throwIfAborted()
     if(!response.ok||response.status===202){
         const info=await response.json().catch(()=>null)
-        if(suno&&response.status===202)throw failure(info?.ticket?
-            'Suno 已生成，导入首个结果需要 1 次下载额度。请到 Suno 查看，勿重复生成。':
-            'Suno 尚未提供可下载音频。请在曲库查看后导入，勿重复生成。',202)
         const msg=text(info?.error,420)||'没有收到可播放的音频，请检查音乐生成服务。'
         throw failure(msg,response.status)
     }

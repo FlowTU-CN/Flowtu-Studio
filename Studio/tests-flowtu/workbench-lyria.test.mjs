@@ -79,7 +79,7 @@ test('Portable signed audio restores the entire Part on a fresh server after 24h
     let origin=original.origin,session='yesterday',key='owner-key'
     const realFetch=globalThis.fetch
     t.mock.method(globalThis,'fetch',(path,init)=>{
-        if(path==='/api/flowtu/models')return Response.json({})
+        if(path==='/api/e/me/studio/model-credentials')return Response.json({})
         const headers=new Headers(init.headers)
         headers.set('origin',origin)
         headers.set('x-session',session)

@@ -9,13 +9,13 @@ const entry=new URL('../src/flowtu/Generation.ts',import.meta.url).href
 const audio=new URL('./generation-audio.ts',entry).href
 const hooks=registerHooks({
     resolve(specifier,context,next){
-        if([entry,audio].includes(context.parentURL)&&specifier.startsWith('./'))return next(specifier+'.ts',context)
+        if([entry,audio].includes(context.parentURL)&&specifier.startsWith('./')&&!specifier.endsWith('.ts'))return next(specifier+'.ts',context)
         return next(specifier,context)
     },
     load(url,context,next){
         if(url!==entry&&url!==audio)return next(url,context)
         const code=readFileSync(new URL(url),'utf8').replace(/^import [^']*'([^']+)'/gm,(line,id)=>
-            /^\.\/(StudioRedraw|music-separation|generation-styles|generation-audio|lyria-actions|studio-creation|smart-music|mureka-workbench)$/.test(id)?line:'')
+            /^\.\/(studio-api\.ts|StudioRedraw|music-separation|generation-styles|generation-audio|lyria-actions|studio-creation|smart-music|mureka-workbench)$/.test(id)?line:'')
         const common=`
             const pickupInfo=()=>({first:0}),timelinePosition=p=>p.head,liteTracks=p=>p.tracks
             const MetaData={read:()=>[{at:0,name:'Cmaj7'}]}
@@ -63,7 +63,7 @@ test('Workbench and direct composer submit free songs in existing projects, clea
         document:{createElement:()=>new Element()},Option:class{},Audio:Element,
         window:globalThis,IntersectionObserver:class{disconnect(){}},
         fetch:async(path,options)=>{
-            if(path==='/api/flowtu/music/status')return Response.json({configured,provider:'Lyria',capabilities:['song-gen'],
+            if(path==='/api/e/me/studio/music/status')return Response.json({configured,provider:'Lyria',capabilities:['song-gen'],
                 projectOriginals:true,mureka:{configured:true,capabilities:['song-gen']}})
             requests.push([path,JSON.parse(options.body)])
             return new Response('uncut song',{headers:{'content-type':'audio/mpeg','X-Flowtu-Version':'p1-song'}})
@@ -189,4 +189,6 @@ test('Workbench and direct composer submit free songs in existing projects, clea
     music='mureka'
     panel.musicChanged()
     assert.equal(panel.operation,'song-gen')
+    // Let the final model change finish its asynchronous status refresh before restoring the DOM.
+    await new Promise(resolve=>setImmediate(resolve))
 })

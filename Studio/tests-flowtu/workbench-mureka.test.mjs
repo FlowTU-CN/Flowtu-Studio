@@ -93,7 +93,7 @@ test('Source, signature and detector independently drive split routing, regardle
     const signed={version:'live',audioOrigin:'lyria-voice',voice:'vocals'}
     assert.equal(stemPlan(status,signed).provider,'Lyria')
     assert.equal(stemPlan(status,signed,'Mureka').provider,'Mureka')
-    assert.equal(stemPlan(status,signed).parts.includes('Vocals'),true)
+    assert.equal(stemPlan(status,signed).parts.includes('Vocals'),false)
     const derived={audioOrigin:generatedOrigin('song-gen',undefined,'纯器乐编曲，不含人声。'),voice:'instrumental'}
     assert.equal(stemPlan(status,derived).provider,'Lyria')
     assert.equal(stemPlan(status,derived).parts.includes('Vocals'),false)
@@ -188,7 +188,7 @@ test('One local Mureka request delivers selected WAVs in order, omitting absent 
 test('A signed version always stays with Lyria and an imported instrumental stem remains ordinary editable audio',async t=>{
     const {status,post,calls,google}=await setup(t,await zip(),'lyria-test')
     assert.equal(separationOptions(status,true).provider,'Lyria')
-    assert(separationOptions(status,true).parts.includes('Vocals'))
+    assert.equal(separationOptions(status,true).parts.includes('Vocals'),false)
     assert.equal(separationOptions(status,false).provider,'Mureka')
     const initial=await post({prompt:'a song',history:'signed'},'song-gen')
     const parent=initial.headers.get('X-Flowtu-Version')

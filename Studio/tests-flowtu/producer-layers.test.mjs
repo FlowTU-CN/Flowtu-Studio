@@ -321,9 +321,11 @@ test('No vocal recording is sent to Lyria or Suno. Abort between submission and 
     const {run,opts,call}=session(t)
     opts.instrumental=false
     await run({cloud})
+    await assert.rejects(run({cloud:{...cloud,tool:'suno.layer'}}),/授权范围/)
+    assert.equal(call.requests.length,1)
     call.abort=true
-    await assert.rejects(run({cloud:{...cloud,tool:'suno.layer'}}),{name:'AbortError'})
-    assert.deepEqual(call.requests.map(r=>r.path),['/api/flowtu/music/stem','/api/flowtu/suno/generate'])
+    await assert.rejects(run({cloud}),{name:'AbortError'})
+    assert.deepEqual(call.requests.map(r=>r.path),['/api/flowtu/music/stem','/api/flowtu/music/stem'])
     assert.ok(call.requests.every(r=>!r.body.reference))
     assert.ok(call.requests.every(r=>!r.body.layerRange))
     assert.match(call.requests[0].body.prompt,/Isolated Guitar only/)

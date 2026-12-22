@@ -188,20 +188,13 @@ test('Mureka distinguishes arrangement, lyric rewrite, melody and tail',async()=
     assert.equal(calls[4].body.prompt,'night ferry')
 })
 
-test('Suno uses only the score, never downloads with additional credit automatically',async()=>{
-    const tool={provider:'suno',action:'layer',instrument:'Drums',prompt:'toms',mode:'oauth',allowDownloadCredit:true}
-    const {send,calls}=recorder(()=>Response.json({ticket:'consume-credit'},{status:202}))
-    await assert.rejects(runCloudTool(tool,{...clip,send}),/登录 Suno/)
+test('Suno cannot submit even with a stale key or OAuth preference',async()=>{
+    const tool={provider:'suno',action:'layer',instrument:'Drums',prompt:'toms'}
+    const {send,calls}=recorder()
+    assert.equal(cloudCapabilities.suno,undefined)
+    for(const sunoMode of ['key','oauth','none'])
+        await assert.rejects(runCloudTool(tool,{...clip,send,sunoMode}),/不支持/)
     assert.equal(calls.length,0)
-    await assert.rejects(runCloudTool(tool,{...clip,send,sunoMode:'key'}),/下载额度/)
-    assert.equal(calls.length,1)
-    assert.equal(calls[0].path,'/api/flowtu/suno/generate')
-    const payload=calls[0].body
-    assert.equal(payload.mode,'key')
-    assert.equal(payload.instrumental,true)
-    assert.match(payload.prompt,/Drums/)
-    assert.match(payload.prompt,/Em7 D Am7 B7/)
-    assert.ok(!('reference' in payload)&&!('ticket' in payload)&&!('allowDownloadCredit' in payload))
 })
 
 test('An invalid task, ambiguous source or a canceled request never spends a generation',async()=>{

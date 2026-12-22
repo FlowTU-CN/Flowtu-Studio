@@ -138,7 +138,7 @@ export function installSimpleStudio(service:StudioService,api:API){
         if(!e.repeat)void recorder.toggle()
     },{capture:true,signal:controller.signal})
     let music:Music=preferredMusic(),hasReference=false
-    const partTool=(kind:GenerationKind)=>music==='mureka'||music==='suno'?undefined:lyriaAction(kind,hasReference)
+    const partTool=(kind:GenerationKind)=>music==='mureka'?undefined:lyriaAction(kind,hasReference)
     const updateStem=(button:HTMLButtonElement)=>setPartTool(button,partTool('stem'))
     function updatePartTools(){
         root.querySelectorAll<HTMLButtonElement>(':is(.wb-rail,.fs-empty,.wb-menu) [data-do="stem"]').forEach(updateStem)
@@ -164,7 +164,7 @@ export function installSimpleStudio(service:StudioService,api:API){
     let lastPanel:StudioAction='song-gen'
     const panels=createWorkbenchPanels(get('.wb-panel'),service,{...shared,run,music:()=>music,partTool,canPublish:()=>!collab?.active&&!recorder.active&&canEdit()})
     lastMessage=panels.log
-    const generation=createGeneration(service,{...shared,music:()=>music,chooseMusic:id=>agent.chooseMusic(id),adjustArea:timeline.adjustArea,canEdit,recording:()=>recorder.active,models:()=>agent.openModels(),reveal:timeline.reveal,begin:timeline.beginGeneration,close:()=>drawer(''),drop:api.drop,key:popup.key})
+    const generation=createGeneration(service,{...shared,music:()=>music,needsMusicChoice:()=>agent.needsMusicChoice,chooseMusic:id=>agent.chooseMusic(id),adjustArea:timeline.adjustArea,canEdit,recording:()=>recorder.active,models:()=>agent.openModels(),reveal:timeline.reveal,begin:timeline.beginGeneration,close:()=>drawer(''),drop:api.drop,key:popup.key})
     function splitClip(){
         if(!selection.clipId)throw Error('请先选择要分轨的音频。')
         drawer('separate')
@@ -216,7 +216,7 @@ export function installSimpleStudio(service:StudioService,api:API){
             generation.refresh(range)
             await generation.prepareAction(kind,prompt,request,parts,direct)
         },
-        accept:generation.acceptAudio,refreshMusic:generation.refreshStatus,edit:editNotes
+        edit:editNotes
     })
     get('.fs-main').append(agent.element)
     side.append(agent.box)

@@ -213,3 +213,18 @@ test('Mureka verification reads the authenticated account without exporting bala
         assert.equal(opts.body,undefined)
     }
 })
+
+test('Web preview denies legacy personal music channels and still permits Suno cleanup',async t=>{
+    const {request,write}=await laboratory(t,()=>assert.fail('no supplier requests'),{platformWeb:true})
+    const {cookie}=await request()
+    for(const provider of ['suno','lyria','mureka']){
+        assert.equal((await write(cookie,provider,key('test',provider))).status,400)
+        assert.equal((await request({cookie,path:'models/verify',body:{provider}})).status,400)
+    }
+    for(const action of ['login','verify','download','generate'])
+        assert.equal((await request({cookie,path:'suno/'+action,body:{}})).status,404)
+    for(const action of ['callback','result'])
+        assert.equal((await request({cookie,path:'suno/'+action})).status,404)
+    assert.equal((await request({cookie,path:'suno/status'})).data.configured,false)
+    assert.equal((await request({cookie,path:'suno/logout',body:{}})).status,204)
+})

@@ -1,3 +1,5 @@
+import type {MusicStatus} from './generation-audio'
+import {studioJson, studioRoutes} from './studio-api.ts'
 import {WavFile} from '@opendaw/lib-dsp'
 import type {StudioService} from '../service/StudioService'
 import type {Tone,Note} from './commands'
@@ -24,14 +26,13 @@ type Midi = {tone:Tone,notes:Note[],gainDb:number}
 type Options = {
     branch?:CloudContext['branch'] & {stemClock?:StemClock}
     prompt:string,bpm:number,key:string,guide:string,tracks:string[],reference:readonly Float32Array[],
-    instrumental:boolean,sunoMode:'none'|'key'|'oauth',signal:AbortSignal,check:()=>void,progress:(s:string)=>void
+    instrumental:boolean,signal:AbortSignal,check:()=>void,progress:(s:string)=>void
 }
 type Layer = {id:string,role:string,channels:[Float32Array,Float32Array],gainDb:number}
 const rate=48000
 const routes={
     'lyria.layer':{provider:'lyria',action:'layer'},
     'mureka.layer':{provider:'mureka',action:'layer'},
-    'suno.layer':{provider:'suno',action:'layer'},
     'mureka.separate':{provider:'mureka',action:'separate'},
     'lyria.separate':{provider:'lyria',action:'separate'}
 } as const
@@ -145,7 +146,7 @@ async function cloudLayer(service:StudioService,area:SimpleSelection,cloud:Cloud
             new Blob([WavFile.encodeInts16(input)],{type:'audio/wav'}):
             await compactReference(new File([],'Selection.wav'),input,true)
     }
-    const name={lyria:'Lyria',mureka:'Mureka',suno:'Suno'}[provider]
+    const name={lyria:'Lyria',mureka:'Mureka'}[provider]
     opts.progress(name+' · '+(action==='separate'?'正在分离选区乐器…':
         linkedLayer?'正在选区原声上添加声部，再提取独立轨道（两次生成）…':
         withAudio?'正在参考选区音频生成独立声部…':'正在按节拍与和弦生成独立声部，仅发送音乐参数与描述…'))
@@ -157,14 +158,13 @@ async function cloudLayer(service:StudioService,area:SimpleSelection,cloud:Cloud
     let recovered=false
     const result=await runCloudTool({...route,instrument:cloud.instrument,prompt,instrumental:!vocals},{
         duration,bpm,key:opts.key,guide:timing+referenceGuide(score)+(clock?'':'\n'+opts.guide),tracks:opts.tracks,
-        branch,reference,referenceDuration,instrumentalReference:opts.instrumental,sunoMode:opts.sunoMode,signal,
+        branch,reference,referenceDuration,instrumentalReference:opts.instrumental,signal,
         send:branch?.history==='signed'?projectMusicFetch(service.project,branch.version):undefined
     }).catch(async error=>{
         if(provider!=='lyria'||action!=='separate'||!rejectedStem(error))throw error
         check()
-        const response=await fetch('/api/flowtu/music/status',{signal,headers:localStemHeaders,cache:'no-store'})
-        if(!response.ok)throw error
-        const {separation}=await response.json()
+        const {separation}=await studioJson<Pick<MusicStatus,'separation'>>(
+            studioRoutes['music/status'],{signal,headers:localStemHeaders})
         const stems=await recoverStems(separation,[cloud.instrument],[],async()=>{
             const buffer=audioBuffer(opts.reference,length<rate*3?rate*4:length)
             const wav=new File([WavFile.encodeInts16(buffer)],'Selection.wav',{type:'audio/wav'})

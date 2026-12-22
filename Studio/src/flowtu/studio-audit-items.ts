@@ -11,7 +11,7 @@ const extensions:Record<string,string>={
     voice:'人声转换',amp:'音箱模拟',mastering:'云端母带',transcription:'转写',
     'voice-training':'声音训练','amp-training':'音箱训练'
 }
-const providers:Record<string,string>={gpt:'GPT',deepseek:'DeepSeek',flowtu:'自有模型',lyria:'Lyria',mureka:'Mureka',suno:'Suno'}
+const providers:Record<string,string>={gpt:'GPT',deepseek:'DeepSeek',flowtu:'平台对话模型',lyria:'Lyria',mureka:'Mureka'}
 const names=(ids:string[],labels:Record<string,string>)=>ids.map(id=>labels[id]).join('、')
 
 /** An unavailable status endpoint is not evidence of an unconfigured service. */
