@@ -1,0 +1,22 @@
+/* Stable digit cells keep the transport and neighbouring controls still. */
+.ft-simple .wb-time :is(.fs-clock,.wb-bars) {
+    font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+    font-variant-numeric:tabular-nums;
+    letter-spacing:0;
+    font-size:.94em;
+    white-space:pre;
+    flex:none;
+}
+.ft-simple .wb-time .fs-clock {
+    min-width:11.2ch;
+    text-align:center;
+    color:#f4f4f4;
+}
+.ft-simple .wb-time .fs-clock span {
+    display:inline-block;
+    width:4ch;
+    text-align:left;
+    font-size:.8em;
+    color:#c1c1c3;
+    vertical-align:baseline;
+}

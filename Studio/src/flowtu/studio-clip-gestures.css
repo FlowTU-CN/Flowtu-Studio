@@ -1,0 +1,15 @@
+.ft-st-scroll[data-sample-tool] .ft-st-clip, .ft-st-scroll[data-sample-tool] .ft-st-clip * {cursor:ew-resize!important}
+.ft-st-scroll:is([data-sample-tool=speed],[data-sample-tool=pitch]) .ft-st-clip,
+.ft-st-scroll:is([data-sample-tool=speed],[data-sample-tool=pitch]) .ft-st-clip * {cursor:ns-resize!important}
+.ft-st-scroll[data-sample-tool] .ft-st-clip .ft-st-clip-menu {cursor:pointer!important}
+.ft-st-scroll[data-sample-tool] .ft-st-range {pointer-events:none}
+.ft-simple .ft-st-scroll[data-sample-tool=slip] .ft-st-range :is(.ft-st-area-create,[data-area-edge]),
+.ft-simple .ft-st-scroll[data-sample-tool=slip] .ft-st-clip [data-clip-edge] {visibility:hidden;pointer-events:none}
+.ft-st-popover[data-kind=edit-tools] button[role=menuitem] {justify-content:flex-start;gap:12px}
+.ft-st-popover[data-kind=edit-tools] button kbd {margin-left:auto;padding-left:12px}
+.ft-st-popover[data-kind=edit-tools] button:has(kbd[data-checked]) {color:#ffb666;background:#ffb66614}
+.ft-st-popover[data-kind=edit-tools] button .ft-st-action-icon {display:grid;place-items:center;width:18px}
+.ft-sample-readout,.ft-sample-edge {position:fixed;z-index:12000;pointer-events:none}
+.ft-sample-readout {background:#24211f;border:1px solid #915e31;border-radius:7px;color:#ffd3a1;padding:6px 11px;font:600 12px/1.5 system-ui;font-variant-numeric:tabular-nums;white-space:pre;box-shadow:0 4px 18px #0007}
+.ft-sample-edge {width:2px;background:#ffae5f;box-shadow:0 0 4px #111}
+.ft-st-scroll[data-sample-tool] .ft-st-tools .ft-st-tool:first-child {background:#ffb369;color:#181614}

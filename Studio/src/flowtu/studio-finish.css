@@ -1,0 +1,81 @@
+/* The DAW owns only dialogs shown while its workspace is mounted. */
+html.ft-simple-open {
+    --wb-surface:linear-gradient(150deg,#30302ffb,#232322fc 73%);
+    --wb-rim:inset 0 1px #ffffff08,0 1px 4px #0004,0 12px 38px #0006;
+    --wb-edge:#ffffff21;--wb-focus:#ffb675;--wb-control:#ffffff0a;
+}
+html.ft-simple-open dialog:has(>h1 + p.message),
+html.ft-simple-open dialog:has(>h1 + footer),
+html.ft-simple-open dialog:has(>h1):has(>footer [data-class="button"]) {
+    background:var(--wb-surface);box-shadow:var(--wb-rim);border:1px solid var(--wb-edge);
+    border-radius:18px;color:#ececea;accent-color:var(--wb-focus);color-scheme:dark;
+    font:13px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;
+}
+html.ft-simple-open dialog:has(>h1)::backdrop {background:#06060685}
+html.ft-simple-open dialog[data-studio-confirm] {width:min(386px,calc(100vw - 32px));padding:22px;box-sizing:border-box}
+html.ft-simple-open dialog[data-studio-confirm] >div p {margin:0;color:#cdcbc9;font-size:14px;line-height:1.5}
+html.ft-simple-open dialog[data-studio-confirm] footer [data-class=button] input[type=button] {
+    display:block;position:absolute;clip-path:inset(50%);width:1px;height:1px;
+    margin:0;padding:0;pointer-events:none
+}
+html.ft-simple-open dialog:has(>h1):has(>footer [data-class=button]) > h1 {
+    margin:0;line-height:1.35;font-size:18px;font-weight:620;gap:9px;white-space:normal;color:#fafafa
+}
+html.ft-simple-open dialog:has(>footer [data-class=button]) >h1 svg {color:var(--wb-focus);width:18px;height:18px}
+html.ft-simple-open dialog:has(>h1) >p.message {color:#cccac7;line-height:1.55;padding:10px 0 20px;margin:0}
+html.ft-simple-open dialog:has(>h1) >footer {gap:8px;flex-wrap:wrap}
+html.ft-simple-open dialog:has(>h1) >footer [data-class=button] {
+    --color:#f5f4f2!important;--color-active:white!important;background:#ffffff0d;
+    border-radius:9px;box-shadow:inset 0 0 0 1px #ffffff12;padding:0;height:auto;
+}
+html.ft-simple-open dialog:has(>h1) >footer [data-class=button] label {
+    border:none;box-shadow:none;background:none;color:inherit;min-width:68px;min-height:31px;
+    justify-content:center;padding:6px 13px;cursor:pointer!important;font-size:13px;font-weight:540
+}
+html.ft-simple-open dialog:has(>h1) >footer [data-class=button].framed {
+    --color:#ffc38b!important;background:#ffa55c18;box-shadow:inset 0 0 0 1px #ffb46954
+}
+html.ft-simple-open dialog:has(>h1) >footer [data-class=button]:hover {background:#ffffff1a}
+html.ft-simple-open dialog:has(>h1) >footer [data-class=button].framed:hover {background:#ffa55c32}
+html.ft-simple-open dialog:has(>h1) >footer [data-class=button]:has(input:focus-visible) {
+    outline:2px solid var(--wb-focus);outline-offset:2px;
+}
+html.ft-simple-open .ft-st-popover:not([hidden]),.ft-simple .wb-menu:not([hidden]),
+.ft-simple .ft-agent :is(.fa-picker,.fa-choices,.fa-area):not([hidden]) {
+    background:var(--wb-surface);box-shadow:var(--wb-rim);border:1px solid var(--wb-edge);
+    border-radius:14px;color:#eeedeb;scrollbar-color:#ffffff30 transparent
+}
+.ft-simple .wb-menu[data-id] {max-height:calc(100dvh - 16px);overflow:auto;overscroll-behavior:contain;width:max-content;min-width:216px;max-width:min(348px,96vw)}
+.ft-simple .wb-menu[data-id] button {font-size:13px;min-height:32px;height:auto;white-space:normal;text-align:start;line-height:1.3;padding-block:6px}
+.ft-simple .wb-menu[data-id] button span {min-width:0;overflow-wrap:anywhere}
+.ft-simple .wb-menu[data-id] button svg {flex:none}
+.ft-simple .wb-menu[data-id] button:focus-visible,.ft-simple .wb-menu[data-id] button:enabled:hover,
+html.ft-simple-open .ft-st-popover button:focus-visible {outline:none;background:#ffb57020;color:#ffcb98}
+.ft-simple .wb-center .fs-master {position:relative}
+.ft-simple .wb-center .fs-master:has(input:is(:hover,:focus-visible,:active))::after {
+    content:attr(data-gain);position:absolute;z-index:80;top:calc(100% + 5px);left:7px;color:#ffcb9c;
+    white-space:nowrap;font:550 11px/1.2 ui-monospace,monospace;background:#292827;
+    box-shadow:var(--wb-rim);border:1px solid var(--wb-edge);border-radius:7px;
+    padding:5px 9px;pointer-events:none
+}
+.ft-simple .fs-master .ft-meter-fader::after {
+    content:"";position:absolute;height:2px;width:2px;background:#ffc38b;bottom:1px;
+    left:calc(90.909% - 3.8px);border-radius:100%;pointer-events:none
+}
+.ft-simple .wb-rail hr {height:1px;width:20px;background:#ffffff16;border:0;flex:none;margin:1px 0}
+.ft-simple .studio-rail-tip[data-detached]::before {display:none}
+@media(max-height:620px){.ft-simple nav.wb-rail{gap:3px}}
+html.ft-simple-open .ft-track-sound {
+    background:var(--wb-surface);color:#f3f2ef;border:1px solid var(--wb-edge);border-radius:17px;
+    box-shadow:var(--wb-rim);width:min(436px,94vw);accent-color:var(--wb-focus)
+}
+html.ft-simple-open .ft-track-sound::backdrop {background:#06060680}
+html.ft-simple-open .ft-track-sound :is(input,select) {background:#191918;border-color:var(--wb-edge);border-radius:9px}
+html.ft-simple-open .ft-track-sound :is(input,select,button):focus-visible {outline:2px solid #ffb67599;outline-offset:1px}
+html.ft-simple-open .ft-track-sound optgroup {color:#bdbab5;padding:6px 3px}
+html.ft-simple-open .ft-track-sound option {color:#ededeb;border-radius:5px;padding:5px 9px}
+html.ft-simple-open .ft-track-sound option:checked {background:linear-gradient(#563b28,#563b28);color:#ffd7af}
+html.ft-simple-open .ft-track-sound output {color:#c8c4bf;font-variant-numeric:tabular-nums}
+html.ft-simple-open .ft-track-sound button {background:#ffffff0c;color:inherit;border-color:var(--wb-edge);border-radius:8px}
+html.ft-simple-open .ft-track-sound button[type=submit] {background:var(--wb-focus);color:#281a0e}
+html.ft-simple-open .ft-track-sound button:enabled:hover {filter:brightness(1.12);border-color:#ffb67570}

@@ -1,0 +1,56 @@
+# Studio 本机音乐分析
+
+独立 Studio 的分析层由 `analysis-local/studio-analysis.mjs` 和 `src/flowtu/analysis/` 提供。前端直连当前工程的音频引擎。工作台自己的 Vite 开发和预览进程都注册了此插件。无需启动旧工作台、极简配乐或专业版。
+
+## 调用入口
+
+| 操作 | 使用的组件 | 结果 |
+| --- | --- | --- |
+| 单击 Chords | 本机 ChordFormer Full 和 OpenKeyScan 3，纯 MIDI 或无本机组件时使用浏览器内 StudioHarmony | 识别选区、片段、当前轨或完整工程，写入可编辑和弦轨。无有效和弦时不改动工程。 |
+| Chords 右侧更多菜单 | 手动添加、分析全曲、校准速度 | 双击已有和弦即可修改。分析保留手改区间，手改覆盖完整范围时可明确选择替换。 |
+| 音频片段或轨道 → 校准速度 | Beat This!、速度和拍号图、Signalsmith | 以选中的完整片段为基准，试听工程跟随音频或按固定 BPM 保调拉伸。应用后支持撤销。 |
+| 按乐器拆分 → 多乐器 MIDI | Dettato 2.0.1、GM 音色匹配 | 按原工程速度图将乐器音符放在选区下方新轨道，起止截取到选区内。自动优先使用工程中已加载的匹配 GM 音色。 |
+| 按乐器拆分 → 音频分轨 | Lyria 生成面板 | 使用独立的云端分轨流程，需要对应模型凭据。 |
+| 按乐器拆分 → 拆分 MIDI 文件 | 本地 MIDI 读取、GM 通道、Program Change | 自动拆轨，鼓组按第 10 通道识别。拖入新轨道时，仅对有明确乐器信息的文件自动拆轨，拖入已有轨道时保留原音源。 |
+| MIDI 轨 → 自动匹配音色 | 内置 TimGM6mb | 按导入时记录的 GM 编号或中英文轨道名匹配。保留原来的轨道、片段和效果器。 |
+
+工程中音符、和弦起止均使用 PPQN，回写以原选区为基准。由用户操作触发，切换工程、失去编辑权限或分析取消时放弃未提交的结果。识别可能有误，尤其是复杂和弦、鼓声与多声部重叠的素材。
+
+## 本机环境
+
+`~/.config/flowtu-workbench/analysis/` 独立保存 Python 环境与模型，不打包进静态网站。此 Mac 已利用机内已有的 Python 3.12 和模型配置，组件约占 2.3 GB。运行时依赖可用的本机 Python 3.12 基础解释器。无需安装全局 pip 包。仅复制前端构建文件到另一台电脑不会同时安装这些模型。
+
+`GET /api/flowtu/analysis/status` 返回 `chord-analysis`、`beat-calibration`、`dettato` 三项布尔值，检测脚本、Python 入口和模型文件是否存在。实际推理可用性需用音频验证。音频分析接口只接受同源、回环地址发起的 `POST`，固定参数调用相应 worker，输入为 44.1 kHz、16 位单声道或双声道 PCM WAV。拒绝跨站、反向代理主机头、未知路径及非 WAV。单任务上限 112 MiB、8 分钟，支持取消。临时目录在任务完成后删除。推理不请求云服务。
+
+- `/api/chord-analysis` 返回和弦区间、调性和可用时的同音异名。
+- `/api/beat-calibration` 返回拍点、重拍、速度和拍号变化。
+- `/api/dettato` 返回各声部 GM 编号、鼓组标记和以片段起点为零点的音符。
+- `Accept: application/x-ndjson` 返回进度、结果或错误，不向浏览器透出依赖日志。
+
+## 新设备安装
+
+仅在全新环境运行。以下安装过程会从各组件配置的上游下载软件和模型，部署前检查包版本、授权与可用存储。权重的校验值和来源记录在各组件安装脚本。此 Mac 已配置，首次安装步骤未在空白新设备上验证。
+
+```bash
+RUNTIME="$HOME/.config/flowtu-workbench/analysis"
+mkdir -p "$RUNTIME"
+chmod 700 "$RUNTIME"
+python3.12 analysis-local/chord-analysis/setup.py
+python3.12 analysis-local/beat-calibrate/setup.py
+python3.12 -m venv "$RUNTIME/dettato/venv"
+"$RUNTIME/dettato/venv/bin/python" -m pip install -r analysis-local/dettato/requirements.txt
+"$RUNTIME/dettato/venv/bin/python" analysis-local/dettato/fetch_weights.py
+```
+
+本机检查可在项目根目录运行。
+
+```bash
+RUNTIME="$HOME/.config/flowtu-workbench/analysis"
+node --test tests-flowtu/studio-analysis.test.mjs tests-flowtu/media-import.test.mjs tests-flowtu/studio-midi.test.mjs
+for COMPONENT in beat-calibrate chord-analysis
+do
+  (cd "analysis-local/$COMPONENT" && TORCH_FORCE_WEIGHTS_ONLY_LOAD=1 "$RUNTIME/$COMPONENT/venv/bin/python" -B -s -E -m unittest discover -v)
+done
+```
+
+TimGM6mb 的授权和署名随音色库放在 `public/instruments/`。其他模型与依赖保留原组件声明和许可证。发布模型、权重或音色库前请核对各自授权及分发要求。

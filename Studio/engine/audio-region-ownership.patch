@@ -1,0 +1,25 @@
+--- a/crates/engine/src/audio_unit/tracks/audio.rs
++++ b/crates/engine/src/audio_unit/tracks/audio.rs
+@@ -84,6 +84,7 @@
+ 
+ // AudioRegionBox field keys (WASM CONTRACT: mirror the TS AudioRegionBox schema). The loopable span lives at
+ // the SAME keys as note/value regions (10 position, 11 duration, 12 loop-offset, 13 loop-duration).
++const AUDIO_REGION_TRACK_KEY: u16 = 1;                        // -> the owning TrackBox.regions hub
+ pub(crate) const AUDIO_REGION_FILE_KEY: u16 = 2;             // -> the AudioFileBox (the source sample)
+ pub(crate) const AUDIO_REGION_TIMEBASE_KEY: u16 = 4;         // "musical" (ppqn) or "seconds"; gates the duration / loop unit
+ pub(crate) const AUDIO_REGION_WAVEFORM_OFFSET_KEY: u16 = 7;  // seconds into the source where playback reads
+@@ -422,6 +423,14 @@
+         }
+     }
+     for region_uuid in changes.added {
++        // A play-mode or warp edit queues a remove/add to refresh subscriptions.
++        // The same transaction can also move this region to a crossfade lane.
++        // Only rebuild on its final owner. Rebinding the old lane as well would
++        // advance the same Signalsmith player twice per render quantum.
++        let owner = graph.target_of(&Address::of(region_uuid, vec![AUDIO_REGION_TRACK_KEY]));
++        if owner.is_none_or(|hub| hub.uuid != track.track_uuid || hub.field_keys != [TRACK_REGIONS_KEY]) {
++            continue;
++        }
+         if track.region_bindings.iter().any(|region| region.region_uuid == region_uuid) {
+             continue;
+         }

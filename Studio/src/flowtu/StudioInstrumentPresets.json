@@ -1,0 +1,1100 @@
+[
+  {
+    "name": "FluidR3 Grand",
+    "size": 10724680,
+    "uuid": "7b80d83c-fce4-3811-3aa0-cc130de779fb",
+    "url": "instruments/fluid-r3-grand-7b80d83c.sf2",
+    "presets": [
+      {
+        "name": "Yamaha Grand Piano",
+        "bank": 0,
+        "program": 0,
+        "index": 0
+      },
+      {
+        "name": "Bright Yamaha Grand",
+        "bank": 0,
+        "program": 1,
+        "index": 1
+      },
+      {
+        "name": "Electric Piano",
+        "bank": 0,
+        "program": 2,
+        "index": 2
+      },
+      {
+        "name": "Honky Tonk",
+        "bank": 0,
+        "program": 3,
+        "index": 3
+      }
+    ]
+  },
+  {
+    "name": "FluidR3 Pianos",
+    "size": 8315406,
+    "uuid": "33b461db-fdd4-3983-72f7-6c720496a968",
+    "url": "instruments/fluid-r3-pianos-33b461db.sf2",
+    "presets": [
+      {
+        "name": "Rhodes EP",
+        "bank": 0,
+        "program": 4,
+        "index": 0
+      },
+      {
+        "name": "Legend EP 2",
+        "bank": 0,
+        "program": 5,
+        "index": 1
+      },
+      {
+        "name": "Harpsichord",
+        "bank": 0,
+        "program": 6,
+        "index": 2
+      },
+      {
+        "name": "Clavinet",
+        "bank": 0,
+        "program": 7,
+        "index": 3
+      }
+    ]
+  },
+  {
+    "name": "FluidR3 Mallets",
+    "size": 7183872,
+    "uuid": "ea0ee2da-076a-b6d6-d698-7b177a9cc3ef",
+    "url": "instruments/fluid-r3-mallets-ea0ee2da.sf2",
+    "presets": [
+      {
+        "name": "Celesta",
+        "bank": 0,
+        "program": 8,
+        "index": 0
+      },
+      {
+        "name": "Glockenspiel",
+        "bank": 0,
+        "program": 9,
+        "index": 1
+      },
+      {
+        "name": "Music Box",
+        "bank": 0,
+        "program": 10,
+        "index": 2
+      },
+      {
+        "name": "Vibraphone",
+        "bank": 0,
+        "program": 11,
+        "index": 3
+      },
+      {
+        "name": "Marimba",
+        "bank": 0,
+        "program": 12,
+        "index": 4
+      },
+      {
+        "name": "Xylophone",
+        "bank": 0,
+        "program": 13,
+        "index": 5
+      },
+      {
+        "name": "Tubular Bells",
+        "bank": 0,
+        "program": 14,
+        "index": 6
+      },
+      {
+        "name": "Dulcimer",
+        "bank": 0,
+        "program": 15,
+        "index": 7
+      }
+    ]
+  },
+  {
+    "name": "FluidR3 Organs",
+    "size": 13402470,
+    "uuid": "b6ad73e1-688a-f847-f4b1-803a405b004d",
+    "url": "instruments/fluid-r3-organs-b6ad73e1.sf2",
+    "presets": [
+      {
+        "name": "DrawbarOrgan",
+        "bank": 0,
+        "program": 16,
+        "index": 0
+      },
+      {
+        "name": "Percussive Organ",
+        "bank": 0,
+        "program": 17,
+        "index": 1
+      },
+      {
+        "name": "Rock Organ",
+        "bank": 0,
+        "program": 18,
+        "index": 2
+      },
+      {
+        "name": "Church Organ",
+        "bank": 0,
+        "program": 19,
+        "index": 3
+      },
+      {
+        "name": "Reed Organ",
+        "bank": 0,
+        "program": 20,
+        "index": 4
+      },
+      {
+        "name": "Accordian",
+        "bank": 0,
+        "program": 21,
+        "index": 5
+      },
+      {
+        "name": "Harmonica",
+        "bank": 0,
+        "program": 22,
+        "index": 6
+      },
+      {
+        "name": "Bandoneon",
+        "bank": 0,
+        "program": 23,
+        "index": 7
+      }
+    ]
+  },
+  {
+    "name": "FluidR3 Guitars",
+    "size": 11251428,
+    "uuid": "eb3c692c-8513-7a8c-c13e-8a3d49e53ed3",
+    "url": "instruments/fluid-r3-guitars-eb3c692c.sf2",
+    "presets": [
+      {
+        "name": "Nylon String Guitar",
+        "bank": 0,
+        "program": 24,
+        "index": 0
+      },
+      {
+        "name": "Steel String Guitar",
+        "bank": 0,
+        "program": 25,
+        "index": 1
+      },
+      {
+        "name": "Jazz Guitar",
+        "bank": 0,
+        "program": 26,
+        "index": 2
+      },
+      {
+        "name": "Clean Guitar",
+        "bank": 0,
+        "program": 27,
+        "index": 3
+      },
+      {
+        "name": "Palm Muted Guitar",
+        "bank": 0,
+        "program": 28,
+        "index": 4
+      },
+      {
+        "name": "Overdrive Guitar",
+        "bank": 0,
+        "program": 29,
+        "index": 5
+      },
+      {
+        "name": "Distortion Guitar",
+        "bank": 0,
+        "program": 30,
+        "index": 6
+      },
+      {
+        "name": "Guitar Harmonics",
+        "bank": 0,
+        "program": 31,
+        "index": 7
+      }
+    ]
+  },
+  {
+    "name": "FluidR3 Bass",
+    "size": 9742066,
+    "uuid": "66fcdb52-8085-40bf-e854-267ef51c48c6",
+    "url": "instruments/fluid-r3-bass-66fcdb52.sf2",
+    "presets": [
+      {
+        "name": "Acoustic Bass",
+        "bank": 0,
+        "program": 32,
+        "index": 0
+      },
+      {
+        "name": "Fingered Bass",
+        "bank": 0,
+        "program": 33,
+        "index": 1
+      },
+      {
+        "name": "Picked Bass",
+        "bank": 0,
+        "program": 34,
+        "index": 2
+      },
+      {
+        "name": "Fretless Bass",
+        "bank": 0,
+        "program": 35,
+        "index": 3
+      },
+      {
+        "name": "Slap Bass",
+        "bank": 0,
+        "program": 36,
+        "index": 4
+      },
+      {
+        "name": "Pop Bass",
+        "bank": 0,
+        "program": 37,
+        "index": 5
+      },
+      {
+        "name": "Synth Bass 1",
+        "bank": 0,
+        "program": 38,
+        "index": 6
+      },
+      {
+        "name": "Synth Bass 2",
+        "bank": 0,
+        "program": 39,
+        "index": 7
+      }
+    ]
+  },
+  {
+    "name": "FluidR3 Strings",
+    "size": 24091166,
+    "uuid": "51352a1b-f0a7-e98d-4552-f673926857ea",
+    "url": "instruments/fluid-r3-strings-51352a1b.sf2",
+    "presets": [
+      {
+        "name": "Violin",
+        "bank": 0,
+        "program": 40,
+        "index": 0
+      },
+      {
+        "name": "Viola",
+        "bank": 0,
+        "program": 41,
+        "index": 1
+      },
+      {
+        "name": "Cello",
+        "bank": 0,
+        "program": 42,
+        "index": 2
+      },
+      {
+        "name": "Contrabass",
+        "bank": 0,
+        "program": 43,
+        "index": 3
+      },
+      {
+        "name": "Tremolo",
+        "bank": 0,
+        "program": 44,
+        "index": 4
+      },
+      {
+        "name": "Pizzicato Section",
+        "bank": 0,
+        "program": 45,
+        "index": 5
+      },
+      {
+        "name": "Harp",
+        "bank": 0,
+        "program": 46,
+        "index": 6
+      },
+      {
+        "name": "Timpani",
+        "bank": 0,
+        "program": 47,
+        "index": 7
+      }
+    ]
+  },
+  {
+    "name": "FluidR3 Ensemble",
+    "size": 13540096,
+    "uuid": "9ec627da-8ad9-aa91-5769-764a4abe9e9e",
+    "url": "instruments/fluid-r3-ensemble-9ec627da.sf2",
+    "presets": [
+      {
+        "name": "Strings",
+        "bank": 0,
+        "program": 48,
+        "index": 0
+      },
+      {
+        "name": "Slow Strings",
+        "bank": 0,
+        "program": 49,
+        "index": 1
+      },
+      {
+        "name": "Synth Strings 1",
+        "bank": 0,
+        "program": 50,
+        "index": 2
+      },
+      {
+        "name": "Synth Strings 2",
+        "bank": 0,
+        "program": 51,
+        "index": 3
+      },
+      {
+        "name": "Ahh Choir",
+        "bank": 0,
+        "program": 52,
+        "index": 4
+      },
+      {
+        "name": "Ohh Voices",
+        "bank": 0,
+        "program": 53,
+        "index": 5
+      },
+      {
+        "name": "Synth Voice",
+        "bank": 0,
+        "program": 54,
+        "index": 6
+      },
+      {
+        "name": "Orchestra Hit",
+        "bank": 0,
+        "program": 55,
+        "index": 7
+      }
+    ]
+  },
+  {
+    "name": "FluidR3 Brass",
+    "size": 7501770,
+    "uuid": "69f795e0-62b9-d33d-2d6f-8b92958c8977",
+    "url": "instruments/fluid-r3-brass-69f795e0.sf2",
+    "presets": [
+      {
+        "name": "Trumpet",
+        "bank": 0,
+        "program": 56,
+        "index": 0
+      },
+      {
+        "name": "Trombone",
+        "bank": 0,
+        "program": 57,
+        "index": 1
+      },
+      {
+        "name": "Tuba",
+        "bank": 0,
+        "program": 58,
+        "index": 2
+      },
+      {
+        "name": "Muted Trumpet",
+        "bank": 0,
+        "program": 59,
+        "index": 3
+      },
+      {
+        "name": "French Horns",
+        "bank": 0,
+        "program": 60,
+        "index": 4
+      },
+      {
+        "name": "Brass Section",
+        "bank": 0,
+        "program": 61,
+        "index": 5
+      },
+      {
+        "name": "Synth Brass 1",
+        "bank": 0,
+        "program": 62,
+        "index": 6
+      },
+      {
+        "name": "Synth Brass 2",
+        "bank": 0,
+        "program": 63,
+        "index": 7
+      }
+    ]
+  },
+  {
+    "name": "FluidR3 Reeds",
+    "size": 19334072,
+    "uuid": "d312a841-f002-4a51-8994-9040cf8d4038",
+    "url": "instruments/fluid-r3-reeds-d312a841.sf2",
+    "presets": [
+      {
+        "name": "Soprano Sax",
+        "bank": 0,
+        "program": 64,
+        "index": 0
+      },
+      {
+        "name": "Alto Sax",
+        "bank": 0,
+        "program": 65,
+        "index": 1
+      },
+      {
+        "name": "Tenor Sax",
+        "bank": 0,
+        "program": 66,
+        "index": 2
+      },
+      {
+        "name": "Baritone Sax",
+        "bank": 0,
+        "program": 67,
+        "index": 3
+      },
+      {
+        "name": "Oboe",
+        "bank": 0,
+        "program": 68,
+        "index": 4
+      },
+      {
+        "name": "English Horn",
+        "bank": 0,
+        "program": 69,
+        "index": 5
+      },
+      {
+        "name": "Bassoon",
+        "bank": 0,
+        "program": 70,
+        "index": 6
+      },
+      {
+        "name": "Clarinet",
+        "bank": 0,
+        "program": 71,
+        "index": 7
+      }
+    ]
+  },
+  {
+    "name": "FluidR3 Pipes",
+    "size": 4508476,
+    "uuid": "fb6455c4-2d6b-20c8-532f-c2cf5b3fd1e1",
+    "url": "instruments/fluid-r3-pipes-fb6455c4.sf2",
+    "presets": [
+      {
+        "name": "Piccolo",
+        "bank": 0,
+        "program": 72,
+        "index": 0
+      },
+      {
+        "name": "Flute",
+        "bank": 0,
+        "program": 73,
+        "index": 1
+      },
+      {
+        "name": "Recorder",
+        "bank": 0,
+        "program": 74,
+        "index": 2
+      },
+      {
+        "name": "Pan Flute",
+        "bank": 0,
+        "program": 75,
+        "index": 3
+      },
+      {
+        "name": "Bottle Chiff",
+        "bank": 0,
+        "program": 76,
+        "index": 4
+      },
+      {
+        "name": "Shakuhachi",
+        "bank": 0,
+        "program": 77,
+        "index": 5
+      },
+      {
+        "name": "Whistle",
+        "bank": 0,
+        "program": 78,
+        "index": 6
+      },
+      {
+        "name": "Ocarina",
+        "bank": 0,
+        "program": 79,
+        "index": 7
+      }
+    ]
+  },
+  {
+    "name": "FluidR3 Leads",
+    "size": 1660450,
+    "uuid": "c0891902-fda0-0027-ccff-b3aa6cf4d0bf",
+    "url": "instruments/fluid-r3-leads-c0891902.sf2",
+    "presets": [
+      {
+        "name": "Square Lead",
+        "bank": 0,
+        "program": 80,
+        "index": 0
+      },
+      {
+        "name": "Saw Wave",
+        "bank": 0,
+        "program": 81,
+        "index": 1
+      },
+      {
+        "name": "Calliope Lead",
+        "bank": 0,
+        "program": 82,
+        "index": 2
+      },
+      {
+        "name": "Chiffer Lead",
+        "bank": 0,
+        "program": 83,
+        "index": 3
+      },
+      {
+        "name": "Charang",
+        "bank": 0,
+        "program": 84,
+        "index": 4
+      },
+      {
+        "name": "Solo Vox",
+        "bank": 0,
+        "program": 85,
+        "index": 5
+      },
+      {
+        "name": "Fifth Sawtooth Wave",
+        "bank": 0,
+        "program": 86,
+        "index": 6
+      },
+      {
+        "name": "Bass & Lead",
+        "bank": 0,
+        "program": 87,
+        "index": 7
+      }
+    ]
+  },
+  {
+    "name": "FluidR3 Pads",
+    "size": 2354154,
+    "uuid": "71927928-2f7e-51e4-7fa4-a8eee43306d6",
+    "url": "instruments/fluid-r3-pads-71927928.sf2",
+    "presets": [
+      {
+        "name": "Fantasia",
+        "bank": 0,
+        "program": 88,
+        "index": 0
+      },
+      {
+        "name": "Warm Pad",
+        "bank": 0,
+        "program": 89,
+        "index": 1
+      },
+      {
+        "name": "Polysynth",
+        "bank": 0,
+        "program": 90,
+        "index": 2
+      },
+      {
+        "name": "Space Voice",
+        "bank": 0,
+        "program": 91,
+        "index": 3
+      },
+      {
+        "name": "Bowed Glass",
+        "bank": 0,
+        "program": 92,
+        "index": 4
+      },
+      {
+        "name": "Metal Pad",
+        "bank": 0,
+        "program": 93,
+        "index": 5
+      },
+      {
+        "name": "Halo Pad",
+        "bank": 0,
+        "program": 94,
+        "index": 6
+      },
+      {
+        "name": "Sweep Pad",
+        "bank": 0,
+        "program": 95,
+        "index": 7
+      }
+    ]
+  },
+  {
+    "name": "FluidR3 Textures",
+    "size": 10523294,
+    "uuid": "98a33d45-6842-b945-e9c6-cda54d44c3b5",
+    "url": "instruments/fluid-r3-textures-98a33d45.sf2",
+    "presets": [
+      {
+        "name": "Ice Rain",
+        "bank": 0,
+        "program": 96,
+        "index": 0
+      },
+      {
+        "name": "Soundtrack",
+        "bank": 0,
+        "program": 97,
+        "index": 1
+      },
+      {
+        "name": "Crystal",
+        "bank": 0,
+        "program": 98,
+        "index": 2
+      },
+      {
+        "name": "Atmosphere",
+        "bank": 0,
+        "program": 99,
+        "index": 3
+      },
+      {
+        "name": "Brightness",
+        "bank": 0,
+        "program": 100,
+        "index": 4
+      },
+      {
+        "name": "Goblin",
+        "bank": 0,
+        "program": 101,
+        "index": 5
+      },
+      {
+        "name": "Echo Drops",
+        "bank": 0,
+        "program": 102,
+        "index": 6
+      },
+      {
+        "name": "Star Theme",
+        "bank": 0,
+        "program": 103,
+        "index": 7
+      }
+    ]
+  },
+  {
+    "name": "FluidR3 World",
+    "size": 5882726,
+    "uuid": "15c1c033-8ea8-1bf4-38fc-3d3a96434676",
+    "url": "instruments/fluid-r3-world-15c1c033.sf2",
+    "presets": [
+      {
+        "name": "Sitar",
+        "bank": 0,
+        "program": 104,
+        "index": 0
+      },
+      {
+        "name": "Banjo",
+        "bank": 0,
+        "program": 105,
+        "index": 1
+      },
+      {
+        "name": "Shamisen",
+        "bank": 0,
+        "program": 106,
+        "index": 2
+      },
+      {
+        "name": "Koto",
+        "bank": 0,
+        "program": 107,
+        "index": 3
+      },
+      {
+        "name": "Kalimba",
+        "bank": 0,
+        "program": 108,
+        "index": 4
+      },
+      {
+        "name": "BagPipe",
+        "bank": 0,
+        "program": 109,
+        "index": 5
+      },
+      {
+        "name": "Fiddle",
+        "bank": 0,
+        "program": 110,
+        "index": 6
+      },
+      {
+        "name": "Shenai",
+        "bank": 0,
+        "program": 111,
+        "index": 7
+      }
+    ]
+  },
+  {
+    "name": "FluidR3 Percussion",
+    "size": 912222,
+    "uuid": "578c14dd-fa01-2518-db77-7e6c10b4e2ee",
+    "url": "instruments/fluid-r3-percussion-578c14dd.sf2",
+    "presets": [
+      {
+        "name": "Tinker Bell",
+        "bank": 0,
+        "program": 112,
+        "index": 0
+      },
+      {
+        "name": "Agogo",
+        "bank": 0,
+        "program": 113,
+        "index": 1
+      },
+      {
+        "name": "Steel Drums",
+        "bank": 0,
+        "program": 114,
+        "index": 2
+      },
+      {
+        "name": "Woodblock",
+        "bank": 0,
+        "program": 115,
+        "index": 3
+      },
+      {
+        "name": "Taiko Drum",
+        "bank": 0,
+        "program": 116,
+        "index": 4
+      },
+      {
+        "name": "Melodic Tom",
+        "bank": 0,
+        "program": 117,
+        "index": 5
+      },
+      {
+        "name": "Synth Drum",
+        "bank": 0,
+        "program": 118,
+        "index": 6
+      },
+      {
+        "name": "Reverse Cymbal",
+        "bank": 0,
+        "program": 119,
+        "index": 7
+      }
+    ]
+  },
+  {
+    "name": "FluidR3 Effects",
+    "size": 888574,
+    "uuid": "7edacaf5-d46d-2a88-196a-d6e01d51aeb2",
+    "url": "instruments/fluid-r3-effects-7edacaf5.sf2",
+    "presets": [
+      {
+        "name": "Fret Noise",
+        "bank": 0,
+        "program": 120,
+        "index": 0
+      },
+      {
+        "name": "Breath Noise",
+        "bank": 0,
+        "program": 121,
+        "index": 1
+      },
+      {
+        "name": "Sea Shore",
+        "bank": 0,
+        "program": 122,
+        "index": 2
+      },
+      {
+        "name": "Bird Tweet",
+        "bank": 0,
+        "program": 123,
+        "index": 3
+      },
+      {
+        "name": "Telephone",
+        "bank": 0,
+        "program": 124,
+        "index": 4
+      },
+      {
+        "name": "Helicopter",
+        "bank": 0,
+        "program": 125,
+        "index": 5
+      },
+      {
+        "name": "Applause",
+        "bank": 0,
+        "program": 126,
+        "index": 6
+      },
+      {
+        "name": "Gun Shot",
+        "bank": 0,
+        "program": 127,
+        "index": 7
+      }
+    ]
+  },
+  {
+    "name": "FluidR3 Drums",
+    "size": 18543708,
+    "uuid": "bee7078a-0be1-084c-ea80-6ba76ab08e11",
+    "url": "instruments/fluid-r3-drums-bee7078a.sf2",
+    "presets": [
+      {
+        "name": "Standard",
+        "bank": 128,
+        "program": 0,
+        "index": 0
+      },
+      {
+        "name": "Standard 1",
+        "bank": 128,
+        "program": 1,
+        "index": 1
+      },
+      {
+        "name": "Standard 2",
+        "bank": 128,
+        "program": 2,
+        "index": 2
+      },
+      {
+        "name": "Standard 3",
+        "bank": 128,
+        "program": 3,
+        "index": 3
+      },
+      {
+        "name": "Standard 4",
+        "bank": 128,
+        "program": 4,
+        "index": 4
+      },
+      {
+        "name": "Standard 5",
+        "bank": 128,
+        "program": 5,
+        "index": 5
+      },
+      {
+        "name": "Standard 6",
+        "bank": 128,
+        "program": 6,
+        "index": 6
+      },
+      {
+        "name": "Standard 7",
+        "bank": 128,
+        "program": 7,
+        "index": 7
+      },
+      {
+        "name": "Room",
+        "bank": 128,
+        "program": 8,
+        "index": 8
+      },
+      {
+        "name": "Room 1",
+        "bank": 128,
+        "program": 9,
+        "index": 9
+      },
+      {
+        "name": "Room 2",
+        "bank": 128,
+        "program": 10,
+        "index": 10
+      },
+      {
+        "name": "Room 3",
+        "bank": 128,
+        "program": 11,
+        "index": 11
+      },
+      {
+        "name": "Room 4",
+        "bank": 128,
+        "program": 12,
+        "index": 12
+      },
+      {
+        "name": "Room 5",
+        "bank": 128,
+        "program": 13,
+        "index": 13
+      },
+      {
+        "name": "Room 6",
+        "bank": 128,
+        "program": 14,
+        "index": 14
+      },
+      {
+        "name": "Room 7",
+        "bank": 128,
+        "program": 15,
+        "index": 15
+      },
+      {
+        "name": "Power",
+        "bank": 128,
+        "program": 16,
+        "index": 16
+      },
+      {
+        "name": "Power 1",
+        "bank": 128,
+        "program": 17,
+        "index": 17
+      },
+      {
+        "name": "Power 2",
+        "bank": 128,
+        "program": 18,
+        "index": 18
+      },
+      {
+        "name": "Power 3",
+        "bank": 128,
+        "program": 19,
+        "index": 19
+      },
+      {
+        "name": "Electronic",
+        "bank": 128,
+        "program": 24,
+        "index": 20
+      },
+      {
+        "name": "TR-808",
+        "bank": 128,
+        "program": 25,
+        "index": 21
+      },
+      {
+        "name": "Jazz",
+        "bank": 128,
+        "program": 32,
+        "index": 22
+      },
+      {
+        "name": "Jazz 1",
+        "bank": 128,
+        "program": 33,
+        "index": 23
+      },
+      {
+        "name": "Jazz 2",
+        "bank": 128,
+        "program": 34,
+        "index": 24
+      },
+      {
+        "name": "Jazz 3",
+        "bank": 128,
+        "program": 35,
+        "index": 25
+      },
+      {
+        "name": "Jazz 4",
+        "bank": 128,
+        "program": 36,
+        "index": 26
+      },
+      {
+        "name": "Brush",
+        "bank": 128,
+        "program": 40,
+        "index": 27
+      },
+      {
+        "name": "Brush 1",
+        "bank": 128,
+        "program": 41,
+        "index": 28
+      },
+      {
+        "name": "Brush 2",
+        "bank": 128,
+        "program": 42,
+        "index": 29
+      },
+      {
+        "name": "Orchestra Kit",
+        "bank": 128,
+        "program": 48,
+        "index": 30
+      }
+    ]
+  }
+]

@@ -1,0 +1,149 @@
+/* Reuse the waveform row and the mixer controls' footprint. Both tracks share
+   one horizontal origin at every zoom level, including while the header sticks. */
+.ft-simple .ft-st-row > .ft-st-head,
+.ft-simple .ft-st-row > .ft-st-auto-label { grid-area:1/1 }
+.ft-simple .ft-st-row > .ft-st-lane,
+.ft-simple .ft-st-row > .ft-st-auto { grid-area:1/2 }
+.ft-simple .ft-st-row:has(> .ft-st-auto) > .ft-st-head {
+    --env-gap:33px;
+    padding-bottom:var(--env-gap);
+    padding-top:6px;
+    justify-content:center
+}
+.ft-simple .ft-st-row:has(> .ft-st-auto) .ft-st-head .ft-st-mix { display:none }
+.ft-simple .ft-st-row .ft-st-strip button.ft-st-auto-toggle { display:flex }
+.ft-simple .ft-st-row > .ft-st-auto-label {
+    align-self:center;
+    z-index:6;
+    left:0;
+    position:sticky;
+    transform:translateY(16px);
+    background:none;
+    border:0;
+    box-shadow:none;
+    display:flex;
+    padding:0 10px 0 16px;
+    min-width:0;
+    gap:6px;
+    color:#e4e1de;
+    font:500 11px/1.2 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif
+}
+.ft-simple .ft-st-auto-label > div {
+    flex:none;
+    display:flex;
+    padding:2px;
+    border-radius:7px;
+    background:#1212128a;
+    box-shadow:inset 0 0 0 1px #ffffff10
+}
+.ft-simple .ft-st-scroll .ft-st-auto-label button {
+    border-radius:5px;
+    font:inherit;
+    height:19px;
+    padding:0 7px;
+    color:#b9b7b5;
+    background:none;
+    white-space:nowrap
+}
+.ft-simple .ft-st-scroll .ft-st-auto-label > div button[aria-pressed=true] {
+    background:linear-gradient(#525150,#41403f);
+    color:white;
+    box-shadow:inset 0 1px #ffffff20,0 1px 2px #0004
+}
+.ft-simple .ft-st-scroll .ft-st-auto-label > button[aria-pressed] {
+    color:#bbb;
+    background:#ffffff0b;
+    height:22px;
+    padding:0 6px;
+    border:1px solid #ffffff10
+}
+.ft-simple .ft-st-scroll .ft-st-auto-label > button[aria-pressed=true] {
+    background:#f5a35013;
+    border-color:#ffbb731f;
+    color:#ffbf82
+}
+.ft-simple .ft-st-scroll .ft-st-auto-label > button:last-child {
+    flex:none;
+    font-size:16px;
+    padding:0;
+    width:19px;
+    color:#aaa
+}
+.ft-simple .ft-st-scroll .ft-st-auto-label button:enabled:hover { color:#fff;background-color:#ffffff13 }
+.ft-simple .ft-st-auto-label > span {
+    flex:1;
+    white-space:nowrap;
+    text-align:center;
+    min-width:0;
+    font:500 11px/1.2 ui-monospace,monospace;
+    color:#e9e4dd;
+    overflow:hidden
+}
+.ft-simple .ft-st-row > .ft-st-auto {
+    --env-stroke:#ffbf7b;
+    --env-node:#fff6e8;
+    position:relative;
+    margin:28px 0 4px 9px;
+    border:0;
+    z-index:2;
+    background:linear-gradient(#0c0c0c65,#1010109c);
+    min-height:0;
+    overflow:hidden
+}
+.ft-simple .ft-st-row > .ft-st-auto:is(.is-bypassed,.is-frozen) {
+    --env-stroke:#bdbbb8;
+    --env-node:#ddd
+}
+.ft-simple .ft-st-row > .ft-st-auto.is-frozen { cursor:default }
+.ft-simple .ft-st-auto .ft-st-curve { position:absolute;inset:7px 0 }
+.ft-simple .ft-st-curve > svg { position:absolute;inset:0;width:100%;height:100%;overflow:visible }
+.ft-simple .ft-st-curve polyline {
+    stroke:var(--env-stroke);
+    stroke-width:1.8;
+    stroke-linejoin:round;
+    stroke-linecap:round;
+    vector-effect:non-scaling-stroke;
+    fill:none
+}
+.ft-simple .ft-st-curve .reference { stroke:#ffffff35;stroke-dasharray:3 5;stroke-width:1 }
+.ft-simple .ft-st-curve .hold { opacity:.6;stroke-width:1.25 }
+.ft-simple .ft-st-curve .muted { opacity:.56;stroke-dasharray:4 4 }
+.ft-simple .ft-st-scroll .ft-st-curve .ft-st-point {
+    border:none;
+    outline:none;
+    width:15px;
+    height:15px;
+    background:transparent;
+    transition:none;
+    transform:translate(-50%,-50%)
+}
+.ft-simple .ft-st-point::before {
+    content:"";
+    height:7px;
+    width:7px;
+    background:var(--env-node);
+    box-shadow:0 0 0 1px #211c17cc,0 1px 3px #0007;
+    border-radius:50%
+}
+.ft-simple .ft-st-point:is(:hover,:focus-visible,:active)::before {
+    background:var(--env-stroke);
+    box-shadow:0 0 0 1.5px var(--env-node),0 0 0 5px #ffbf7b28
+}
+.ft-simple .ft-st-row[data-compact=true]:has(> .ft-st-auto) > .ft-st-head {
+    --env-gap:24px;
+    padding-top:1px
+}
+.ft-simple .ft-st-row[data-compact=true] > .ft-st-auto { margin:19px 0 3px 9px }
+.ft-simple .ft-st-row[data-compact=true] .ft-st-curve { inset:5px 0 }
+.ft-simple .ft-st-row[data-compact=true] > .ft-st-auto-label { transform:translateY(9px) }
+.ft-simple .ft-st-row[data-compact=true] > .ft-st-auto-label > div { padding:1px }
+.ft-simple .ft-st-row[data-compact=true] > .ft-st-auto-label button { height:16px }
+@container (max-width:650px) {
+    .ft-simple .ft-st-row > .ft-st-auto-label { gap:3px;padding-inline:12px 6px }
+    .ft-simple .ft-st-scroll .ft-st-auto-label button { padding:0 5px }
+}
+@container (max-width:425px) {
+    .ft-simple .ft-st-row > .ft-st-auto-label { gap:2px;padding-inline:8px 2px;font-size:10px }
+    .ft-simple .ft-st-scroll .ft-st-auto-label button { padding:0 3px }
+    .ft-simple .ft-st-scroll .ft-st-auto-label > span { display:none }
+}

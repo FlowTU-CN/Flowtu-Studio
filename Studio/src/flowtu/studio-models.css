@@ -1,0 +1,39 @@
+.ft-agent .fa-models {display:flex;gap:5px;align-items:center}
+:is(.ft-agent,.ft-ola) .fa-engine[aria-expanded=true] {color:#ffd19f;background:#dfa36216;box-shadow:inset 0 0 0 1px #f5b47545}
+:is(.ft-agent,.ft-ola) .fa-choices button:last-child {margin-top:5px;color:#ffce9d;border-top:1px solid #ffffff0b}
+.ft-simple .ft-accounts {
+    width:min(514px,94vw);height:fit-content;max-width:none;max-height:90vh;position:fixed;inset:0;margin:auto;transform:none;translate:none;
+    color:#f4f3f2;background:linear-gradient(140deg,#30302f,#202020 60%,#262422);
+    padding:23px;border:1px solid #ffffff26;border-radius:21px;overflow:auto;
+    box-shadow:0 25px 72px #0009,inset 0 1px #ffffff12;letter-spacing:0;
+    font:400 13px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif
+}
+.ft-simple .ft-accounts[open] {transform:none;translate:none}
+.ft-accounts::backdrop {background:rgb(0 0 0/.58);backdrop-filter:blur(5px)}
+.ft-accounts header,.ft-accounts :is(.fm-login,.fm-controls,.fm-range,.fm-follow) {display:flex;align-items:center;gap:9px;justify-content:space-between;flex-wrap:wrap}
+.ft-accounts h2 {font-size:19px;letter-spacing:.01em;margin:0;font-weight:590}
+.ft-accounts h3 {display:flex;align-items:center;gap:10px;margin:18px 0 8px;font-size:14px;font-weight:560}
+.ft-accounts small {font-size:11px;display:block;color:#aaa9a7;font-weight:430}
+.ft-accounts p,.ft-accounts details {font-size:12px;color:#bfbebc;margin:10px 0;line-height:1.65}
+.ft-accounts details p {max-height:100px;overflow:auto}
+.ft-accounts summary {cursor:pointer}
+.ft-accounts :is(.fm-range,.fm-controls) {margin:15px 0}
+.ft-accounts .fm-range span {color:#ffbd7d}
+.ft-accounts section form {display:grid;grid-template-columns:82px minmax(0,1fr) auto auto auto;align-items:center;padding:9px 0;gap:6px;border-top:1px solid #ffffff0c}
+.ft-accounts small[data-ready=true] {color:#edba85}
+.ft-accounts .fm-login,.ft-accounts .fm-follow {margin-top:9px;justify-content:flex-start}
+.ft-simple .ft-accounts :is(input[type=password],textarea) {appearance:none;background:#10101099;box-shadow:0 1px #ffffff0a;border:1px solid #ffffff1a;border-radius:9px;width:100%;min-width:0;padding:8px 10px;color:#fff;caret-color:#ffae68;resize:vertical}
+.ft-simple .ft-accounts input[type=checkbox] {appearance:auto;margin-right:6px;vertical-align:middle}
+.ft-accounts input[type=file] {display:none}
+.ft-simple .ft-accounts :is(button,.fm-follow label) {
+    display:inline-flex;justify-content:center;align-items:center;cursor:pointer;
+    font:inherit;font-size:12px;background:#ffffff0d;color:#efefef;height:32px;width:auto;padding:0 11px;border:none;
+    border-radius:10px;box-shadow:inset 0 0 0 1px #ffffff14,inset 0 1px #ffffff0d
+}
+.ft-simple .ft-accounts header button {font-size:19px;border-radius:50%;padding:0;width:30px;height:30px}
+.ft-simple .ft-accounts .fm-primary {background:linear-gradient(160deg,#ffc78d,#efa057);color:#201307;font-weight:600;padding:0 16px;height:36px}
+.ft-accounts button:not(:disabled):hover,.ft-accounts .fm-follow label:hover {filter:brightness(1.26)}
+.ft-accounts button:disabled {opacity:.4;cursor:default}
+.ft-accounts a,.ft-accounts output {color:#ffc689;font-size:12px}
+.ft-accounts output {display:block;min-height:18px;white-space:normal}
+@media (max-width:440px){.ft-simple .ft-accounts {padding:15px}.ft-accounts section form {grid-template-columns:63px minmax(0,1fr) auto auto auto}.ft-simple .ft-accounts button{padding:0 7px}}

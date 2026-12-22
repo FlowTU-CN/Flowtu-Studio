@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="dark">
+<title>FlowTU Community</title>
+</head>
+<body style="margin:0;background:#151515">
+<main id="community"></main>
+<script type="module">
+import {mountCommunityGallery} from './src/flowtu/CommunityGallery.ts'
+mountCommunityGallery(document.getElementById('community'), new URLSearchParams(location.search).get('template'))
+</script>
+</body></html>

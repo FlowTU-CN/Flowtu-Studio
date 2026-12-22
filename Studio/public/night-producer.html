@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#141414">
+<title>夜航 · GPT 制作人 · 选区 A/B | FlowTU Studio</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='10' fill='%23ffae64'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#ffb471;--dim:#aaa9a7;--hair:#ffffff16;--mono:ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace}
+body{margin:0;background:radial-gradient(75% 80% at 17% -10%,#2e251e66,transparent 80%),#141414;
+ color:#f8f7f5;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,"PingFang SC","Microsoft YaHei",sans-serif;min-height:100vh;-webkit-font-smoothing:antialiased}
+main{width:min(960px,92%);margin:auto;padding:0 0 36px}
+h1,h2,p{margin:0}
+a,button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent;text-decoration:none;touch-action:manipulation}
+button{margin:0;cursor:pointer;background:none;border:none;padding:0}
+button:disabled{cursor:default;opacity:.5}
+a:focus-visible,button:focus-visible,.score:focus-within{outline:2px solid var(--gold);outline-offset:3px}
+svg{display:block}
+.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;flex:none}
+.flex,button,a{display:flex;align-items:center;gap:8px}
+.spread{justify-content:space-between}
+nav{border-bottom:1px solid var(--hair);height:78px}
+.identity{gap:19px;color:#d0cecb;font-size:14px;font-weight:500}
+.identity img{width:105px}
+.identity span{border-left:1px solid #ffffff26;padding-left:19px}
+.studio{color:#eae8e4;border-radius:10px;background:#ffffff07;border:1px solid #ffffff22;padding:9px 15px;font-size:13px;box-shadow:inset 0 1px #ffffff06}
+.studio:hover,.soft:hover,.versions button:hover,.download a:hover{background:#ffffff10;color:#fff}
+.hero{margin:36px 0 26px;gap:22px;justify-content:flex-start}
+.cover{width:104px;height:104px;border-radius:17px;box-shadow:0 6px 16px #0003;flex:none}
+.eyebrow{font-weight:540;color:#b9b6b0;letter-spacing:.16em;font-size:11px}
+h1{font-size:clamp(32px,4vw,44px);line-height:1.2;letter-spacing:.015em;font-weight:640;margin:5px 0}
+.sub{color:#c4c1bb;font-size:14px}
+.meta{margin-left:auto;gap:0;color:#d6d5d2;font:15px var(--mono);font-variant-numeric:tabular-nums}
+.meta div{padding:0 18px;line-height:1.4}
+.meta div+div{border-left:1px solid #ffffff22}
+.meta div:last-child{padding-right:0}
+.meta small{font:12px system-ui;color:var(--dim);display:block;margin-bottom:5px}
+.player{padding:23px 24px 16px;background:linear-gradient(155deg,#282725,#202020 64%);box-shadow:0 16px 40px #0002,inset 0 1px #ffffff06;
+ border-radius:24px;border:1px solid #ffffff20}
+.range{gap:15px;flex-wrap:wrap}
+h2{font-size:18px;letter-spacing:-.01em;font-weight:600;gap:11px!important}
+h2 .i{color:var(--gold);width:22px;height:22px}
+.section{color:#f5b87f;font-size:13px}
+.section time{font:12px var(--mono);color:#bdbab5;white-space:nowrap}
+.versions{display:grid;grid-template:32px 87px 87px / 112px minmax(0,1fr);gap:3px;margin:18px 0 17px}
+.bar{padding-left:16px;color:#a6a39f;font-size:12px}
+.versions button{padding:0 14px;border-radius:11px 0 0 11px;border:1px solid #ffffff08;color:#adacaa;background:#ffffff06;gap:10px;font-size:14px;font-weight:500}
+.versions button[aria-pressed=true]{background:linear-gradient(100deg,#ffb26d29,#ffa0550a);border-color:#ffb06041;color:#ffbf87}
+.versions b{font:600 15px var(--mono);display:grid;place-items:center;height:26px;width:26px;background:#ffffff12;color:#dedbd7;border-radius:8px}
+.versions button[aria-pressed=true] b{background:var(--gold);color:#2a190b}
+.score{position:relative;grid-row:1/4;grid-column:2;isolation:isolate;border-radius:0 11px 11px 0;overflow:hidden;background:#141414;touch-action:none;cursor:crosshair}
+.score canvas{display:block;width:100%;height:100%}
+#playhead{position:absolute;left:0;width:1.5px;background:#fff;top:0;bottom:0;box-shadow:0 0 7px #000b;will-change:transform}
+#playhead:before{content:'';position:absolute;top:0;left:-5px;width:12px;height:13px;background:white;clip-path:polygon(0 0,100% 0,100% 57%,50% 100%,0 57%)}
+#seek{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:crosshair;touch-action:none}
+.load{background:#151515db;position:absolute;inset:0;display:flex;justify-content:center;align-items:center;gap:12px;padding:16px;color:#ddd;flex-wrap:wrap;text-align:center}
+[hidden]{display:none!important}
+#retry{background-color:#333;color:var(--gold);border-radius:9px;padding:7px 14px}
+.transport,.group{gap:9px}
+#play{width:50px;height:50px;background:linear-gradient(#ffc185,#ffa34e);color:#23170f;justify-content:center;border-radius:50%;
+ box-shadow:inset 0 1px 1px #ffffff70,0 3px 10px #0003;transition:filter .15s}
+#play:hover{filter:brightness(1.1)}
+#play svg{width:23px;height:23px;fill:currentColor}
+#play[data-on="false"] .stop,#play[data-on="true"] .start{display:none}
+.clock{font:18px/1.4 var(--mono);white-space:nowrap;letter-spacing:-.04em;margin-left:8px}
+.clock small{font-size:13px;color:#adaca9}
+.soft{border-radius:10px;background:#ffffff08;border:1px solid var(--hair);height:39px;color:#d4d2cf;
+ padding:0 13px;font-size:13px;font-weight:500;white-space:nowrap;justify-content:center}
+.soft[aria-pressed=true]{background:#ffad5a18;border-color:#ffb46550;color:var(--gold)}
+#cue{padding:0 6px;color:#e1dfda;height:40px}
+#cue:hover{color:var(--gold)}
+#cue .i{width:21px;height:21px}
+.note{font-size:12px;color:var(--dim);margin-top:16px;padding-top:14px;border-top:1px solid var(--hair);gap:12px}
+.note span+span{margin-left:auto}
+.foot{margin:24px 3px 0;gap:12px;flex-wrap:wrap}
+.foot p{color:#c3c1bd}
+.download{font-size:13px;gap:4px;color:#dfdcd7}
+.download a{border-radius:9px;padding:8px}
+.download a[aria-disabled=true]{opacity:.5;pointer-events:none}
+.download .i{width:16px}
+.hint{margin:16px 3px 0;font-size:12px;color:#969492;gap:6px}
+kbd{font:12px var(--mono);padding:2px 6px;border:1px solid #ffffff20;color:#bdbbb7;border-radius:5px}
+.hint span{margin-right:10px}
+@media (max-width:810px){
+ .player{padding:20px 18px 15px}
+ .group{gap:7px}.soft{padding:0 10px}.clock{font-size:16px}
+ .meta div{padding:0 12px}
+}
+@media (max-width:715px){
+ main{width:94%;padding-bottom:24px}
+ nav{height:62px}.identity,.hero{gap:13px}.identity img{width:88px}.identity span{padding-left:13px;font-size:12px}
+ .studio{padding:8px 10px;font-size:12px;gap:4px}
+ .hero{margin:23px 4px 19px;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;row-gap:4px}
+ .cover{height:90px;width:90px;grid-row:1/3;border-radius:14px}
+ .eyebrow{display:none}h1{margin:0 0 2px;font-size:30px}.sub{font-size:13px}
+ .meta{margin-left:0;font-size:12px}.meta div{padding:0 9px}.meta div:first-child{padding-left:0}
+ .meta small{display:none}.player{padding:16px 12px 13px;border-radius:19px}
+ .range{gap:5px}h2{font-size:16px;gap:6px!important}
+ .section{font-size:12px;gap:6px}.section time{font-size:11px}
+ .versions{grid-template:29px 75px 75px / 61px minmax(0,1fr);margin:13px 0 16px}
+ .bar{padding:0;justify-content:center;font-size:11px}
+ .versions button{padding:0;flex-direction:column;justify-content:center;gap:3px;font-size:12px}
+ .transport{flex-direction:column;align-items:stretch;gap:12px}
+ .group:first-child{gap:10px;justify-content:center}.clock{font-size:18px}.clock small{font-size:13px}
+ .soft{flex:1;padding:0 4px;gap:5px;font-size:12px;height:41px}.soft .i{width:16px}
+ #play{width:46px;height:46px}
+ .note{display:block;margin-top:12px;padding-top:10px;font-size:11px}.note span{display:block}
+ .foot{margin:16px 4px 0;font-size:13px;gap:9px}.download{width:100%;gap:14px}.download a{padding-left:0}
+ .hint{display:none}
+}
+@media(max-width:399px){.section time{display:none}.studio{padding:7px 6px}.identity{gap:9px}.identity span{padding-left:9px}.soft{gap:3px}.meta div{padding:0 6px}}
+@media(max-width:345px){.soft .i{display:none}.identity img{width:70px}.cover{height:78px;width:78px}}
+.console{margin:24px 2px;border-top:1px solid var(--hair);padding:22px 0 8px}
+.console p{color:#cac7c3;margin:12px 0}.console small{font-size:12px;font-weight:500;color:#ffc183;margin-left:7px}
+.console audio{width:100%;height:40px;display:block;color-scheme:dark}
+.foot>p{flex:1 1 360px;line-height:1.75;font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<nav class="flex spread">
+ <div class="flex identity"><img src="./flowtu-wordmark.png" alt="FlowTU"><span>GPT 制作人</span></div>
+ <a class="studio" href="/?example=night&amp;score=producer&amp;lang=zh">打开选区副本 <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11"/></svg></a>
+</nav>
+<header class="hero flex">
+ <svg class="cover" viewBox="0 0 128 128" aria-hidden="true">
+  <defs>
+   <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#1c2026"/><stop offset=".59" stop-color="#925b36"/><stop offset="1" stop-color="#171719"/></linearGradient>
+   <linearGradient id="water" x2=".1" y2="1"><stop stop-color="#322c2b"/><stop offset="1" stop-color="#17181a"/></linearGradient>
+   <radialGradient id="mist"><stop stop-color="#ff9e52" stop-opacity=".63"/><stop offset="1" stop-color="#ffad62" stop-opacity="0"/></radialGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h128v128H0z"/><circle cx="83" cy="51" r="56" fill="url(#mist)"/>
+  <circle cx="83" cy="51" r="18" fill="#ffbf77"/>
+  <path fill="#252426" d="M0 44 19 53 27 52 64 66 92 61 112 52 128 57V83H0Z"/>
+  <path fill="#1b1b1e" d="M0 46 21 56 27 55 67 70 87 69 112 60 128 56V79H0Z"/>
+  <path fill="url(#water)" d="M0 74h128v54H0z"/>
+  <path stroke="#f5ab70" opacity=".6" stroke-linecap="round" d="M71 75h21M77 77h18M67 78h6M72 80h12m5 0h7M79 83h23M67 85h23M77 86h7M75 90h21M62 92h8M79 94h21M71 97h18M76 102h7m7 0h4M64 106h4m4 0h21M86 110h9M77 116h6"/>
+  <path stroke="#a5a1a0" opacity=".28" d="M0 77h54m51 0h23M4 83h23m11 1h20m42 6h18M1 97h50m-16 3h27m36 2h30M0 113h26m29-1h10m-21 9h18"/>
+  <path fill="#141517" d="M23 86h41l-6 5H28zM32 82h21v4H32zM38 79h10v3H38z"/>
+  <path stroke="#ffca84" d="M34 84h3m2 0h3m2 0h3m2 0h3M29 81h1m26 0h1m-23 12h17m-9 2h5"/>
+  <path stroke="white" opacity=".5" d="M15 19h1m18 14h1m13-18h1m51 7h1m-47 9h1m53 5h1"/>
+  <rect x=".6" y=".6" width="126.8" height="126.8" rx="18" stroke="#fff" stroke-opacity=".12" fill="none"/>
+ </svg>
+ <div><p class="eyebrow" lang="en">NIGHT FERRY</p><h1>夜航</h1><p class="sub">四轨器乐 · 副歌示范</p></div>
+ <div class="meta flex"><div><small>速度</small>100 BPM</div><div><small>拍号</small>4/4</div><div><small>调性</small>Em</div><div><small>立体声</small>48 kHz</div></div>
+</header>
+<section class="player" aria-label="选区 A/B 试听">
+ <div class="range flex spread">
+  <h2 class="flex"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v4m4-8v12M10 3v18m4-13v8m4-11v14m4-9v4"/></svg>选区 A/B</h2>
+  <p class="section flex">第 9–12 小节 <time>19.30 – 28.90 s</time></p>
+ </div>
+ <div class="versions">
+  <div class="bar flex">小节</div>
+  <button id="a" aria-pressed="false" title="切换原版 · A" aria-keyshortcuts="A" disabled><b>A</b>原版</button>
+  <button id="b" aria-pressed="true" title="切换候选版 · B" aria-keyshortcuts="B" disabled><b>B</b>候选版</button>
+  <div class="score">
+   <canvas aria-hidden="true"></canvas><div id="playhead" hidden></div>
+   <input type="range" id="seek" min="0" max="38.18" step=".001" value="16.9" aria-label="拖动播放位置，方向键移动一拍" disabled>
+   <div class="load" role="status"><p id="status">正在载入两版音频…</p><button id="retry" hidden>重新载入</button></div>
+  </div>
+ </div>
+ <div class="transport flex spread">
+  <div class="group flex">
+   <button id="cue" aria-label="回到选区前一小节" title="回到选区前一小节 · 回车" disabled><svg class="i" viewBox="0 0 24 24"><path d="M5 5v14"/><path fill="currentColor" d="m19 5-10 7 10 7z"/></svg></button>
+   <button id="play" aria-label="播放" aria-keyshortcuts="Space" data-on="false" disabled>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path class="start" d="M7 3.9a1 1 0 0 1 1.53-.85l13 8.1a1 1 0 0 1 0 1.7l-13 8.1A1 1 0 0 1 7 20.1Z"/><path class="stop" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>
+   </button>
+   <div class="clock"><span id="time">00:16.9</span> <small>/ <span id="total">00:38.2</span></small></div>
+  </div>
+  <div class="group flex">
+   <button class="soft" id="whole" title="从头播放全曲" disabled><svg class="i" viewBox="0 0 24 24"><path d="M4 8v8M8 4v16m4-11v6m4-9v12m4-9v6"/></svg>听全曲</button>
+   <button class="soft" id="loop" title="含前后各一小节 · L" aria-pressed="true" aria-keyshortcuts="L" disabled><svg class="i" viewBox="0 0 24 24"><path d="m16 2 4 4-4 4M20 6H8a5 5 0 0 0-5 5m5 11-4-4 4-4m-4 4h12a5 5 0 0 0 5-5"/></svg>循环选区</button>
+   <button class="soft" id="match" aria-pressed="false" title="按选区 RMS 匹配平均电平 · M" aria-keyshortcuts="M" disabled><svg class="i" viewBox="0 0 24 24"><path d="M3 7h11m4 0h3M3 17h3m4 0h11"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>等响对比</button>
+  </div>
+ </div>
+ <div class="note flex"><span id="loopRange">循环 16.90 – 31.30 秒，含前后各一小节</span><span id="matchLevel">播放中点 A 或 B 即可切换</span></div>
+</section>
+<div class="foot flex spread">
+ <p>B 加入 Mureka 打击乐和 16 个 MIDI 拨弦音。GPT 复听认为起音偏软，保留为试听候选。</p>
+ <div class="flex download">
+  <a id="dlA" download="夜航-A-原版.wav" aria-disabled="true"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>A 原版 WAV</a>
+  <a id="dlB" download="夜航-B-候选版.wav" aria-disabled="true"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>B 候选版 WAV</a>
+ </div>
+</div>
+<p class="hint flex"><kbd>空格</kbd><span>播放 / 暂停</span><kbd>A</kbd><kbd>B</kbd><span>切换版本</span><kbd>L</kbd><span>循环</span><kbd>M</kbd><span>等响</span></p>
+<section class="console" id="console">
+ <div class="flex spread"><h2>全轨混音 <small>复听通过</small></h2><a class="studio" href="/?example=night&amp;score=console&amp;lang=zh">查看推子和效果器 ↗</a></div>
+ <p>贝斯降低 2 dB，吉他声像右移 20%，鼓组加入轻压缩。试听选区和提交后的渲染逐采样一致。</p>
+ <audio id="mix" preload="none" aria-label="全轨混音" controls src="./flowtu-simple/night-producer-global.wav"></audio>
+</section>
+</main>
+<script type="module">
+const $=selector=>document.querySelector(selector)
+const buttons=[$('#a'),$('#b')], play=$('#play'), seek=$('#seek'), score=$('.score'), canvas=$('canvas')
+const loop=$('#loop'), match=$('#match'), cue=$('#cue'), whole=$('#whole'), time=$('#time')
+const start=19.30, end=28.90, bar=2.4, pickup=.10, left=16.90, right=31.30
+const controls=[...buttons,play,seek,loop,match,cue,whole]
+let buffers=[],duration=38.18,chosen=1,looping=true,matched=false,matchInfo='',adjusted=-1
+let context,run,frame,request=0,position=left,ready=false,width=0
+const pad=v=>String(v).padStart(2,'0')
+const format=t=>{
+ const n=Math.round(t*10)
+ return pad(Math.floor(n/600))+':'+pad(Math.floor(n/10)%60)+'.'+n%10
+}
+function place(t){
+ $('#playhead').style.transform='translateX('+Math.min(width-1,t/duration*width)+'px)'
+ seek.value=t
+ const label=format(t)
+ if(label!==time.textContent){time.textContent=label;seek.setAttribute('aria-valuetext',label)}
+}
+
+// Use one peak scale for both waveforms. Keep their individual gain differences
+// visible and redraw only when the size or selection display changes.
+let peaks=[],scale=1
+function bins(buffer,count){
+ const a=buffer.getChannelData(0),b=buffer.getChannelData(1),n=buffer.length
+ const result=new Float32Array(count*2)
+ for(let x=0;x<count;x++){
+  const stop=Math.floor((x+1)*n/count)
+  let lo=0,hi=0
+  for(let k=Math.floor(x*n/count);k<stop;k++){
+   hi=Math.max(hi,a[k],b[k]);lo=Math.min(lo,a[k],b[k])
+  }
+  result[2*x]=hi;result[2*x+1]=lo
+ }
+ return result
+}
+function draw(){
+ if(!ready)return
+ const ratio=Math.min(3,window.devicePixelRatio||1),h=score.clientHeight
+ width=score.clientWidth
+ if(!width||!h)return
+ const count=Math.round(width*ratio)
+ if(count!==canvas.width||!peaks.length){
+  peaks=buffers.slice(0,2).map(buffer=>bins(buffer,count))
+  scale=Math.max(.001,...peaks.map(arr=>arr.reduce((acc,v)=>Math.max(acc,Math.abs(v)),0)))
+ }
+ canvas.width=count;canvas.height=Math.round(h*ratio)
+ const pen=canvas.getContext('2d'),r=count/width
+ pen.scale(r,canvas.height/h)
+ const ruler=buttons[0].getBoundingClientRect().top-score.getBoundingClientRect().top-3
+ const lane=(h-ruler-6)/2,px=t=>t/duration*width,lo=px(start),hi=px(end)
+ const rect=(x,y,w,height,color)=>{pen.fillStyle=color;pen.fillRect(x,y,w,height)}
+ rect(0,0,width,ruler,'#212121')
+ for(let i=0;i<2;i++)rect(0,ruler+3+i*(lane+3),width,lane,i===chosen?'#212224':'#1a1a1b')
+ rect(lo,0,hi-lo,h,'#fa9a4210')
+ rect(lo,0,hi-lo,ruler,'#ffa45c26')
+ const step=width>540?1:width>255?2:4
+ pen.font='11px ui-monospace,Menlo,monospace'
+ for(let n=0;pickup+n*bar/4<duration;n++){
+  const x=px(pickup+n*bar/4)
+  if(n%4===0){
+   rect(x,0,1,h,'#ffffff16')
+   if(n%(4*step)===0){
+    pen.fillStyle=x>=lo-.05&&x<hi-.05?'#ffbd7c':'#b5b4b1'
+    pen.fillText(String(1+n/4),x+4,ruler-10)
+   }
+  }else if(width>370)rect(x,ruler-5,.75,h-ruler+5,'#ffffff09')
+ }
+ for(const [i,values] of peaks.entries()){
+  const center=ruler+3+lane/2+i*(lane+3),amp=.47*lane/scale
+  const outer=chosen===i?'#babbbd':'#67686c',inside=chosen===i?'#ffb574':'#aa7b53'
+  rect(0,center,width,.75,'#ffffff28')
+  for(let x=0;x<count;x++){
+   const up=values[x*2]*amp,down=values[x*2+1]*amp
+   rect(x/r,center-up,1/r,Math.max(1/r,up-down),x/r>=lo&&x/r<hi?inside:outer)
+  }
+ }
+ rect(lo,0,1.25,h,'#ffb269cb');rect(hi-1.25,0,1.25,h,'#ffb269cb')
+ if(looping){
+  const l=px(left),w=px(right)-l
+  rect(l,0,w,2,'#ffb36c');rect(l,0,2,6,'#ffb36c');rect(l+w-2,0,2,6,'#ffb36c')
+ }
+ place(cursor())
+}
+new ResizeObserver(draw).observe(score)
+
+// RMS matching only turns the louder selection down. The untouched bars on
+// both sides stay bit-for-bit identical to each file's decoded samples.
+function comparison(decoder){
+ const rms=buf=>{
+  const first=Math.round(start*buf.sampleRate),last=Math.round(end*buf.sampleRate)
+  let power=0
+  for(let c=0;c<2;c++){
+   const data=buf.getChannelData(c)
+   for(let i=first;i<last;i++)power+=data[i]*data[i]
+  }
+  return Math.sqrt(power/(2*(last-first)))
+ }
+ const [a,b]=buffers.map(rms)
+ if(Math.min(a,b)<1e-6){match.disabled=true;match.title='选区电平过低';return}
+ adjusted=a>b?0:1
+ const gain=Math.min(a,b)/Math.max(a,b),source=buffers[adjusted],rate=source.sampleRate
+ const copy=decoder.createBuffer(2,source.length,rate)
+ const first=Math.round(start*rate),last=Math.round(end*rate),edge=Math.round(.008*rate)
+ for(let c=0;c<2;c++){
+  const samples=copy.getChannelData(c)
+  samples.set(source.getChannelData(c))
+  for(let i=first;i<last;i++)samples[i]*=1+(gain-1)*Math.min(1,(i-first)/edge,(last-1-i)/edge)
+ }
+ buffers.push(copy)
+ const delta=-20*Math.log10(gain)
+ matchInfo='选区 RMS · '+(delta<.05?'两版电平一致':(adjusted?'B':'A')+' 降低 '+delta.toFixed(1)+' dB')
+}
+function active(){return matched&&chosen===adjusted?2:chosen}
+function cursor(){
+ if(!run)return position
+ const t=run.offset+Math.max(0,context.currentTime-run.when)
+ return run.loop&&t>=right?left+(t-left)%(right-left):Math.min(t,duration)
+}
+function ramp(param,value,now,fade=.016){
+ if(typeof param.cancelAndHoldAtTime==='function')param.cancelAndHoldAtTime(now)
+ else{const v=param.value;param.cancelScheduledValues(now);param.setValueAtTime(v,now)}
+ param.linearRampToValueAtTime(value,now+fade)
+}
+function crossfade(){
+ if(run)run.pair.forEach(({gain},i)=>ramp(gain.gain,Number(i===active()),context.currentTime))
+}
+function select(i){
+ chosen=i;buttons.forEach((el,n)=>el.setAttribute('aria-pressed',String(i===n)))
+ crossfade();draw()
+}
+function retire(){
+ cancelAnimationFrame(frame)
+ if(!run)return
+ const now=context.currentTime
+ for(const {source,gain} of run.pair){
+  ramp(gain.gain,0,now,.008)
+  source.stop(now+.009)
+ }
+ run=null
+}
+function playing(on){
+ play.dataset.on=String(on);play.setAttribute('aria-label',on?'暂停':'播放')
+}
+function pause(){
+ request++;position=cursor();retire();playing(false);place(position)
+}
+function tick(){
+ if(!run)return
+ const value=cursor()
+ place(value)
+ if(value>=duration){pause();return}
+ frame=requestAnimationFrame(tick)
+}
+// All lanes run against the exact same AudioContext clock. Switching versions
+// adjusts the gain nodes only; it does not seek or restart the decoders.
+function startAt(t){
+ globalMix.pause()
+ retire()
+ if(looping&&(t<left||t>=right))t=left
+ if(t>=duration)t=0
+ const pair=buffers.map((buffer,i)=>{
+  const source=context.createBufferSource(),gain=context.createGain()
+  source.buffer=buffer;source.loop=looping;source.loopStart=left;source.loopEnd=right
+  gain.gain.value=0
+  source.connect(gain).connect(context.destination)
+  source.onended=()=>{source.disconnect();gain.disconnect()}
+  return {source,gain}
+ })
+ const when=context.currentTime+.009
+ run={when,offset:t,loop:looping,pair}
+ pair.forEach(({source,gain},i)=>{
+  if(active()===i)ramp(gain.gain,1,when,.008)
+  source.start(when,t)
+ })
+ playing(true);tick()
+}
+const globalMix=$('#mix')
+const remote=!['localhost','127.0.0.1','[::1]'].includes(location.hostname)
+if(remote){
+ globalMix.src='./flowtu-simple/night-producer-global.mp3'
+ $('#mix').insertAdjacentHTML('afterend','<a class="studio" href="./flowtu-simple/night-producer-global.wav" download="夜航-全轨混音.wav">全轨混音 WAV ↓</a>')
+ $('.meta div:last-child small').textContent='MP3 试听'
+}
+globalMix.onplay=()=>{if(run)pause()}
+async function resume(){
+ globalMix.pause()
+ const id=++request
+ try{
+  context??=new (window.AudioContext||window.webkitAudioContext)()
+  if(context.state!=='running')await context.resume()
+  if(id===request)startAt(position)
+ }catch{
+  pause()
+  $('#matchLevel').textContent='播放未启动，请点播放重试。'
+ }
+}
+function setLoop(isOn){
+ looping=isOn
+ loop.setAttribute('aria-pressed',String(isOn))
+ $('#loopRange').textContent=isOn?'循环 16.90 – 31.30 秒，含前后各一小节':'全曲播放 · 副歌位于 19.30 – 28.90 秒'
+ draw()
+}
+function jump(t){
+ if(looping&&(t<left||t>=right))setLoop(false)
+ position=Math.min(duration,Math.max(0,t))
+ if(run)startAt(position)
+ else place(position)
+}
+play.onclick=()=>run?pause():resume()
+cue.onclick=()=>jump(left)
+buttons.forEach((button,i)=>button.onclick=()=>select(i))
+match.onclick=()=>{
+ matched=!matched;match.setAttribute('aria-pressed',String(matched))
+ $('#matchLevel').textContent=matched?matchInfo:'播放中点 A 或 B 即可切换'
+ crossfade()
+}
+loop.onclick=()=>{
+ const at=cursor()
+ setLoop(!looping)
+ jump(looping&&(at<left||at>=right)?left:at)
+}
+whole.onclick=()=>{
+ setLoop(false);position=0
+ if(run)startAt(0);else resume()
+}
+let dragging=false,continueAfter=false
+seek.onpointerdown=()=>{
+ dragging=true;continueAfter=Boolean(run)
+ if(run)pause()
+}
+seek.oninput=()=>jump(seek.valueAsNumber)
+function finishScrub(){
+ if(!dragging)return
+ dragging=false
+ if(continueAfter)resume()
+}
+window.addEventListener('pointerup',finishScrub)
+window.addEventListener('pointercancel',finishScrub)
+window.addEventListener('pagehide',pause)
+window.addEventListener('keydown',event=>{
+ if(!ready||event.ctrlKey||event.altKey||event.metaKey||event.isComposing)return
+ const key=event.key.toLowerCase()
+ if(event.target===seek&&['arrowleft','arrowright','arrowup','arrowdown'].includes(key)){
+  event.preventDefault()
+  jump(cursor()+(['arrowleft','arrowdown'].includes(key)?-1:1)*(event.shiftKey?bar:bar/4))
+  return
+ }
+ if(key==='enter'&&!event.target.closest('button,a')){event.preventDefault();cue.click();return}
+ const button={a:buttons[0],b:buttons[1],l:loop,m:match,' ':play}[key]
+ if(!button)return
+ event.preventDefault()
+ if(!event.repeat)button.click()
+})
+async function load(){
+ $('#retry').hidden=true
+ $('#status').textContent='正在载入两版音频…'
+ const task=new AbortController(),timer=setTimeout(()=>task.abort(),90000)
+ try{
+  const decoder=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(2,1,48000)
+  const files=await Promise.all(['./flowtu-simple/night-producer-before.wav','./flowtu-simple/night-producer-after.wav'].map(async path=>{
+   const r=await fetch(remote?path.replace(/\.wav$/,'.mp3'):path,{signal:task.signal,redirect:'error',credentials:'omit'})
+   if(!r.ok)throw Error()
+   const file=await r.blob()
+   const audio=await decoder.decodeAudioData(await file.arrayBuffer())
+   if(audio.numberOfChannels!==2||audio.duration<right||audio.duration>60)throw Error()
+   return {file,audio,path}
+  }))
+  if(Math.abs(files[0].audio.duration-files[1].audio.duration)>.005)throw Error()
+  buffers=files.map(x=>x.audio)
+  duration=Math.min(...buffers.map(x=>x.duration))
+  seek.max=duration;$('#total').textContent=format(duration)
+  controls.forEach(el=>el.disabled=false)
+  comparison(decoder)
+  files.forEach(({file,path},i)=>{
+   const link=$(i?'#dlB':'#dlA')
+   link.href=remote?path:URL.createObjectURL(file);link.removeAttribute('aria-disabled')
+  })
+  ready=true;$('.load').hidden=true;$('#playhead').hidden=false
+  draw()
+ }catch{
+  task.abort();ready=false;$('.load').hidden=false;$('#playhead').hidden=true
+  controls.forEach(el=>el.disabled=true)
+  $('#status').textContent='音频载入失败，请检查网络后重试。'
+  $('#retry').hidden=false
+ }finally{clearTimeout(timer)}
+}
+$('#retry').onclick=load
+load()
+</script>
+</body>
+</html>

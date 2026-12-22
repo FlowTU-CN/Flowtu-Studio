@@ -1,0 +1,34 @@
+{
+  "product": "FlowTU Studio",
+  "studioVersion": "0.9",
+  "build": {
+    "date": 1797794787383,
+    "uuid": "flowtu-studio-independent-1.0",
+    "env": "development",
+    "studioVersion": "0.9"
+  },
+  "target": "darwin-arm64",
+  "entry": "打开 Studio.command",
+  "port": 4195,
+  "runtime": {
+    "node": "24.24.0",
+    "python": "3.12"
+  },
+  "upstreamRust": "b78d6b0df53bc563010808a01789dd0a98b7a459",
+  "source": "Studio/",
+  "license": "Studio/LICENSE",
+  "tests": {
+    "passed": 535,
+    "failed": 0,
+    "skipped": 0
+  },
+  "documentation": [
+    "docs/FlowTU-Studio-0.9-PRD.pdf",
+    "docs/01-产品需求.md",
+    "docs/02-前后端接口与联调.html",
+    "docs/02-前后端接口与联调.md",
+    "docs/03-模型与验收.md"
+  ],
+  "privateCredentialsIncluded": false,
+  "cloudWeightsIncluded": false
+}

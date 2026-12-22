@@ -1,0 +1,342 @@
+import assert from 'node:assert/strict'
+Reflect.set(globalThis,'AudioWorkletNode',class {})
+const {Option,Terminable,UUID}=await import('@opendaw/lib-std')
+const {ProjectSkeleton,InstrumentFactories}=await import('@opendaw/studio-adapters')
+const {Project,SoundfontStorage,AudioContentFactory}=await import('@opendaw/studio-core')
+
+const {liteTracks}=await import('../src/flowtu/lite-track-edit')
+const env={
+    audioContext:{currentTime:0,sampleRate:48000,createGain:()=>({connect(){},disconnect(){},gain:{value:1}}),
+        createStereoPanner:()=>({connect(){},disconnect(){},pan:{value:0}})},
+    sampleManager:{getOrCreate:(uuid:unknown)=>({uuid,data:Option.None,peaks:Option.None,state:{type:'idle'},
+        invalidate(){},subscribe:()=>Terminable.Empty}),record(){},invalidate(){},remove(){},register:()=>Terminable.Empty},
+    soundfontManager:{getOrCreate:(uuid:unknown)=>({uuid,soundfont:Option.None,state:{type:'loaded'},subscribe:()=>Terminable.Empty})}
+} as never
+const p=Project.fromSkeleton(env,ProjectSkeleton.empty({createDefaultUser:true,createOutputMaximizer:false}))
+const {AudioFileBox,SoundfontDeviceBox}=await import('@opendaw/studio-boxes')
+const {MetaData}=await import('@opendaw/studio-adapters')
+const {readMidi,importMedia,canSeedReference}=await import('../src/flowtu/media-import')
+const {autoMatchInstrument,instrumentPreset,transcribedVoices,guessInstrument}=await import('../src/flowtu/StudioInstruments')
+const {readChordTrack,mergeChords,chordTrackKey}=await import('../src/flowtu/StudioChordTrack')
+await import('../src/flowtu/analysis/runtime.js')
+const {prepareCalibration,applyCalibration}=await import('../src/flowtu/analysis/tempo-calibration-graph.js')
+const {seedSongTempo,pickupInfo,hasTempoLane,conductorGrid,conductorPoints,tempoAt,updateBpm,keyName}=await import('../src/flowtu/StudioConductor')
+const {editTempoPoint,removeTempoPoint,tempoEvent,nearestTempoBeat}=await import('../src/flowtu/StudioTempoEdit')
+const {projectClicks}=await import('../src/flowtu/analysis/tempo-calibration-clicks.js')
+assert.equal(keyName('F#m'),'F♯m')
+assert.equal(keyName('Bb'),'B♭')
+assert.equal(keyName('not a key'),'')
+const service={hasProfile:true, project:p} as never
+
+p.editing.modify(()=>{
+    p.api.setBpm(120)
+    const unit=p.api.createInstrument(InstrumentFactories.Tape,{name:'参考轨'})
+    const sampleId=UUID.generate()
+    const audioFileBox=AudioFileBox.create(p.boxGraph,sampleId,b=>{b.fileName.setValue('Test');b.endInSeconds.setValue(10)})
+    const sample={uuid:UUID.toString(sampleId),name:'Test',duration:10,bpm:0}
+    AudioContentFactory.createNotStretchedRegion({boxGraph:p.boxGraph,targetTrack:unit.trackBox,sample,audioFileBox,name:'Original',position:0})
+    MetaData.store(p.rootBox,[{name:'Cm7',at:960,end:2880}],chordTrackKey)
+},true)
+assert.equal(canSeedReference(p,liteTracks(p)[0].clips[0].id),false)
+{
+    const single=Project.fromSkeleton(env,ProjectSkeleton.empty({createDefaultUser:true,createOutputMaximizer:false}))
+    const svc={project:single,hasProfile:true,sampleService:{
+        importFile:async({name}:{name:string})=>({name,bpm:0,uuid:UUID.toString(UUID.generate()),duration:10})},
+        sampleManager:{getAudioData:async()=>null}} as never
+    const sourceId=await importMedia(svc,new File([],'Reference.wav'),{kind:'new'},0)
+    assert.ok(canSeedReference(single,sourceId))
+    assert.ok(!canSeedReference(single,'foreign'))
+    await importMedia(svc,new File([],'New.wav'),{kind:'new',firstTempo:{sourceId,bpm:100,n:4,d:4,onset:.1}},0)
+    assert.equal(liteTracks(single).length,2)
+    assert.ok(!canSeedReference(single,sourceId))
+    assert.equal(tempoAt(single,3840),100)
+    assert.ok(Math.abs(single.tempoMap.ppqnToSeconds(pickupInfo(single).first+3840)-2.5)<.001)
+    for(const row of liteTracks(single))assert.ok(Math.abs(row.clips[0].end-10)<.001)
+    single.editing.undo()
+    assert.equal(liteTracks(single).length,1)
+    assert.equal(tempoAt(single,3840),120)
+    single.terminate()
+}
+const prev=readChordTrack(p),detected=[{name:'D',at:0,end:3840}]
+const merged=mergeChords(prev,detected,0,3840)
+assert.deepEqual(merged.points.map(x=>x.name),['D','Cm7','D'])
+assert.equal(merged.protectedCount,1)
+assert.deepEqual(mergeChords(prev,detected,0,3840,true).points.map(x=>x.name),['D'])
+p.editing.modify(()=>MetaData.store(p.rootBox,merged.points,chordTrackKey),true)
+assert.deepEqual(readChordTrack(p),merged.points)
+p.editing.undo()
+assert.deepEqual(readChordTrack(p),prev)
+
+const ref=liteTracks(p)[0],regions=[ref.clips[0].region]
+assert.equal(hasTempoLane(p),false)
+const beat={beats:Array.from({length:16},(_,i)=>i*0.625),bpm:96,downbeats:[0,2.5,5,7.5],
+    tempos:[{time:0,bpm:96}],meters:[{time:0,numerator:4,denominator:4,beatQuarters:1}]}
+const audio={sampleRate:44100,numberOfFrames:441000}
+const {curve}=await import('../src/flowtu/analysis/tempo-calibration-map.js')
+const offset=curve(p,beat,1920,21120,10,96)
+assert.equal(offset.endTick-1920,16*960)
+assert.equal(offset.sourceToOutput(10),10)
+const referenceChords=[...prev,{at:7680,end:11520,name:'G',analysis:true}]
+p.editing.modify(()=>MetaData.store(p.rootBox,referenceChords,chordTrackKey),true)
+const result=await prepareCalibration({project:p,service,regions,anchor:0,end:19200,audio,analysis:beat,mode:'follow',signal:new AbortController().signal})
+assert.ok(result.clicks.length>=16)
+await applyCalibration(result,()=>{})
+assert.equal(p.tempoMap.getTempoAt(0),96)
+assert.equal(hasTempoLane(p),true)
+assert.deepEqual(conductorPoints(p,10),[{sec:0,tick:0,bpm:96,meter:'4/4'}])
+assert.deepEqual(readChordTrack(p),[...prev,{at:6144,end:9216,name:'G',analysis:true}])
+p.editing.undo()
+assert.deepEqual(readChordTrack(p),referenceChords)
+assert.equal(p.tempoMap.getTempoAt(0),120)
+assert.equal(hasTempoLane(p),false)
+
+// A detector peaking 10ms after every downbeat must not turn the middle ten
+// seconds of a 96 BPM source into a 95.91 BPM segment or move the end marker.
+const jittered={...beat,beats:beat.beats.map((s,i)=>s+.01+(i%2)*.004),
+    downbeats:beat.downbeats.map(s=>s+.01),meters:[{...beat.meters[0],time:.01}]}
+const aligned=curve(p,jittered,7680,23040,10,0)
+assert.deepEqual(aligned.tempos,[{tick:7680,value:96}])
+assert.equal(aligned.endTick,23040)
+assert.equal(aligned.sourceToTick(5),15360)
+
+// Recorded reference with 100 ms pre-roll at 100 BPM, including 20 ms
+// early snare transients. Restore the pre-roll on undo and on re-opening.
+const phaseBeats=Array.from({length:17},(_,i)=>.1+.6*i)
+const preroll={
+    beats:phaseBeats.map((s,i)=>s-(i%4===3?.02:0)),bpm:100,downbeats:phaseBeats.filter((_,i)=>i%4===0),
+    tempos:[{time:0,bpm:100}],meters:[{time:.1,numerator:4,denominator:4,beatQuarters:1}]
+}
+const prep=(analysis:typeof preroll,anchor=0)=>prepareCalibration({project:p,service,regions,anchor,end:anchor+19200,audio,analysis,mode:'follow',signal:new AbortController().signal})
+const near=(a:number,b:number,tol=.00001)=>assert.ok(Math.abs(a-b)<tol,'Expected '+b+'; got '+a)
+const verifyClicks=(project:typeof p)=>{
+    const pickup=pickupInfo(project)
+    assert.deepEqual(pickup,{first:120,bars:1})
+    const clicks=projectClicks(project,pickup.first,pickup.first+16*960)
+    for(const [i,click] of clicks.entries()){
+        near(click.time+.1,phaseBeats[i])
+        assert.equal(click.accent,i%4===0)
+    }
+    assert.equal(clicks.length,16)
+    const ruler=conductorGrid(project,0,10,100)
+    assert.deepEqual(ruler.marks.map(m=>[m.label,Math.round(m.x)]),[['1',10],['2',250],['3',490],['4',730],['5',970]])
+    assert.equal(tempoAt(project,pickup.first+1000),100)
+    assert.deepEqual(project.timelineBoxAdapter.signatureTrack.signatureAt(pickup.first),[4,4])
+}
+const lead=await prep(preroll)
+near(lead.clicks[1].time,.1)
+await applyCalibration(lead,()=>{})
+verifyClicks(p)
+assert.equal(liteTracks(p)[0].clips[0].start,0)
+near(liteTracks(p)[0].clips[0].end,10,.001)
+const restored=Project.load(env,p.toArrayBuffer() as ArrayBuffer)
+verifyClicks(restored)
+restored.terminate()
+p.editing.undo()
+assert.deepEqual(pickupInfo(p),{first:0,bars:0})
+assert.equal(hasTempoLane(p),false)
+// The example imports all tracks in one undo step. In particular the section
+// following the pickup must start at the same source second as the ruler.
+{
+    const {openNightFerry}=await import('../src/flowtu/NightFerry')
+    const demo=Project.fromSkeleton(env,ProjectSkeleton.empty({createDefaultUser:true,createOutputMaximizer:false}))
+    const previous=globalThis.fetch
+    globalThis.fetch=async()=>new Response(new Uint8Array(1))
+    const demoService={project:demo,hasProfile:true,sampleService:{
+        importFile:async({name}:{name:string})=>({name,bpm:0,uuid:UUID.toString(UUID.generate()),duration:name.includes('扩写')?48.264:38.184})},
+        sampleManager:{getAudioData:async()=>null},profile:{updateMetaData(){}},timeline:{range:{showUnitInterval(){}}}}
+    try{await openNightFerry(demoService as never,new AbortController().signal)}
+    finally{globalThis.fetch=previous}
+    const checkSong=()=>{
+        const rows=liteTracks(demo)
+        assert.equal(rows.length,8)
+        assert.deepEqual(rows.filter(r=>!r.unit.box.mute.getValue()).map(r=>r.label),['吉他 C · 切分','鼓组','贝斯','电钢琴'])
+        for(const r of rows){
+            const extended=r.label.includes('扩写')
+            const expected=extended?[0,38.18375]:/^吉他 [BC]/.test(r.label)?[0,9.7,19.3]:[0]
+            assert.equal(r.clips.length,expected.length)
+            for(const [i,c] of r.clips.entries()){
+                near(c.start,expected[i])
+                near(c.region.box.waveformOffset.getValue(),c.start)
+                assert.equal(c.region.loopOffset,0)
+                near(c.end,expected[i+1]??(extended?48.264:38.184))
+                if(i>0)assert.ok(r.clips[i-1].end<=c.start)
+            }
+        }
+        verifyClicks(demo)
+    }
+    checkSong()
+    assert.ok(demo.editing.undo())
+    assert.equal(liteTracks(demo).length,0)
+    assert.equal(hasTempoLane(demo),false)
+    assert.ok(demo.editing.redo())
+    checkSong()
+    demo.terminate()
+}
+p.editing.modify(()=>{assert.equal(seedSongTempo(p,100,.1),120)},true)
+verifyClicks(p)
+const {musicContext,musicHarmony}=await import('../src/flowtu/generation-audio')
+assert.equal(musicContext(p,{start:0,end:10},0,true).bpm,100)
+assert.ok(musicHarmony(p,0,10).startsWith('Meter 4/4.'))
+const {Snapping}=await import('../src/ui/timeline/Snapping')
+const {TimelineRange}=await import('@opendaw/studio-core')
+const snap=new Snapping(new TimelineRange())
+snap.registerSignatureTrackAdapter(p.timelineBoxAdapter.signatureTrack)
+snap.index=snap.units.findIndex(u=>u.name==='1/4')
+assert.equal(snap.round(960),1080)
+assert.equal(snap.ceil(130),1080)
+assert.equal(snap.floor(1150),1080)
+assert.equal(nearestTempoBeat(p,3899),3960)
+snap.terminate()
+editTempoPoint(p,3960,92)
+assert.equal(tempoAt(p,3959),100)
+assert.equal(tempoAt(p,3960),92)
+editTempoPoint(p,3960,80,4920)
+assert.equal(tempoAt(p,3960),100)
+assert.equal(tempoAt(p,4920),80)
+assert.equal(tempoEvent(p,3960),undefined)
+assert.throws(()=>removeTempoPoint(p,120),/首拍/)
+assert.throws(()=>editTempoPoint(p,120,96,300),/首拍/)
+assert.throws(()=>editTempoPoint(p,120,0),/BPM/)
+editTempoPoint(p,120,100,120,true)
+near(tempoAt(p,2520),90)
+removeTempoPoint(p,4920)
+assert.equal(tempoAt(p,4920),100)
+p.editing.undo()
+near(tempoAt(p,2520),90)
+p.editing.undo()
+assert.equal(tempoAt(p,2520),100)
+p.editing.undo()
+assert.equal(tempoAt(p,3960),92)
+p.editing.undo()
+verifyClicks(p)
+const again=await prep({...preroll,meters:[],downbeats:[]})
+await applyCalibration(again,()=>{})
+verifyClicks(p)
+p.editing.undo()
+p.editing.undo()
+// Beats before a downbeat are pickups; the first bar and all later accents
+// must agree even when a clip starts on an off-grid, nonzero timeline tick.
+const pickup={...preroll,downbeats:phaseBeats.filter((_,i)=>i%4===2)}
+for(const anchor of [0,1920,7680,9722]){
+    const take=await prep(pickup,anchor)
+    const time=p.tempoMap.ppqnToSeconds(anchor)
+    await applyCalibration(take,()=>{})
+    const track=p.timelineBoxAdapter.signatureTrack
+    const firstBar=take.map.firstBar
+    assert.equal(track.floorToBar(firstBar),firstBar)
+    near(p.tempoMap.ppqnToSeconds(firstBar),time+1.3)
+    near(p.tempoMap.ppqnToSeconds(firstBar+3840),time+3.7)
+    const clicks=projectClicks(p,firstBar,firstBar+7680)
+    assert.deepEqual(clicks.filter(t=>t.accent).map(t=>Math.round(t.time*1000)),[0,2400])
+    p.editing.undo()
+}
+const {withFirstDownbeat}=await import('../src/flowtu/analysis/tempo-pickup.js')
+const corrected=withFirstDownbeat(preroll,.725,10)
+near(corrected.beats[0],.125)
+near(corrected.downbeats[0],.725)
+assert.throws(()=>withFirstDownbeat(preroll,-1,10))
+assert.equal(preroll.downbeats[0],.1)
+const shifted=await prep(corrected)
+await applyCalibration(shifted,()=>{})
+near(p.tempoMap.ppqnToSeconds(shifted.map.firstBar),.725)
+near(p.tempoMap.ppqnToSeconds(shifted.map.firstBar+3840),3.125)
+p.editing.undo()
+const unknown=await prep({...preroll,meters:[],downbeats:[]})
+await applyCalibration(unknown,()=>{})
+verifyClicks(p)
+p.editing.undo()
+
+const {setMeterPoint}=await import('../src/ui/timeline/tracks/primary/conductor-points')
+setMeterPoint(p,7680,6,8)
+const unknownWithExistingMeter=await prep({...preroll,meters:[],downbeats:[]})
+await applyCalibration(unknownWithExistingMeter,()=>{})
+assert.deepEqual(p.timelineBoxAdapter.signatureTrack.signatureAt(7800),[6,8])
+const eighths=projectClicks(p,7800,7800+2880)
+assert.deepEqual(eighths.map(click=>Math.round(click.time*1000)),[0,300,600,900,1200,1500])
+assert.equal(eighths.filter(click=>click.accent).length,1)
+p.editing.undo()
+p.editing.undo()
+// A recording imported between native note subdivisions keeps its exact
+// start time when regridded and never loses the first 100 ms of material.
+p.editing.modify(()=>{regions[0].position=9722},true)
+const absoluteStart=liteTracks(p)[0].clips[0].start
+const shiftedClip=await prep(preroll,9722)
+await applyCalibration(shiftedClip,()=>{})
+near(liteTracks(p)[0].clips[0].start,absoluteStart)
+near(liteTracks(p)[0].clips[0].end,absoluteStart+10,.001)
+near(p.tempoMap.ppqnToSeconds(shiftedClip.map.firstBar),absoluteStart+.1)
+p.editing.undo()
+p.editing.undo()
+// 2 bars at 120 BPM in 4/4, then 2 bars at 60 BPM in 3/4.
+p.editing.modify(()=>{
+    const unit=p.api.createInstrument(InstrumentFactories.Tape,{name:'第二轨'})
+    const sampleId=UUID.generate()
+    const file=AudioFileBox.create(p.boxGraph,sampleId,b=>{b.fileName.setValue('Test B');b.endInSeconds.setValue(2)})
+    const sample={uuid:UUID.toString(sampleId),name:'Test B',duration:2,bpm:0}
+    AudioContentFactory.createNotStretchedRegion({boxGraph:p.boxGraph,targetTrack:unit.trackBox,sample,audioFileBox:file,name:'Original B',position:9600})
+},true)
+const changes={
+    beats:[0,.5,1,1.5,2,2.5,3,3.5,4,5,6,7,8,9],bpm:120,downbeats:[0,2,4,7],
+    tempos:[{time:0,bpm:120},{time:4,bpm:60}],
+    meters:[{time:0,numerator:4,denominator:4,beatQuarters:1},{time:4,numerator:3,denominator:4,beatQuarters:1}]
+}
+const variable=await prepareCalibration({project:p,service,regions,anchor:0,end:19200,audio,analysis:changes,mode:'follow',signal:new AbortController().signal})
+await applyCalibration(variable,()=>{})
+assert.equal(liteTracks(p)[1].clips[0].region.position,8640)
+assert.equal(liteTracks(p)[1].clips[0].start,5)
+const points=conductorPoints(p,10)
+assert.deepEqual(points.map(v=>[v.tick,v.bpm,v.meter]),[[0,120,'4/4'],[7680,60,'3/4']])
+assert.deepEqual(conductorGrid(p,0,9.9,100).marks.map(m=>[m.label,Math.round(m.x)]),[['1',0],['2',200],['3',400],['4',700]])
+assert.deepEqual(projectClicks(p,0,13440).filter(t=>t.accent).map(t=>t.time),[0,2,4,7])
+assert.equal(tempoAt(p,7679),120)
+assert.equal(tempoAt(p,7680),60)
+updateBpm(p,10560,90)
+assert.equal(tempoAt(p,10400),60)
+assert.equal(tempoAt(p,10560),90)
+assert.equal(tempoAt(p,0),120)
+p.editing.undo()
+assert.equal(tempoAt(p,10560),60)
+p.editing.undo()
+assert.equal(hasTempoLane(p),false)
+assert.deepEqual(p.timelineBoxAdapter.signatureTrack.signatureAt(7680),[4,4])
+assert.equal(liteTracks(p)[1].clips[0].region.position,9600)
+p.editing.undo()
+
+const midiEvents=[0,192,33,0,144,36,110,96,128,36,0,0,192,4,0,144,60,100,0,153,38,100,96,128,60,0,0,137,38,0,0,255,47,0]
+const midi=new Uint8Array([77,84,104,100,0,0,0,6,0,0,0,1,0,96,77,84,114,107,0,0,0,midiEvents.length,...midiEvents])
+const parts=readMidi(midi.buffer)
+assert.deepEqual(parts.voices.map(v=>[v.program,v.isDrum]),[[33,false],[4,false],[0,true]])
+assert.equal(parts.duration,1920)
+assert.equal(parts.notes.length,3)
+assert.deepEqual(guessInstrument('电钢琴'),{program:4,isDrum:false})
+assert.equal(instrumentPreset({program:87,isDrum:true}).bank,128)
+assert.equal(guessInstrument('古典吉他')?.program,24)
+assert.equal(guessInstrument('electric guitar')?.program,27)
+assert.equal(guessInstrument('指弹贝斯')?.program,33)
+assert.equal(guessInstrument('大提琴')?.program,42)
+const transcription=transcribedVoices(p,960,1920,[{name:'B',program:33,isDrum:false,notes:[{pitch:33,velocity:100,start:.25,duration:1}]}])
+assert.equal(transcription[0].notes[0].duration,480)
+
+// Exercise the real box graph, replacing only browser storage (OPFS).
+Reflect.set(SoundfontStorage,'get',()=>({list:async()=>[{uuid:'15ec10b0-6095-4ef3-9561-c13c6c72b9a2',name:'TimGM6mb'}]}))
+const regionId=await importMedia(service,new File([midi],'channels.mid'),{kind:'new',below:ref.id},3840)
+const tracks=liteTracks(p)
+assert.equal(tracks.length,4)
+assert.equal(tracks[1].clips[0].id,regionId)
+for(const [i,voice] of parts.voices.entries()){
+    const track=tracks[i+1]
+    assert.equal(track.clips[0].region.position,3840)
+    const device=track.unit.input.adapter().unwrap().box
+    assert.ok(device instanceof SoundfontDeviceBox)
+    assert.equal(device.presetIndex.getValue(),instrumentPreset(voice).index)
+    assert.equal(UUID.toString(device.file.targetAddress.unwrap().uuid),instrumentPreset(voice).font.uuid)
+}
+p.editing.undo()
+assert.equal(liteTracks(p).length,1)
+const unit=p.editing.modify(()=>p.api.createInstrument(InstrumentFactories.Vaporisateur,{name:'贝斯'}).audioUnitBox,true).unwrap()
+await autoMatchInstrument(p,unit,'贝斯',()=>{})
+assert.ok(liteTracks(p)[1].unit.input.adapter().unwrap().box instanceof SoundfontDeviceBox)
+p.editing.undo()
+assert.ok(!(liteTracks(p)[1].unit.input.adapter().unwrap().box instanceof SoundfontDeviceBox))
+p.terminate()
+console.log('STUDIO_ANALYSIS_OK')

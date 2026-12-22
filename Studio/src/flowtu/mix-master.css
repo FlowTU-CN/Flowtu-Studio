@@ -1,0 +1,172 @@
+/* The mixer and the insert editor share a dock. Only one of them owns the visible area. */
+.ft-simple .mm-panel {
+    --mm-line:#2c2c2c;
+    --mm-ink:#ebebeb;
+    --mm-sub:#9b9b9b;
+    --mm-accent:#efa154;
+    --mm-width:133px;
+    --mm-rows:89px 31px repeat(4,26px) 39px 48px 23px minmax(95px,1fr) 43px;
+    position:relative; flex:0 0 auto; height:min(556px,59vh); min-width:0; min-height:0;
+    display:grid; grid-template-rows:40px minmax(0,1fr); overflow:hidden;
+    color:var(--mm-ink); background:#1a1a1a; border-top:1px solid #353535;
+    font-size:12px; line-height:1.35; font-variant-numeric:tabular-nums;
+    container-type:inline-size
+}
+.mm-panel [hidden] {display:none!important}
+.mm-panel :is(button,select,input):not(.ft-routing-device *) {
+    color:inherit; margin:0; border:0; border-radius:5px; padding:0; font:inherit; appearance:none;
+    background-color:transparent; cursor:pointer; min-width:0; outline-offset:-1px
+}
+.mm-panel :is(button,select):not(.ft-routing-device *):disabled {opacity:.38; cursor:default}
+.mm-panel button:not(.ft-routing-device *, :disabled):hover {color:#fff; background-color:#363636}
+.mm-panel :is(svg):not(.ft-routing-device *) {width:16px; height:16px; flex:none}
+.mm-panel .mm-header {
+    display:flex; align-items:center; justify-content:flex-end; padding:0 10px 0 14px; gap:6px;
+    position:relative; border-bottom:1px solid var(--mm-line); background:#191919
+}
+.mm-header .mm-title {
+    position:absolute; left:50%; transform:translateX(-50%); pointer-events:none;
+    font-size:11.5px; font-weight:550; letter-spacing:.06em; color:#a8a8a8;
+    text-overflow:ellipsis; white-space:nowrap; overflow:hidden; max-width:calc(100% - 278px)
+}
+.mm-panel .mm-header button {
+    display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:0 8px;
+    height:28px; color:#c3c3c3; font-size:13px
+}
+.mm-panel .mm-header .mm-export {background-color:#272727}
+.mm-panel .mm-header .mm-close {width:28px; padding:0}
+.mm-panel .mm-header .mm-back {margin-right:auto; color:var(--mm-accent)}
+.mm-mixer {display:flex; overflow:auto hidden; min-height:0; min-width:0}
+.mm-tracks {
+    overflow:auto hidden; min-width:0; flex:1; display:flex; overscroll-behavior:contain;
+    scrollbar-color:#474747 transparent; scrollbar-width:thin
+}
+.mm-output {display:flex; border-left:1px solid var(--mm-line); background:#1b1b1b}
+.mm-strip {
+    position:relative; display:grid; grid-template-rows:var(--mm-rows);
+    grid-template-columns:minmax(0,1fr); align-items:center; padding:0 13px;
+    border-right:1px solid var(--mm-line); width:var(--mm-width); flex:0 0 var(--mm-width)
+}
+.mm-strip.mm-master {border-right:0}
+.mm-strip.mm-selected {background:#212121}
+.mm-strip.mm-selected::before {
+    content:""; height:4px; position:absolute; inset:0 0 auto; background:var(--mm-track)
+}
+.mm-strip .mm-identity {display:flex; flex-direction:column; align-items:center; gap:8px; width:100%; min-width:0}
+.mm-panel .mm-strip button.mm-identity {padding-block:4px}
+.mm-panel .mm-identity .mm-icon svg {display:block; width:24px; height:24px}
+.mm-panel .mm-master .mm-icon svg {width:30px; height:30px}
+.mm-identity .mm-name {
+    font-size:13px; line-height:18px; font-weight:540; text-overflow:ellipsis; white-space:nowrap;
+    overflow:hidden; max-width:100%
+}
+.mm-strip.mm-labels {flex:0 0 140px; padding:0 20px; color:var(--mm-sub); font-size:13px}
+.mm-panel .mm-labels .mm-collapse {display:flex; align-items:center; gap:4px; color:var(--mm-ink); text-align:left}
+.mm-panel .mm-collapse svg {transition:transform .15s ease; width:13px}
+.mm-labels .mm-volume-label {align-self:end; margin-bottom:-4px}
+.mm-panel select:is(.mm-setting,.mm-preset,.mm-add) {
+    width:100%; display:block; padding:0 19px 0 8px; height:23px;
+    color:#c9c9c9; border-radius:4px; font-size:12px; text-overflow:ellipsis;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M4 6l3 3 3-3' fill='none' stroke='%23989da7' stroke-linejoin='round' stroke-linecap='round' stroke-width='1.4'/%3E%3C/svg%3E");
+    background-size:14px; background-position:right 4px center; background-repeat:no-repeat
+}
+.mm-panel select:is(.mm-preset,.mm-add) {background-color:#2a2a2a; color:var(--mm-ink); height:26px}
+.mm-panel select:is(.mm-preset,.mm-setting,.mm-add):hover {background-color:#373737}
+.mm-panel .mm-actions {grid-row:2 / 7; display:flex; flex-direction:column; gap:9px; justify-content:center}
+.mm-panel .mm-menu .flowtu-menu-trigger {
+    width:100%; text-align:center; border:1px solid #896037; border-radius:5px;
+    background:#31261b; color:var(--mm-accent); font-size:12px; padding:0 5px; height:29px
+}
+.mm-panel .mm-menu .flowtu-menu-trigger:is(:hover,.mm-active,[aria-expanded=true]) {
+    background:#453220; border-color:var(--mm-accent)
+}
+.mm-panel .mm-menu .flowtu-menu-chevron {display:none}
+.ft-simple .flowtu-menu-panel.mm-options {
+    width:226px; color:#e8e8e8; border:1px solid #3e3e3e; background:#212121; padding:7px; gap:1px; border-radius:8px
+}
+.ft-simple .mm-options .mm-info {padding:6px 9px 10px; margin:0; white-space:normal; font-size:12px; color:#a8a8a8; line-height:1.5}
+.ft-simple .mm-options button.mm-option {padding:7px 9px; min-height:30px; font-size:13px; background:none}
+.mm-panel .mm-strip .mm-fx {
+    height:26px; color:#c3c3c3; background-color:#2d2d2d; font-size:14px; font-style:italic;
+    letter-spacing:-.04em; font-weight:550
+}
+.mm-panel .mm-strip .mm-fx.mm-enabled {color:var(--mm-accent); background-color:#3e3022}
+.mm-panel .mm-strip .mm-fx:hover {background-color:#3d3d3d}
+.mm-panel .mm-pan-area {
+    display:flex; align-items:center; justify-content:center; gap:10px;
+    color:#878787; font-size:10px; line-height:1
+}
+.mm-panel .mm-knob {
+    display:block; position:relative; width:27px; height:27px; border-radius:50%;
+    background:#343434; border:1px solid #111111; box-shadow:inset 0 1px 0 #ffffff14,0 1px 2px #0005
+}
+.mm-panel .mm-knob:focus-within {outline:1px solid var(--mm-accent)}
+.mm-knob::before {
+    content:""; position:absolute; left:calc(50% - 1px); top:2px; height:8px; width:2px;
+    background:#eeeeee; border-radius:1px; transform-origin:center 10.5px; transform:rotate(var(--mm-rotation))
+}
+.mm-panel .mm-knob .mm-pan {position:absolute; inset:0 -13px; width:51px; height:27px; opacity:0; cursor:ew-resize}
+.mm-panel .mm-values {display:flex; align-items:center; justify-content:space-between; margin:0 3px; font-size:11px}
+.mm-panel .mm-values .mm-db {width:45px; cursor:text; text-align:center; padding:2px; user-select:text; -webkit-user-select:text; -moz-appearance:textfield}
+.mm-db::-webkit-inner-spin-button,.mm-db::-webkit-outer-spin-button {appearance:none}
+.mm-panel .mm-values .mm-db:hover {background:#313131}
+.mm-panel .mm-values .mm-peak {color:var(--mm-accent); width:42px; height:20px}
+.mm-panel .mm-values .mm-peak.mm-over {color:#ffc389}
+.mm-panel .mm-levels {
+    align-self:stretch; position:relative; margin:10px 0; width:100%; min-height:0
+}
+.mm-levels .mm-scale {
+    position:absolute; inset:0 37px 0 29px; font-size:9px; font-weight:450; color:#878787; pointer-events:none
+}
+.mm-tick {position:absolute; width:100%; text-align:center; line-height:1; transform:translateY(50%); white-space:nowrap}
+.mm-tick::before,.mm-tick::after {content:""; position:absolute; top:50%; width:5px; height:1px; background:#4e4e4e}
+.mm-tick::before {left:0}
+.mm-tick::after {right:0}
+.mm-levels::before {content:""; position:absolute; inset:0 auto 0 17px; width:4px; border-radius:3px; background:#0e0e0e}
+.mm-panel .mm-levels .mm-slider {
+    writing-mode:vertical-lr; direction:rtl; position:absolute; top:-4px; left:5px;
+    width:28px; height:calc(100% + 8px); background:transparent; cursor:ns-resize
+}
+.mm-slider::-webkit-slider-thumb {
+    appearance:none; width:23px; height:8px; border-radius:2px; background:#f4f4f4; box-shadow:0 1px 3px #0009
+}
+.mm-slider::-moz-range-thumb {width:23px; height:8px; background:#f4f4f4; border:0; border-radius:2px}
+.mm-meter {position:absolute; right:14px; top:0; bottom:0; display:flex; gap:2px}
+.mm-meter::before {
+    content:""; position:absolute; inset:0; background:linear-gradient(to right,#0e0e0e 0 4px,transparent 4px 6px,#0e0e0e 6px);
+    border-radius:1px
+}
+.mm-meter .mm-bar {
+    width:4px; height:100%; border-radius:1px; clip-path:inset(100% 0 0);
+    background:linear-gradient(to top,#efa154 0%,#efa154 62%,#ffc389 72%,#efa154 81%);
+    transition:clip-path 60ms linear
+}
+.mm-switches {display:flex; align-items:center; justify-content:center; gap:6px}
+.mm-panel .mm-switches button {width:26px; height:23px; background:#2d2d2d; border-radius:4px; font-size:12px; font-weight:550}
+.mm-panel .mm-switches .mm-mute[aria-pressed=true] {color:#181818; background:#efa154}
+.mm-panel .mm-switches .mm-solo[aria-pressed=true] {color:#181818; background:#efa154}
+.mm-panel.mm-compact .mm-strip {grid-template-rows:79px 36px repeat(4,0px) 39px 48px 23px minmax(95px,1fr) 43px}
+.mm-panel.mm-compact .mm-setting {display:none}
+.mm-panel.mm-compact .mm-strip > .mm-fx,.mm-panel.mm-compact .mm-effect-label {grid-row:7}
+.mm-panel.mm-compact .mm-menu + .mm-menu {display:none}
+.mm-panel.mm-compact .mm-collapse svg {transform:rotate(-90deg)}
+
+@media (max-height:855px) {
+    .ft-simple .mm-panel {--mm-rows:65px 28px repeat(4,24px) 31px 38px 22px minmax(88px,1fr) 36px}
+    .mm-strip .mm-identity {gap:5px}
+}
+@media (max-height:750px) {
+    .ft-simple .mm-panel {height:min(430px,67vh); --mm-rows:49px 26px repeat(4,22px) 29px 33px 21px minmax(84px,1fr) 34px}
+    .mm-panel .mm-identity {flex-direction:row; justify-content:center}
+    .mm-panel .mm-identity .mm-icon svg {width:17px; height:17px}
+    .mm-panel .mm-strip .mm-fx {height:23px}
+    .mm-panel .mm-mixer {overflow:auto}
+    .mm-panel .mm-mixer > * {min-height:367px}
+}
+@container (max-width:760px) {
+    .mm-strip.mm-labels {flex-basis:99px; padding:0 12px; font-size:12px}
+    .mm-strip {--mm-width:119px; padding:0 9px}
+}
+@container (max-width:480px) {
+    .mm-strip.mm-labels,.mm-header .mm-title {display:none}
+}

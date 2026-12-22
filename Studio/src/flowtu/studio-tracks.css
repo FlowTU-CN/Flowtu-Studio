@@ -1,0 +1,209 @@
+/* The rail carries identity, the clip carries material, and the outline carries focus. */
+.ft-simple .ft-st-scroll {--st-top:46px}
+/* Keep the waveform legible even if a custom near-black colour is used. */
+.ft-simple .ft-st-row {--base-ink:color-mix(in srgb,var(--tint) 76%,#fff);--ink:var(--base-ink);--st-color:var(--tint)}
+@supports (color:oklch(from #fff max(l,.76) c h)) {
+    .ft-simple .ft-st-row {--ink:oklch(from var(--base-ink) max(l,.76) c h)}
+}
+.ft-simple .ft-st-row .ft-st-head {
+    background:linear-gradient(108deg,color-mix(in srgb,var(--tint) 4%,#1d1d1d),#1e1e1e 72%);
+    padding-inline:16px 12px;gap:12px
+}
+.ft-simple .ft-st-row.is-selected .ft-st-head {
+    background:linear-gradient(102deg,color-mix(in srgb,var(--tint) 19%,#202020),#272727);
+    box-shadow:inset 0 1px #ffffff0c,inset 0 -1px #0002
+}
+.ft-simple .ft-st-row.is-selected .ft-st-head::before {background:var(--tint);top:21%;bottom:21%;left:3px;width:2px}
+.ft-simple .ft-st-row .ft-st-head:hover {box-shadow:inset 0 0 0 80px #ffffff04}
+.ft-simple .ft-st-strip {gap:4px}
+.ft-simple .ft-st-scroll .ft-st-strip .ft-st-title {padding-left:6px;font-weight:550;letter-spacing:.01em;font-size:13px}
+.ft-simple .ft-st-scroll .ft-st-strip input.ft-st-rename {
+    box-sizing:border-box;flex:1;min-width:0;width:0;height:24px;
+    border:1px solid #ffb06c;border-radius:5px;background:#141415;color:#fff;
+    outline:none;caret-color:#ffb06c;cursor:text;user-select:text;padding-right:5px
+}
+.ft-simple .ft-st-row[data-compact=true] .ft-st-strip input.ft-st-rename {height:20px}
+.ft-simple .ft-st-scroll .ft-st-strip .ft-st-icon {
+    width:32px;height:30px;border-radius:10px;flex:none;color:var(--ink);
+    background:linear-gradient(155deg,color-mix(in srgb,var(--tint) 23%,#282828),color-mix(in srgb,var(--tint) 14%,#1c1c1c));
+    box-shadow:inset 0 1px #ffffff18,inset 0 0 0 1px #ffffff05;position:relative
+}
+.ft-simple .ft-st-scroll .is-selected .ft-st-strip .ft-st-icon {
+    background:linear-gradient(160deg,var(--ink),var(--tint));color:#151619;
+    box-shadow:inset 0 1px #ffffff6b,0 2px 4px #0002
+}
+.ft-simple .ft-st-strip .ft-st-icon:hover {outline:1px solid var(--ink);outline-offset:2px}
+.ft-simple .ft-st-strip .ft-st-icon .ft-st-order {position:absolute;opacity:0}
+.ft-simple .ft-st-strip .ft-st-icon:hover .ft-st-order {display:block;opacity:1;color:inherit}
+.ft-simple .ft-st-strip .ft-st-icon:hover svg {opacity:0}
+.ft-simple .ft-st-strip .ft-st-tool {color:#aaa;width:22px}
+.ft-simple .ft-st-scroll .ft-st-mix {gap:3px}
+.ft-simple .ft-st-mix .ft-st-switch {background:#ffffff08;border-radius:5px;color:#c8c8c8;font-weight:550;box-shadow:inset 0 0 0 1px #ffffff0b}
+.ft-simple .ft-st-mix .ft-st-switch:first-child {margin-right:0}
+.ft-simple .ft-st-scroll .ft-st-row .ft-st-level {margin:0 2px 0 10px;max-width:82px;--fill:var(--tint)}
+.ft-simple .ft-st-row .ft-st-mix .ft-st-level::-webkit-slider-thumb {width:11px;height:11px}
+.ft-simple .ft-st-mix .ft-st-db {
+    display:block;position:static;background:none;color:#c0bfbc;box-shadow:none;flex:0 0 51px;text-align:center;
+    font:500 10px/1.15 ui-monospace,monospace;letter-spacing:-.35px;padding:0
+}
+.ft-simple .ft-st-mix .ft-st-db:after {content:' dB';font:400 9px system-ui;color:#aaa}
+.ft-simple .ft-st-mix .ft-st-pan {margin:0 2px 0 0}
+.ft-simple .ft-st-row.is-selected .ft-st-lane {background-color:color-mix(in srgb,var(--tint) 6%,#151515)}
+.ft-simple .ft-st-scroll .ft-st-row .ft-st-clip {
+    container-type:inline-size;
+    --surface:color-mix(in srgb,var(--tint) 24%,#19191b);
+    --edge:color-mix(in srgb,var(--tint) 52%,#232326);
+    border-radius:8px;background:linear-gradient(166deg,color-mix(in srgb,var(--tint) 8%,var(--surface)),var(--surface) 80%);
+    box-shadow:inset 0 0 0 1px var(--edge),inset 0 2px #fff1,0 1px 3px #0003
+}
+.ft-simple .ft-st-scroll .ft-st-row .ft-st-clip:hover {--edge:var(--tint)}
+.ft-simple .ft-st-scroll .ft-st-row .ft-st-clip[data-selected=true] {
+    --surface:color-mix(in srgb,var(--tint) 29%,#1c1c1d);
+    box-shadow:inset 0 0 0 1.5px var(--ink),inset 0 0 0 3px #ffffff0c,0 2px 5px #0002
+}
+.ft-simple .ft-st-scroll .ft-st-row .ft-st-clip.is-muted {--surface:#222;--edge:#444}
+.ft-simple .ft-st-row .ft-st-clip .ft-st-handle {
+    display:block;text-align:left;padding:0 30px 0 10px;background:none;box-shadow:none;
+    color:color-mix(in srgb,var(--tint) 32%,#fff);font-weight:500;font-size:11px
+}
+.ft-simple .ft-st-row .ft-st-clip .ft-st-wave {color:var(--ink);opacity:1}
+.ft-simple .ft-st-row .ft-st-clip.is-muted .ft-st-wave {opacity:.49}
+.ft-simple .ft-st-row .ft-st-clip.is-muted .ft-st-handle {color:#969696}
+.ft-simple .ft-st-scroll .ft-st-clip button.ft-st-clip-menu {
+    z-index:3;position:absolute;top:3px;right:5px;height:18px;width:21px;border-radius:6px;
+    cursor:pointer;color:var(--ink);opacity:.89
+}
+.ft-simple .ft-st-scroll .ft-st-clip button.ft-st-clip-menu:hover {opacity:1;color:white;background:#12121263}
+.ft-simple .ft-st-clip-menu svg {flex:none;pointer-events:none}
+.ft-simple .ft-st-row[data-compact=true] .ft-st-clip button.ft-st-clip-menu {top:1px;height:15px}
+.ft-simple .ft-st-clip:hover .ft-lite-fades i {top:28%}
+.ft-simple .ft-st-clip .ft-lite-trim-edge {top:18px}
+.ft-simple .ft-st-footer {min-height:152px}
+/* A pending new take uses the footer until the decoded file creates its track. */
+.ft-simple .ft-st-scroll.is-recording :is(.ft-st-line,.ft-st-knob),
+.ft-simple .ft-st-scroll.is-recording .ft-st-knob::before {background:#ff3b30}
+/* The amber punch range stays above the red take. Hide just the edit
+   controls, and keep both edges visible through count-in and recording. */
+.ft-simple .ft-st-scroll.is-taking :is(.ft-st-drop-hint,.ft-st-area-create,[data-area-edge]) {visibility:hidden}
+.ft-simple .ft-st-scroll.is-taking .ft-st-range {
+    z-index:4;pointer-events:none;background:#ffb75d0d;box-shadow:inset 0 0 0 1px #ffc07966;
+    border-color:#ffc079
+}
+.ft-simple .ft-st-scroll.is-taking .ft-st-domain {z-index:4}
+.ft-simple .ft-st-punch {
+    position:absolute;inset-block:0;min-width:1px;pointer-events:none;
+    background:#ffb45409;border-inline:1px dashed #ffbd74b8
+}
+.ft-simple .ft-st-scroll.is-taking .ft-st-area-cap {background:#ffbb72;box-shadow:0 -2px 7px #ff9a4357}
+.ft-simple .ft-st-scroll.is-taking .ft-st-area-cap::before,
+.ft-simple .ft-st-scroll.is-taking .ft-st-area-cap::after {
+    content:'';position:absolute;bottom:0;left:0;width:3px;height:8px;background:#ffd099;border-radius:1px
+}
+.ft-simple .ft-st-scroll.is-taking .ft-st-area-cap::after {left:auto;right:0}
+.ft-simple .ft-st-scroll .ft-st-row.is-recording .ft-st-head {
+    background:linear-gradient(100deg,#65201f,#371a1c);box-shadow:inset 3px 0 #ff3b30
+}
+.ft-simple .ft-st-row.is-recording .ft-st-head::before {display:none}
+.ft-simple .ft-st-scroll .ft-st-row.is-recording .ft-st-lane {background-color:#2d1619}
+.ft-simple .ft-st-row.is-recording .ft-st-title::before,
+.ft-simple .ft-st-footer.is-recording .ft-st-blank::before {
+    content:'● REC';flex:none;color:#ffeae8;background:#bc201d;font:650 10px/18px system-ui;
+    border-radius:4px;letter-spacing:.04em;padding:0 5px;white-space:nowrap
+}
+.ft-simple .ft-st-footer.is-recording .ft-st-blank {
+    align-self:start;height:var(--st-row);background:linear-gradient(100deg,#65201f,#371a1c);
+    box-shadow:inset 3px 0 #ff3b30;display:flex;align-items:center;gap:9px;padding-left:16px
+}
+.ft-simple .ft-st-footer.is-recording .ft-st-blank::after {content:'新录音轨';font-weight:550}
+.ft-simple .ft-st-footer.is-recording .ft-st-empty::before {
+    content:'';position:absolute;inset:0 0 auto;height:var(--st-row);background:#6e111537;pointer-events:none
+}
+.ft-simple .ft-st-recording {
+    position:absolute;top:4px;height:calc(var(--st-row) - 8px);min-width:2px;
+    z-index:3;overflow:hidden;pointer-events:none;border-radius:7px;
+    background:linear-gradient(#ac2b2b,#841e24);box-shadow:inset 0 0 0 1px #ff655e
+}
+.ft-simple .ft-st-recording::before {content:'';position:absolute;inset:50% 0 auto;height:1px;background:#ffd2cf9c}
+.ft-simple .ft-st-recording canvas {position:absolute;top:5%;height:90%;max-width:none;pointer-events:none}
+@container (max-width:70px) {
+    .ft-simple .ft-st-row .ft-st-clip .ft-st-handle {padding:0 19px 0 5px}
+    .ft-simple .ft-st-scroll .ft-st-clip button.ft-st-clip-menu {right:1px;width:min(18px,100%);color:#fff}
+}
+@container (max-width:760px) {
+    .ft-simple .ft-st-row .ft-st-head {padding-inline:12px 8px}
+    .ft-simple .ft-st-strip .ft-st-tool {width:20px}
+    .ft-simple .ft-st-mix .ft-st-db::after {content:''}
+}
+@container (max-width:650px) {
+    .ft-simple .ft-st-mix .ft-st-db {display:none}
+    .ft-simple .ft-st-scroll .ft-st-strip .ft-st-icon {width:23px;height:24px;border-radius:7px}
+}
+@container (max-width:425px) {
+    .ft-simple .ft-st-scroll .ft-st-strip .ft-st-icon {display:none}
+    .ft-simple .ft-st-scroll .ft-st-row .ft-st-level {margin:0}
+}
+.ft-simple .ft-st-row[data-compact=true] .ft-st-strip .ft-st-icon {width:20px;height:18px;border-radius:5px}
+.ft-simple .ft-st-row[data-compact=true] .ft-st-strip .ft-st-title {font-size:11px}
+.ft-st-popover[data-kind] {border-radius:16px;box-shadow:0 16px 46px #0008,inset 0 1px #ffffff0f;padding:6px}
+.ft-st-popover[data-kind=clip] {min-width:214px}
+.ft-st-popover[data-kind=clip] button {font-size:12.5px;font-weight:460;gap:10px;height:31px;min-height:31px;justify-content:flex-start;border-radius:8px}
+.ft-st-popover[data-kind=clip] button:last-child {color:#efa390}
+.ft-st-popover[data-kind=clip] kbd {margin-left:auto;font-size:10.5px;letter-spacing:.01em}
+.ft-st-action-icon {display:flex;color:#dadada}
+.ft-st-action-icon svg {width:16px;height:16px;stroke:currentColor;stroke-width:1.65;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.ft-st-popover[data-kind=clip] button:nth-child(-n+3) .ft-st-action-icon {color:#ffbc7c}
+.ft-simple .fs-bar .wb-project [data-do=project] {width:auto;height:34px;padding-inline:0 10px;gap:5px;flex-direction:row-reverse;background:none;border-right:1px solid #ffffff18;border-radius:0;color:#f8f8f8}
+.ft-simple .wb-project [data-do=project] svg {color:#aaa;width:12px}
+@media(max-width:610px){.ft-simple .wb-project [data-do=project] svg {display:none}.ft-simple .fs-bar .wb-project [data-do=project] {padding-right:4px}}
+.ft-simple .wb-project>div {overflow:hidden}
+.ft-simple .wb-project .wb-length {text-overflow:ellipsis;overflow:hidden}
+.ft-simple .wb-project {min-width:172px}
+@media(max-width:1260px) {
+    .ft-simple .wb-actions :is([data-do=mix],[data-do=share]) {width:36px}
+    .ft-simple .wb-actions :is([data-do=mix],[data-do=share]) span {display:none}
+}
+@media(max-width:1100px) {
+    .ft-simple .wb-center .wb-metro {display:none}
+}
+@media(max-width:990px) {
+    .ft-simple .wb-project {min-width:150px}
+}
+@media(max-width:610px){.ft-simple .fs-bar .wb-project {min-width:53px}}
+@container(max-width:760px) {
+    .ft-simple .ft-st-mix .ft-st-db {flex-basis:36px}
+}
+
+/* Track focus is independent of mute, solo, record arm and the amber range. */
+.ft-simple .ft-st-row.is-selected:not(.is-recording) .ft-st-head::before {
+    top:7%;bottom:7%;left:2px;width:4px;background:var(--ink);pointer-events:none
+}
+.ft-simple .ft-st-scroll .ft-st-row.is-selected:not(.is-recording) .ft-st-lane {
+    background-color:color-mix(in srgb,var(--tint) 10%,#151515);
+    box-shadow:inset 0 1px color-mix(in srgb,var(--ink) 24%,transparent),inset 0 -1px color-mix(in srgb,var(--ink) 24%,transparent)
+}
+.ft-simple .ft-st-scroll .ft-st-row .ft-st-clip[data-selected=true] {
+    box-shadow:inset 0 0 0 1.5px #fff,inset 0 0 0 3px #16161944
+}
+.ft-simple .ft-st-scroll .ft-st-row .ft-st-clip[data-selected=true] .ft-st-handle {
+    background:#ffffff12;color:#fff
+}
+.ft-simple .ft-st-scroll .ft-st-row .ft-st-clip .ft-st-handle:hover {background:#ffffff1a}
+.ft-simple .ft-st-scroll .ft-st-strip :is(button.ft-st-title,.ft-st-icon) {touch-action:none;cursor:grab}
+.ft-simple .ft-st-scroll .ft-st-strip button.ft-st-title:hover {color:var(--ink)}
+.ft-simple .ft-st-scroll .ft-st-row.is-reordering :is(.ft-st-head,.ft-st-lane) {opacity:.55}
+.ft-simple .ft-st-scroll .ft-st-row[data-order-drop] {position:relative}
+.ft-simple .ft-st-row[data-order-drop]::after {
+    content:"";position:absolute;inset-inline:0;z-index:6;pointer-events:none;height:2px;
+    box-shadow:0 0 6px #ffad5866;background:#ffbb75
+}
+.ft-simple .ft-st-row[data-order-drop=before]::after {top:0}
+.ft-simple .ft-st-row[data-order-drop=after]::after {bottom:0}
+.ft-simple .ft-st-scroll.is-moving-clip .ft-st-row:has(.ft-st-preview.is-moving) .ft-st-head {
+    box-shadow:inset 0 0 0 1.5px var(--ink);color:var(--ink)
+}
+.ft-simple .ft-st-scroll.is-moving-clip .ft-st-range {opacity:.5}
+.ft-simple .ft-st-scroll.is-moving-clip .ft-st-range :is(.ft-st-area-create,[data-area-edge]) {visibility:hidden}
+.ft-simple .ft-st-scroll:is(.is-reordering,.is-moving-clip),
+.ft-simple .ft-st-scroll:is(.is-reordering,.is-moving-clip) * {cursor:grabbing!important}
+.ft-simple .ft-st-scroll.is-moving-clip.is-invalid-target,
+.ft-simple .ft-st-scroll.is-moving-clip.is-invalid-target * {cursor:not-allowed!important}

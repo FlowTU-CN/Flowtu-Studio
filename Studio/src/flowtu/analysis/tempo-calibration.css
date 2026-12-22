@@ -1,0 +1,44 @@
+.ft-tempo-dialog { position:fixed; inset:0; margin:auto; width:min(560px,calc(100vw - 28px)); height:fit-content; max-height:min(88vh,760px); box-sizing:border-box; overflow:auto; padding:22px; border:1px solid #484849; border-radius:17px; background:#222223; color:#e6e9ee; box-shadow:0 16px 80px #08090c99; font:14px/1.5 system-ui,sans-serif; color-scheme:dark; }
+.ft-tempo-dialog[open] { transform:none; translate:none; }
+.ft-tempo-dialog::backdrop { background:#05050590; }
+.ft-tempo-dialog [hidden] { display:none!important; }
+.ft-tempo-dialog h2 { margin:0; font:600 18px/1.3 system-ui,sans-serif; }
+.ft-tempo-dialog h3 { margin:0 0 8px; font:600 14px/1.5 system-ui,sans-serif; }
+.ft-tempo-dialog header,.ft-tempo-dialog footer,.ft-tempo-dialog .ft-tempo-row { display:flex; align-items:center; gap:9px; }
+.ft-tempo-dialog header { justify-content:space-between; }
+.ft-tempo-dialog .ft-tempo-source { margin:4px 0 14px; color:#bbb; overflow-wrap:anywhere; }
+.ft-tempo-dialog .ft-tempo-status { margin:8px 0; color:#d3dde4; white-space:pre-line; }
+.ft-tempo-dialog section { border-top:1px solid #3b3b3c; padding:14px 0 0; margin:13px 0 0; }
+.ft-tempo-dialog .ft-tempo-options { display:grid; gap:8px; }
+.ft-tempo-dialog label { color:inherit; font:inherit; }
+.ft-tempo-dialog input[type=radio],.ft-tempo-dialog input[type=checkbox],.ft-tempo-dialog input[type=range] { accent-color:#95d5ce; }
+.ft-tempo-dialog :is(button,input[type=number]) { border:1px solid #545455; border-radius:5px; padding:5px 10px; color:inherit; background:#333334; font:inherit; line-height:1.4; height:auto; width:auto; cursor:pointer; }
+.ft-tempo-dialog input[type=number] { cursor:text; width:64px; }
+.ft-tempo-dialog button:hover:not(:disabled) { background:#444445; }
+.ft-tempo-dialog button[aria-pressed=true],.ft-tempo-dialog button.ft-tempo-primary { background:#ffad5b; color:#211405; border-color:#ffad5b; font-weight:600; }
+.ft-tempo-dialog button.ft-tempo-primary:hover:not(:disabled),.ft-tempo-dialog button[aria-pressed=true]:hover:not(:disabled) { background:#ffc17f; }
+.ft-tempo-dialog button:disabled { opacity:.45; cursor:default; }
+.ft-tempo-dialog :focus-visible { outline:2px solid #ffad5b; outline-offset:2px; }
+.ft-tempo-dialog .ft-tempo-row { flex-wrap:wrap; }
+.ft-tempo-dialog .ft-tempo-clock { font-variant-numeric:tabular-nums; color:#b9c1cc; font-size:12px; }
+.ft-tempo-dialog input[type=range] { flex:1; min-width:60px; width:100%; }
+.ft-tempo-dialog .ft-tempo-seek { margin-top:10px; }
+.ft-tempo-dialog .ft-tempo-meter { margin-left:auto; }
+.ft-tempo-dialog summary { cursor:pointer; color:#eee; }
+.ft-tempo-dialog output { color:inherit; }
+.ft-tempo-dialog .ft-tempo-notice { color:#e6ceaa; margin:8px 0 0; white-space:pre-line; }
+.ft-tempo-dialog .ft-tempo-summary { font-size:17px; font-weight:600; margin:2px 0 8px; }
+.ft-tempo-dialog .ft-tempo-segments { max-height:140px; overflow:auto; font-size:13px; font-variant-numeric:tabular-nums; padding:3px 0; }
+.ft-tempo-dialog .ft-tempo-segments button { display:block; text-align:left; background:transparent; border:0; padding:3px 4px; font-size:13px; }
+.ft-tempo-dialog footer { margin-top:18px; justify-content:flex-end; flex-wrap:wrap; }
+.ft-tempo-dialog .ft-tempo-note { color:#bec6cf; margin:5px 0 0; font-size:13px; }
+.ft-tempo-dialog select { max-width:100%; min-width:0; color:inherit; background:#333334; border:1px solid #545455; padding:5px 8px; border-radius:5px; font:inherit; }
+
+.ft-tempo-dialog .ft-stages { margin:12px 0; min-height:18px; color:#ffbb78; font-size:13px; font-variant-numeric:tabular-nums; }
+.ft-tempo-dialog .ft-stages[aria-busy=true]::before { content:"";display:inline-block; width:10px; height:10px; border:1.5px solid #ffad5b55; border-top-color:currentColor; border-radius:50%; margin:0 7px 0 0; vertical-align:-1px; animation:ft-analysis-spin .9s linear infinite; }
+@keyframes ft-analysis-spin {to {transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.ft-tempo-dialog .ft-stages[aria-busy=true]::before {animation:none}}
+.ft-tempo-dialog header button { padding:2px 9px; border:0; font-size:17px; border-radius:50% }
+.ft-tempo-dialog .ft-analysis-choices {display:flex;gap:8px;flex-wrap:wrap;}
+.ft-tempo-dialog .ft-analysis-content {font-size:13px}
+.ft-tempo-dialog .ft-analysis-content p {white-space:pre-line;line-height:1.6}

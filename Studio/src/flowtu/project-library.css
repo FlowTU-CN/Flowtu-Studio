@@ -1,0 +1,38 @@
+.ft-project-library {
+    color: #f4f4f4; background: #212121; border: 1px solid #414141; border-radius: 14px;
+    color-scheme: dark; accent-color: #ffb568; scrollbar-color: #575757 transparent;
+    width: min(410px, calc(100vw - 28px)); max-height: min(82dvh, 640px);
+    padding: 18px; box-sizing: border-box; box-shadow: 0 18px 64px #0009; font: 13px/1.45 system-ui, sans-serif;
+}
+.ft-project-library::backdrop {background: #060606a6}
+.ft-project-library header,.ft-project-library footer {display: flex; align-items: center; gap: 9px}
+.ft-project-library header {justify-content: space-between; margin-bottom: 14px}
+.ft-project-library h2 {margin: 0; font-size: 17px; font-weight: 600}
+.ft-project-library h3 {margin: 14px 0 5px; color: #ffd29f; font-size: 12px; font-weight: 600}
+.ft-project-library p {margin: 7px 0; color: #bdbdbd}
+.ft-project-library .ft-project-list {overflow: auto; max-height: 48dvh}
+.ft-project-library footer {flex-wrap: wrap; justify-content: flex-end; margin-top: 14px}
+.ft-project-library label {display: grid; min-width: 0; gap: 6px}
+.ft-project-library form {display: grid; gap: 13px; grid-template-columns: minmax(0,1fr)}
+.ft-project-library :is(input,select) {box-sizing: border-box; min-width: 0; width: 100%; min-height: 37px; border: 1px solid #464646; padding: 7px 10px; border-radius: 8px; background: #161616; color: inherit; font: inherit}
+.ft-project-library :focus-visible {outline: 2px solid #ffc07b; outline-offset: 1px}
+.ft-project-library input::selection {background: #775432; color: white}
+.ft-project-library button,.ft-project-library a {font: inherit; text-decoration: none; cursor: pointer; background: #2d2d2d; color: inherit; border: 1px solid #404040; border-radius: 8px; padding: 7px 10px}
+.ft-project-library :is(button,a):hover {background: #393939}
+.ft-project-library header button {font-size: 21px; line-height: 1; padding: 3px 7px; border-color: transparent; background: transparent; color: #ccc}
+.ft-project-library :is(.ft-project-primary,footer>button:last-child) {justify-self: end; background: #ffb568; color: #261709; font-weight: 600; padding-inline: 18px; border-color: transparent}
+.ft-project-library :is(.ft-project-primary,footer>button:last-child):hover {background: #ffc78c}
+.ft-project-library button:disabled {opacity: .55; cursor: default}
+.ft-project-library .ft-project-item {display: grid; width: 100%; text-align: start; gap: 3px; margin: 4px 0}
+.ft-project-library .ft-project-item:hover {background: #393027; border-color: #795a39}
+.ft-project-item strong {overflow-wrap: anywhere}
+.ft-project-library small {color: #bdbdbd; font-size: 12px}
+.ft-project-library form small:empty {display: none}
+
+/* Keep the title readable on compact screens. Details are available on hover. */
+.ft-simple .wb-length:is([data-autosave=pending],[data-autosave=saving],[data-autosave=saved],[data-autosave=error])::before {
+    content: ''; display: inline-block; vertical-align: 1px; margin-inline-end: 5px;
+    width: 6px; height: 6px; border-radius: 50%; background: #ffb568;
+}
+.ft-simple .wb-length[data-autosave=saved]::before {background: #a7cdae}
+.ft-simple .wb-length[data-autosave=error]::before {background: #ff665b}

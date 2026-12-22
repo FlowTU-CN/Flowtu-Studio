@@ -1,0 +1,56 @@
+/* Keep the marks at their intrinsic aspect ratios. Animate translucent layers, never the waveform. */
+.ft-simple .wb-nav {grid-row:2/3;padding-top:9px}
+.ft-simple .fs-bar {grid-column:1/-1;padding-left:15px}
+.ft-simple .fs-bar .wb-project {width:257px;min-width:195px;gap:0}
+.ft-simple .fs-bar .ft-logo {padding:0 1px;border-radius:5px}
+.ft-simple .fs-bar .ft-logo img {width:106px;height:auto;display:block}
+.ft-simple .fs-bar .ft-logo:hover {background:transparent;opacity:.85}
+.ft-simple .fs-bar .wb-project [data-do=project] {height:27px;margin:0 12px 0 2px;padding:0 8px 0 4px}
+.ft-simple .fs-bar .wb-project [data-do=project] svg {display:block}
+.ft-simple .wb-rail [data-do=agent] img {width:20px;height:auto;display:block;opacity:.87}
+.ft-simple .wb-rail [data-do=agent]:hover img {opacity:1;filter:drop-shadow(0 0 5px #ffb86180)}
+@media (max-width:1169px) {
+  .ft-simple .fs-bar .wb-project {width:225px;min-width:178px}
+  .ft-simple .fs-bar .ft-logo img {width:88px}
+}
+@media(max-width:610px) {
+  .ft-simple .fs-bar {padding-left:8px}
+  .ft-simple .fs-bar .wb-project {min-width:88px;width:88px}
+  .ft-simple .fs-bar .ft-logo img {width:64px}
+  .ft-simple .fs-bar .wb-project [data-do=project] {margin:0;padding-inline:2px 4px;border:none}
+}
+.ft-simple .ft-st-pulse span::before {
+  content:"";position:absolute;z-index:-1;inset:-8px;border-radius:50%;pointer-events:none;
+  background:radial-gradient(closest-side,#fff5da 2%,#ffa35a86 52%,#fd8a381c 80%,transparent);opacity:.65
+}
+.ft-simple .ft-st-pulse {
+    position:absolute;pointer-events:none;z-index:4;overflow:hidden;isolation:isolate;
+    display:grid;grid-template-columns:minmax(0,1fr);place-items:center;border-radius:6px;
+    background:#24170f2e;box-shadow:inset 0 0 0 1px #ffc07cbb
+}
+.ft-simple .ft-st-pulse::before {
+    content:"";position:absolute;inset:0;border-radius:inherit;
+    background:radial-gradient(ellipse at center,#ffc78c85,transparent 72%),linear-gradient(124deg,#ffb26869,#f5983c36,#ffc88982);
+    box-shadow:inset 0 0 20px #ffbe7099;animation:ft-halo 2.6s ease-in-out infinite
+}
+.ft-simple .ft-st-pulse span {
+    display:grid;place-items:center;isolation:isolate;position:relative;width:min(36px,82%);aspect-ratio:1;
+    background:#22180fe8;border-radius:29%;box-shadow:inset 0 1px #ffffff42,0 3px 13px #0005
+}
+.ft-simple .ft-st-pulse span img {display:block;width:71%;height:auto}
+.ft-simple .ft-st-pulse span::before {inset:-18px}
+.ft-simple .ft-st-pulse span::before {animation:ft-halo 2.6s ease-in-out infinite}
+.ft-simple .ft-st-pulse span {animation:ft-breathe 2.6s ease-in-out infinite}
+@keyframes ft-halo {0%,100% {opacity:.24}50% {opacity:1}}
+@keyframes ft-breathe {0%,100% {opacity:.72;transform:scale(.9)}50% {opacity:1;transform:scale(1.05)}}
+@media(prefers-reduced-motion:reduce) {
+    .ft-simple .ft-st-pulse::before,.ft-simple .ft-st-pulse span::before {animation:none;opacity:.66}
+    .ft-simple .ft-st-pulse span {animation:none}
+}
+.ft-simple .ft-settings-brand,.ft-simple .fa-top strong {display:flex;align-items:center;gap:9px}
+.ft-simple .ft-inline-logo {height:16px;width:auto;display:block}
+.ft-simple .ft-settings-brand .ft-inline-logo {height:19px}
+@media(min-width:1170px) and (max-width:1240px) {
+    .ft-simple .fs-bar .ft-logo img {width:93px}
+    .ft-simple .fs-bar .wb-project [data-do=project] {margin-right:8px}
+}

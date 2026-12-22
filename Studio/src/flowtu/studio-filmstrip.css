@@ -1,0 +1,27 @@
+.ft-st-scroll .ft-st-film {
+    display:grid;grid-template-columns:var(--st-head) minmax(0,1fr);grid-template-rows:minmax(0,1fr);
+    flex:none;height:54px;border-bottom:1px solid var(--st-rule)
+}
+.ft-st-scroll .ft-st-film.folded {height:26px}
+.ft-st-scroll .ft-st-film button.ft-st-guide-label {color:#eee;font-weight:500;min-width:0;gap:8px}
+.ft-st-film .ft-st-guide-label small {font-size:11px;line-height:1.35;color:#aaa;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ft-st-film .ft-st-guide-label svg:first-child {color:var(--a,#efa154);width:17px;height:17px}
+.ft-st-film .ft-st-guide-label svg:last-child {opacity:.65}
+.ft-st-film .ft-st-guide-label:hover svg:last-child {opacity:1}
+.ft-st-film.folded .ft-st-guide-label svg:last-child {transform:rotate(-90deg)}
+.ft-st-scroll .ft-st-film-body {overflow:hidden;cursor:crosshair;touch-action:none}
+.ft-st-film-body > div {
+    position:absolute;inset-block:4px;overflow:hidden;pointer-events:none;border-radius:4px;
+    background:linear-gradient(120deg,#483627,#2a2724 60%,#35312d)
+}
+.ft-st-film-body canvas {position:absolute;inset-block:0;height:100%;max-width:none;opacity:.88}
+.ft-st-film-body:hover canvas {opacity:1}
+.ft-st-film.folded canvas {display:none}
+.ft-st-film-body > div:after {
+    content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #ffd8a842;
+    background:linear-gradient(to bottom,#0001,transparent 50%,#0003)
+}
+.ft-st-film-body > i {
+    position:absolute;inset-block:2px;pointer-events:none;border-radius:4px;
+    box-shadow:inset 0 0 0 1.5px #ffb763;background:#f8ac541c
+}

@@ -1,0 +1,78 @@
+/* Fader and meters occupy one slot. Only the two small fills change on playback. */
+.ft-simple .ft-meter-fader {
+    position:relative;display:grid;grid-template-rows:3px 3px;align-content:center;
+    row-gap:2px;min-width:0;flex:1;height:22px;isolation:isolate
+}
+.ft-simple .ft-st-mix .ft-meter-fader {margin:0 2px 0 10px;max-width:82px}
+.ft-simple .ft-meter-fader::before {
+    content:"";position:absolute;left:0;right:0;top:calc(50% - 4px);height:3px;
+    background:#ffffff20;border-radius:2px;box-shadow:0 5px #ffffff20
+}
+.ft-simple .ft-meter-fader i {
+    display:block;pointer-events:none;border-radius:2px;clip-path:inset(0 100% 0 0);
+    background:linear-gradient(90deg,var(--ink,#e7a25c),var(--ink,#f6b165) 53%,#ffd59d 71%,#ff8066 74%)
+}
+.ft-simple .ft-st-scroll .ft-st-row .ft-meter-fader input.ft-st-level,
+.ft-simple .fs-master .ft-meter-fader input {
+    position:absolute;inset:0;height:100%;width:100%;max-width:none;margin:0;
+    padding:0;outline-offset:1px;background:transparent;border:0;cursor:ew-resize
+}
+.ft-simple .ft-st-scroll .ft-st-row .ft-meter-fader input.ft-st-level::-webkit-slider-thumb,
+.ft-simple .fs-master .ft-meter-fader input::-webkit-slider-thumb {
+    margin-top:2px;height:16px;width:7px;border-radius:3px;
+    background:linear-gradient(#fff,#e5e5e5);box-shadow:0 1px 3px #0009
+}
+.ft-simple .ft-meter-fader input::-moz-range-thumb {
+    height:16px;width:7px;border:0;border-radius:3px;background:#efefef;box-shadow:0 1px 3px #0009
+}
+.ft-simple .fs-master output {
+    flex:0 0 42px;font:500 11px/1.2 ui-monospace,monospace;
+    font-variant-numeric:tabular-nums;letter-spacing:-.3px;color:var(--a-light)
+}
+.ft-simple .fs-master output.ft-meter-over,
+.ft-simple .mm-panel .mm-peak.mm-over {color:#ff8165}
+.ft-simple .mm-panel .mm-meter .mm-bar {
+    transition:none;background:linear-gradient(0deg,#da8d4a,#f3ac5e 53%,#ffd59d 71%,#ff8066 74%)
+}
+@container(max-width:760px) {
+    .ft-simple .ft-st-mix .ft-meter-fader {margin-inline:5px 0}
+}
+@container(max-width:425px) {
+    .ft-simple .ft-st-mix .ft-meter-fader {grid-column:1/4;margin:0;width:100%;height:19px}
+}
+.ft-simple .ft-st-row[data-compact=true] .ft-meter-fader {height:18px}
+.ft-simple .fs-master .ft-meter-fader {min-width:30px}
+@media(min-width:1161px) and (max-width:1390px) {
+    .ft-simple .fs-bar .wb-actions [data-do=share] {width:34px}
+    .ft-simple .fs-bar .wb-actions [data-do=share] span,
+    .ft-simple .fs-bar .wb-actions [data-do=collaborate][data-live=false] span {display:none}
+    .ft-simple .fs-bar .wb-actions [data-do=collaborate] {padding-inline:6px}
+    .ft-simple .fs-bar .wb-time {padding-inline:8px}
+    .ft-simple .fs-bar .wb-actions {padding-left:0}
+}
+@media(min-width:846px) and (max-width:1340px) {
+    .ft-simple .wb-center .fs-master {display:flex;width:126px;gap:4px;padding:0 4px 0 8px}
+    .ft-simple .fs-master [data-do=master-fx] {width:24px}
+}
+@media(min-width:846px) and (max-width:1180px) {
+    .ft-simple .fs-bar .wb-project {min-width:156px}
+    .ft-simple .fs-bar .wb-center {gap:6px;padding-left:7px}
+    .ft-simple .fs-bar .wb-time {padding-inline:8px}
+    .ft-simple .fs-bar .wb-actions {padding-left:0}
+    .ft-simple .wb-center .fs-master {width:102px}
+    .ft-simple .wb-center .fs-master [data-do=master-fx] {display:none}
+    .ft-simple .fs-bar .fs-transport {margin-right:2px}
+}
+@media(min-width:991px) and (max-width:1060px) {
+    .ft-simple .fs-bar .wb-project {min-width:130px}
+    .ft-simple .fs-bar .ft-logo img {width:70px}
+    .ft-simple .fs-bar .wb-time {font-size:14px}
+    .ft-simple .fs-bar .wb-actions button {width:29px}
+}
+@media(min-width:846px) and (max-width:935px) {
+    .ft-simple .wb-center .fs-master {width:86px}
+    .ft-simple .fs-bar .wb-project {min-width:120px}
+    .ft-simple .fs-bar .ft-logo img {width:70px}
+    .ft-simple .fs-bar .fs-transport button {width:28px}
+    .ft-simple .fs-bar .wb-center [data-do=song-settings] {min-width:125px;padding-inline:6px}
+}

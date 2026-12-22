@@ -1,0 +1,65 @@
+/* Native insert body. The common editor still owns the header, meter and footer. */
+component {
+    --aw-accent:var(--mm-accent,#ffb46b);
+    display:grid; width:246px; height:192px; box-sizing:border-box;
+    grid-template-rows:18px 1fr 1fr; gap:4px; padding:0 5px 6px 7px;
+    font:11px/1.25 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+    color:#cecdd1; user-select:none
+}
+component[data-air-id="debess"] {width:312px}
+component .aw-caption {
+    display:flex; align-items:baseline; justify-content:space-between;
+    padding:0 5px; color:#b7b6bb; font-weight:500; font-size:10.5px
+}
+component .aw-caption span:last-child {
+    text-transform:uppercase; color:#a7a6ab; font-size:9px; letter-spacing:.14em
+}
+component .aw-row {
+    display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr);
+    position:relative; align-items:stretch; padding:3px 2px; border-radius:6px;
+    background:#1a1a1c; border:1px solid #ffffff06
+}
+component .aw-row:last-child {background:#1f1f21}
+component .aw-dial, component .aw-sense {
+    display:grid; grid-template-rows:17px 1fr 17px; justify-items:center; align-items:center;
+    color:#d2d1d4; line-height:1; border-radius:5px; white-space:nowrap
+}
+component .aw-dial {cursor:ns-resize; touch-action:none}
+component .aw-dial > span, component .aw-sense > span {font-size:10.5px; font-weight:500}
+component .aw-dial > [data-ft-knob] {
+    width:35px; min-width:35px; max-width:35px; height:33px; min-height:33px; max-height:33px;
+    color:#74747a
+}
+component .aw-dial > [data-ft-knob] > g > path:last-child {stroke:#fff}
+component .aw-dial > [data-ft-knob] > g > path:nth-last-child(2) {stroke:var(--aw-accent)}
+component .aw-dial > label {
+    color:#e7e6e9; font-size:11px; font-weight:500; padding:0; justify-content:center; align-items:baseline
+}
+component .aw-dial > label[unit]::after {color:#b1b0b5; font-size:9px; flex:auto}
+component .aw-dial:is(:hover,:focus-visible,.modifying) {background:#ffffff07}
+component .aw-dial:is(:hover,:focus-visible,.modifying) > label {color:var(--aw-accent)}
+component :is(.aw-dial,button):focus-visible {outline:1px solid var(--aw-accent); outline-offset:0}
+component button {
+    appearance:none; font:inherit; line-height:1; color:inherit; background:none;
+    border:0; padding:0; margin:0; cursor:pointer
+}
+component button.aw-sense {
+    grid-template-rows:1fr 16px; align-self:center; padding:6px 0; gap:4px;
+    margin-inline:5px; border:1px solid #ffffff12; background:#ffffff06
+}
+component .aw-sense svg {display:block; width:18px; height:18px}
+component button.aw-sense[aria-pressed="true"] {
+    color:#ffc68a; background:#efa15420; border-color:#efa15488
+}
+component button.aw-sense:hover {border-color:#efa15488}
+component .aw-peak {
+    padding:3px 12px; display:grid; align-content:center; gap:5px;
+    font-size:10.5px; color:#b9b8bd; font-weight:500
+}
+component .aw-peak > div:first-child {display:flex; align-items:center; justify-content:space-between}
+component .aw-peak > div:nth-child(2) {height:17px; border-radius:3px}
+component .aw-peak canvas {height:13px}
+component .aw-peak button {font-size:12px; font-weight:550; color:var(--aw-accent)}
+component .aw-peak button.aw-hot {color:#ff7269}
+component .aw-scale {position:relative; height:11px; margin-inline:4px; font-size:9px}
+component .aw-scale span {position:absolute; transform:translateX(-50%)}

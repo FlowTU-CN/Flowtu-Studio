@@ -1,0 +1,39 @@
+.ft-simple{grid-template-columns:51px minmax(0,1fr) 46px;grid-template-rows:56px minmax(0,1fr);font-size:13px}
+.ft-simple .fs-bar{padding-inline:11px 7px;gap:3px}
+.ft-simple .wb-project{width:208px;gap:10px}
+.ft-simple .wb-project [data-do=project]{width:36px;height:36px;border-radius:10px}
+.ft-simple .fs-name{font-size:13px;height:20px}
+.ft-simple .wb-length{font-size:11px}
+.ft-simple .wb-nav{padding-bottom:12px;gap:2px}
+.ft-simple .wb-nav hr{width:22px;margin:8px 0}
+.ft-simple .wb-rail{background:#171717;padding:10px 6px 11px;gap:7px}
+.ft-simple :is(.wb-nav,.wb-rail) button,.ft-simple .wb-nav :is([data-do=settings],[data-do=library]){width:32px;height:32px;border-radius:10px}
+.ft-simple .wb-rail .wb-ico{width:18px;height:18px}
+.ft-simple .wb-rail button:not([aria-pressed=true]){box-shadow:none;background:transparent;color:#bdbdbd}
+.ft-simple .wb-rail button:not([aria-pressed=true]):hover{box-shadow:var(--rim);background:var(--metal);color:#fff}
+.ft-simple .wb-time{font-size:16px;gap:7px}
+.ft-simple .wb-bars{min-width:53px}
+.ft-simple .fs-clock{min-width:86px}
+.ft-simple .wb-actions button{font-size:12px;height:30px}
+.ft-simple .wb-actions [data-do=collaborate]{min-width:34px;width:auto;padding:0 10px;gap:5px;background:#ffffff0a;box-shadow:var(--rim);color:#ddd;margin-left:6px;border-radius:9px}
+.ft-simple .wb-actions [data-do=collaborate][data-live=true]{color:var(--a-light);background:var(--lit);box-shadow:var(--ring)}
+.ft-simple .wb-actions [data-do=share]{width:77px;margin-inline:6px}
+.ft-simple .wb-actions [data-do=share] span{display:inline}
+.ft-simple .fs-bar .wb-actions [data-do=collaborate]:hover{box-shadow:var(--ring);color:var(--a-light)}
+.ft-simple .wb-actions [data-do=mix]{width:113px;margin-left:6px}
+.ft-simple .ft-st-scroll{--st-top:46px;--st-row:max(76px,calc(var(--track-min-height,6rem) * .87))}
+.ft-simple .ft-st-row .ft-st-head{padding-block:6px;gap:8px}
+.ft-simple .ft-st-scroll .ft-st-strip .ft-st-icon{width:27px;height:26px;border-radius:8px}
+.ft-simple .fs-toast{top:auto;bottom:125px;white-space:pre-line;pointer-events:none;line-height:1.6;padding:5px 12px;font-size:12px}
+@media(max-width:1330px){
+    .ft-simple .wb-actions [data-do=mix]{width:34px}
+    .ft-simple .wb-actions [data-do=mix] span{display:none}
+}
+@media(max-width:1160px){
+    .ft-simple .wb-actions [data-do=share]{width:33px}
+    .ft-simple .wb-actions [data-do=share] span,.ft-simple .wb-actions [data-do=collaborate][data-live=false] span{display:none}
+    .ft-simple .wb-actions [data-do=collaborate]{padding-inline:6px}
+}
+@media(max-width:845px){.ft-simple{grid-template-columns:0 minmax(0,1fr) 44px;grid-template-rows:50px minmax(0,1fr)}}
+@media(max-width:610px){.ft-simple .wb-project{width:36px}.ft-simple .wb-actions [data-do=collaborate] span{display:none}.ft-simple .wb-time{font-size:13px}}
+@media(max-width:520px){.ft-simple .wb-actions [data-do=mix],.ft-simple .fs-bar [data-do=loop]{display:none}}

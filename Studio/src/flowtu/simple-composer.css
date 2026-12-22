@@ -1,0 +1,104 @@
+.ft-simple-composer {
+    position: relative;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    color: #f6f6f6;
+    color-scheme: dark;
+    pointer-events: auto;
+    container-type: inline-size;
+    font: 400 14px/1.4 system-ui, "PingFang SC", sans-serif;
+    padding: 8px 10px 10px;
+    --sc-cyan: #efa154;
+}
+.ft-simple-composer, .ft-simple-composer .sc-popup {
+    border-radius: 19px;
+    background: #1a1a1af2;
+    border: 1px solid #ffffff20;
+    box-shadow: 0 8px 30px #0008, inset 0 1px 0 #ffffff08;
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+}
+.ft-simple-composer [hidden] {display: none !important}
+.ft-simple-composer * {box-sizing: border-box}
+.ft-simple-composer svg {
+    fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+    width: 18px; height: 18px; flex: none;
+}
+.ft-simple-composer :is(button,input,select) {
+    font: inherit; padding: 0; margin: 0; border: none; color: inherit; background: transparent;
+    min-width: 0; min-height: 0; box-shadow: none; white-space: nowrap; outline: none;
+}
+.ft-simple-composer :is(button,select) {cursor: pointer}
+.ft-simple-composer button {
+    display: inline-flex; justify-content: center; align-items: center; gap: 7px; border-radius: 8px;
+}
+.ft-simple-composer :is(input,button):focus-visible,
+.ft-simple-composer .sc-tone:focus-within {outline: 1px solid var(--sc-cyan); outline-offset: 2px}
+.ft-simple-composer button:enabled:hover {background: #ffffff0d; color: white}
+.ft-simple-composer :disabled {cursor: default; opacity: .54}
+.ft-simple-composer .sc-info, .ft-simple-composer .sc-heading {
+    display: flex; align-items: center; gap: 10px; white-space: nowrap; font-size: 11px; color: #aaaaaa;
+    height: 20px; margin: 0 5px 6px;
+}
+.ft-simple-composer .sc-range {
+    color: #d0d0d0; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis;
+}
+.ft-simple-composer .sc-hint {margin-right: auto; color: #989898}
+.ft-simple-composer .sc-info button {height: 20px; flex: none; padding: 0 4px; color: var(--sc-cyan)}
+.ft-simple-composer .sc-info .sc-toggle::after {
+    content: ''; width: 5px; height: 5px; border: solid currentColor; border-width: 1px 1px 0 0;
+    transform: rotate(-45deg); margin: 3px 1px 0;
+}
+.ft-simple-composer .sc-toggle[aria-expanded=true]::after {transform: rotate(135deg); margin-top: -3px}
+.ft-simple-composer .sc-entry {display: grid; grid-template-columns: 126px minmax(0,1fr) 130px; gap: 8px}
+.ft-simple-composer .sc-tone, .ft-simple-composer .sc-entry input {
+    display: flex; align-items: center; position: relative; height: 42px; width: 100%; padding: 0 13px;
+    background: #ffffff0b; border: 1px solid #ffffff0d; border-radius: 11px;
+}
+.ft-simple-composer .sc-entry input {cursor: text; user-select: text; -webkit-user-select: text}
+.ft-simple-composer .sc-entry input::placeholder {color: #a1a1a1; opacity: 1}
+.ft-simple-composer .sc-tone {justify-content: space-between}
+.ft-simple-composer .sc-tone svg:last-child {width: 15px; color: #afafaf}
+.ft-simple-composer .sc-tone select {
+    position: absolute; inset: 0; width: 100%; height: 100%; padding: 0 25px 0 38px;
+    appearance: none; -webkit-appearance: none; font-size: 13px; text-align: left;
+}
+.ft-simple-composer .sc-tone option {background: #252525; color: #f2f2f2}
+.ft-simple-composer .sc-entry .sc-create {border-radius: 11px; color: #131313; background: var(--sc-cyan); font-weight: 650}
+.ft-simple-composer .sc-entry .sc-create:enabled:hover {background: #ffc389; color: #131313}
+.ft-simple-composer .sc-create svg {stroke-width: 2}
+.ft-simple-composer .sc-popup {
+    position: absolute; left: 0; bottom: calc(100% + 8px); width: 100%; padding: 12px; border-radius: 16px;
+    background: #1a1a1afc;
+}
+.ft-simple-composer .sc-heading {height: 24px; margin: 0 4px 6px}
+.ft-simple-composer .sc-heading strong {color: #f1f1f1; font-size: 14px; font-weight: 550}
+.ft-simple-composer .sc-heading button {margin-left: auto; width: 24px; height: 24px; font-size: 20px}
+.ft-simple-composer .sc-list {
+    max-height: min(215px, 30dvh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+}
+.ft-simple-composer .sc-list > div {
+    display: grid; align-items: center; grid-template-columns: 72px auto minmax(0,1fr) 64px; gap: 12px;
+    padding: 8px 4px; font-size: 13px; border-top: 1px solid #ffffff0d;
+}
+.ft-simple-composer .sc-list strong {font-weight: 500; white-space: nowrap}
+.ft-simple-composer .sc-list span {color: #ababab; white-space: nowrap; overflow: hidden; text-overflow: ellipsis}
+.ft-simple-composer .sc-list button {height: 30px; font-size: 12px; background: #ffffff0f}
+.ft-simple-composer .sc-list button:enabled:hover {background: #ffffff1b}
+.ft-simple-composer .sc-list :is(.sc-use,[aria-pressed=true]) {color: var(--sc-cyan); background: #efa15412}
+@container (max-width: 515px) {
+    .ft-simple-composer .sc-entry {grid-template-columns: 90px minmax(0,1fr) 94px; gap: 6px}
+    .ft-simple-composer .sc-hint, .ft-simple-composer .sc-tone svg:first-child {display: none}
+    .ft-simple-composer .sc-range {margin-right: auto}
+    .ft-simple-composer .sc-tone {justify-content: flex-end; padding: 0 7px}
+    .ft-simple-composer .sc-tone select {padding: 0 20px 0 9px}
+    .ft-simple-composer .sc-entry :is(input,button) {font-size: 12px}
+    .ft-simple-composer .sc-info {gap: 4px; margin-inline: 0}
+}
+@container (max-width: 375px) {
+    .ft-simple-composer .sc-entry {grid-template-columns: 84px minmax(0,1fr) 74px}
+    .ft-simple-composer .sc-create svg, .ft-simple-composer .sc-heading span, .ft-simple-composer .sc-list span {display: none}
+    .ft-simple-composer .sc-list > div {grid-template-columns: 64px minmax(0,1fr) 56px; gap: 6px}
+    .ft-simple-composer .sc-list strong {font-size: 12px; overflow: hidden; text-overflow: ellipsis}
+}

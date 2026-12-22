@@ -1,0 +1,97 @@
+--- a/crates/engine/src/lib.rs
++++ b/crates/engine/src/lib.rs
+@@ -1378,6 +1378,7 @@
+     // state), feeding the switchMarkerState back-channel (the clip-changes pattern).
+     marker_changes: Vec<(Uuid, i32, bool)>,
+     tempo_map: SharedTempoMap, // ppqn -> real-seconds map (tempo-automation aware), read by the audio-region player
++    live_source_edit: bool,
+     tempo_stamp: TempoStamp,   // the tempo state the seconds-based audio spans were last sized with
+ 
+     context: EngineContext,
+@@ -1468,6 +1469,7 @@
+             marker_track: None,
+             marker_changes: Vec::with_capacity(16), // drained every quantum; pre-reserved so render never reallocs
+             tempo_map: Rc::new(RefCell::new(TempoMap::new())),
++            live_source_edit: false,
+             tempo_stamp: TempoStamp {bpm: 120.0, enabled: true, version: 0},
+             context: EngineContext::new(),
+             output_bus: None,
+@@ -1608,7 +1610,31 @@
+                 }
+             }
+         }
+-        self.transact(&updates)
++        self.transact(&updates)?;
++        // A region's id can survive a switch to a different playback mode.
++        // Mark only a changed source that was sounding in the last quantum.
++        self.live_source_edit = false;
++        if self.transport.is_playing() {
++            for update in &updates {
++                let address = match update {
++                    Update::Pointer {address, ..} if address.field_keys == [audio_unit::AUDIO_REGION_PLAYMODE_KEY] => address,
++                    Update::Primitive {address, ..} if address.field_keys == [audio_unit::AUDIO_REGION_WAVEFORM_OFFSET_KEY] => address,
++                    _ => continue
++                };
++                if !self.graph.find_box(&address.uuid).is_some_and(|b| b.name == "AudioRegionBox") {
++                    continue;
++                }
++                for unit in &self.audio_units {
++                    if let Some(audio_unit::Wired::Tape(tape)) = &unit.wired {
++                        if tape.player.borrow_mut().invalidate_source(address.uuid) {
++                            self.live_source_edit = true;
++                            break;
++                        }
++                    }
++                }
++            }
++        }
++        Ok(())
+     }
+ 
+     /// Apply a transaction, then re-size the seconds-based audio spans if it changed the tempo (bpm field,
+@@ -2800,6 +2826,13 @@
+         CHECKSUM.get().fill(0);
+         *BASE_FREQUENCY.get() = 440.0; // back to the default until the next session's `bind` catches up
+     }
++}
++
++/// Let the live output bridge a discontinuity on the next quantum. The
++/// offline renderer and the region's stored fades remain untouched.
++#[no_mangle]
++pub extern "C" fn live_source_edit() -> bool {
++    unsafe { ENGINE.get().as_ref().is_some_and(|engine| engine.live_source_edit) }
+ }
+ 
+ /// Apply one forward-only transaction from the first `len` input bytes, refreshing the checksum
+--- a/crates/engine/src/audio_unit/mod.rs
++++ b/crates/engine/src/audio_unit/mod.rs
+@@ -74,6 +74,7 @@
+ #[cfg(test)]
+ mod tests;
+ 
++pub(crate) use tracks::{AUDIO_REGION_PLAYMODE_KEY, AUDIO_REGION_WAVEFORM_OFFSET_KEY};
+ pub(crate) use tracks::{AudioRegion, SignalsmithConfig, BoundAudioClip, BoundNoteTracks, SharedAudioTrackSets, SharedTrackSets,
+     TrackBinding, AudioTrackBinding, CollectionCache, reconcile_tracks, teardown_track, teardown_audio_track, reread_seconds_based};
+ pub(crate) use params::{resolve_and_deliver_sample, NoteSignal, set_params_signal,
+--- a/crates/engine/src/audio_region_player.rs
++++ b/crates/engine/src/audio_region_player.rs
+@@ -185,6 +185,19 @@
+             monitor: None, meter: engine_env::meter::Meter::new(sample_rate), clips}
+     }
+ 
++    /// A live slip or a new warp map can change the read position without
++    /// moving the loop origin. Re-seat this voice only, never the transport.
++    pub(crate) fn invalidate_source(&mut self, uuid: Uuid) -> bool {
++        if !self.visited.contains(&uuid) { return false; }
++        if let Some((_, cursor)) = self.native_cursors.iter_mut().find(|(id, _)| *id == uuid) {
++            cursor.next_pulse = f64::NAN;
++        }
++        if let Some((_, player)) = self.signalsmith_players.iter_mut().find(|(id, _)| *id == uuid) {
++            player.set_cycle_id(f64::NAN);
++        }
++        true
++    }
++
+     /// Set the staged live-input channels summed into the output (EFFECTS monitoring), or `None`. The
+     /// monitoring-map change that alters this rewires the unit, so it is set at each (re)build.
+     pub(crate) fn set_monitor(&mut self, monitor: Option<(i32, i32)>) {
