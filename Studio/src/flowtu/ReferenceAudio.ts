@@ -1,3 +1,4 @@
+import {analysisEndpoint, platformFetch} from './studio-transport.mjs'
 import {WavFile} from '@opendaw/lib-dsp'
 import type {StudioService} from '../service/StudioService'
 import type {Score} from './ScoreReview'
@@ -22,12 +23,12 @@ async function meter(buffer:AudioBuffer,bpm:number,signal:AbortSignal):Promise<D
     const wav=await wavForAnalysis(buffer)
     signal.throwIfAborted()
     const native=['127.0.0.1','localhost','[::1]'].includes(location.hostname)||
-        import.meta.env.VITE_STUDIO_PRIVATE_ANALYSIS==='1'&&location.protocol==='https:'
+        (location.origin==='https://test0629.flowtu.cn'||import.meta.env.VITE_STUDIO_PRIVATE_ANALYSIS==='1'&&location.protocol==='https:')
     if(native){
-        const status=await fetch('/api/flowtu/analysis/status',{cache:'no-store',signal})
+        const status=await platformFetch(analysisEndpoint+'status',{cache:'no-store',signal})
             .then(r=>r.ok?r.json():null).catch(()=>null)
         if(status?.['beat-calibration']){
-            const result=await fetch('/api/beat-calibration',{method:'POST',body:wav,signal,headers:{'Content-Type':'audio/wav'}})
+            const result=await platformFetch(analysisEndpoint+'beat-calibration',{method:'POST',body:wav,signal,headers:{'Content-Type':'audio/wav'}})
                 .then(r=>r.ok?r.json():null).catch(()=>null)
             if(result&&Array.isArray(result.beats)&&Array.isArray(result.downbeats))return result
         }

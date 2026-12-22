@@ -1,3 +1,4 @@
+import {platformFetch, studioPath} from './studio-transport.mjs'
 export type RoomRole='owner'|'editor'|'viewer'
 export type GuestRole=Exclude<RoomRole,'owner'>
 export type RoomCursor={x:number,y:number,trackId?:string,time?:number}
@@ -28,7 +29,7 @@ export function roomInvitationLink(invite:RoomInvite,current:string){
         const url=new URL(invite.origin)
         if(url.protocol==='https:'&&url.origin===invite.origin)origin=url.origin
     }catch{}
-    return origin+'/create#join='+invite.token
+    return origin+studioPath('create#join=')+invite.token
 }
 type UpdateListener=(bytes:Uint8Array)=>void|Promise<void>
 type StreamEvent=
@@ -62,7 +63,7 @@ async function request(path:string,auth:string,data?:unknown,signal?:AbortSignal
     if(data!==undefined)headers['Content-Type']=binary?'application/octet-stream':'application/json'
     let res:Response
     try{
-        res=await fetch(base+path,{method:data===undefined?'GET':binary?'PUT':'POST',cache:'no-store',
+        res=await platformFetch(base+path,{method:data===undefined?'GET':binary?'PUT':'POST',cache:'no-store',
             headers,redirect:'error',mode:'same-origin',credentials:'same-origin',referrerPolicy:'same-origin',
             body:data===undefined?undefined:binary?data as Uint8Array<ArrayBuffer>:JSON.stringify(data),signal,keepalive})
     }catch{throw new RoomError('无法连接协作服务。')}

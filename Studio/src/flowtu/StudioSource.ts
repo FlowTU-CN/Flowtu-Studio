@@ -1,4 +1,3 @@
-import {platformVersion} from './studio-quote-input.ts'
 import type {Project} from '@opendaw/studio-core'
 import {AudioRegionBoxAdapter,MetaData} from '@opendaw/studio-adapters'
 import {UUID} from '@opendaw/lib-std'
@@ -72,17 +71,17 @@ const lifetime=8*3600_000
 // Only legacy and cloud handles use tab storage. Signed originals live in the project.
 export function timelineSources(storage?:Pick<Storage,'getItem'|'setItem'>){
     const branches=new Map<string,Branch>()
-    const validVersion=(id:string)=>platformVersion(id)||/^[a-f0-9-]{36}$/i.test(id)
+    const uuid=/^[a-f0-9-]{36}$/i
     const save=()=>{
         if(!storage)return
-        const rows=[...branches].filter(([,b])=>b.expires>Date.now()&&validVersion(b.version))
+        const rows=[...branches].filter(([,b])=>b.expires>Date.now()&&uuid.test(b.version))
             .map(([id,{version,sample,duration,history,placedOffset,placedLength,expires}])=>
                 [id,{version,sample,duration,history,placedOffset,placedLength,expires}])
         try{storage.setItem(storageKey,JSON.stringify(rows))}catch{/* unavailable or full */}
     }
     if(storage)try{
         for(const [id,b] of JSON.parse(storage.getItem(storageKey)??'[]').slice(-32)){
-            if(typeof id!=='string'||typeof b?.sample!=='string'||typeof b.version!=='string'||!validVersion(b.version)||
+            if(typeof id!=='string'||typeof b?.sample!=='string'||typeof b.version!=='string'||!uuid.test(b.version)||
                 !['signed','cloud'].includes(b.history)||!(b.expires>Date.now()&&b.expires<=Date.now()+lifetime)||
                 ![b.duration,b.placedLength,b.placedOffset].every(Number.isFinite)||
                 b.duration<=0||b.placedLength<=0||b.placedOffset<0||b.placedOffset+b.placedLength>b.duration+.01)continue

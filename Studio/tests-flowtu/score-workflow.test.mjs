@@ -1,5 +1,4 @@
 import test from 'node:test'
-import {fixture} from './music-platform.fixture.mjs'
 import assert from 'node:assert/strict'
 import {realpathSync,mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -30,37 +29,37 @@ test('A failed B7 is the only new music request, then the actual patched PCM is 
     const score={start:4.8,end:7.2,bpm:100,meter:'4/4',chords:[
         {start:4.8,end:6,name:'Am7'},{start:6,end:7.2,name:'B7'}],
         beats:[4.8,5.4,6,6.6].map((start,i)=>({start,end:start+.6,bar:8,down:i===0}))}
-    const {requests:calls,fetch}=fixture({kinds:['replace'],audio:()=>new Response(new Uint8Array([35]),{headers:{'content-type':'audio/wav'}})})
-    const heard=[]
-    globalThis.confirm=()=>true
-    t.after(()=>{delete globalThis.confirm})
+    const calls=[],heard=[]
     let alwaysWrong=false,stale=false,expire=false
     const previous=globalThis.fetch
     t.after(()=>{globalThis.fetch=previous;delete globalThis.location;delete globalThis.AudioWorkletNode})
     globalThis.fetch=async(url,init)=>{
-        if(url.startsWith('/api/e/'))return fetch(url,init)
-        if(url==='/api/chord-analysis'){
+        if(url==='/api/e/me/studio/music/replace'){
+            calls.push(JSON.parse(init.body))
+            return new Response(new Uint8Array([35]),{headers:{'content-type':'audio/wav'}})
+        }
+        if(url==='/api/e/me/studio/analysis/chord-analysis'){
             const arr=new DataView(await init.body.arrayBuffer())
             const sample=sec=>arr.getInt16(44+4*Math.round(rate*sec),true)/32768
             const a=sample(10.45),b=sample(11.7)
             heard.push([a,b])
             return Response.json({chords:[{start:10,end:11.2,label:'Am7'},{start:11.2,end:12.4,label:b>.28&&!alwaysWrong?'B7':'Bm7'}]})
         }
-        assert.equal(url,'/api/beat-calibration')
+        assert.equal(url,'/api/e/me/studio/analysis/beat-calibration')
         if(expire)stale=true
         return Response.json({confidence:.92,beats:[10,10.6,11.2,11.8],downbeats:[10]})
     }
-    const run=()=>reviewRedraw({service,score,begin:16.9,input:{kind:'replace',prompt:'softer',parent:'lyria-original',guide:'Fixed score. Ensemble: bass, drums'},
+    const run=()=>reviewRedraw({service,score,begin:16.9,input:{kind:'replace',prompt:'softer',parent:'original',guide:'Fixed score. Ensemble: bass, drums'},
         first:{file:new Blob([new Uint8Array([15])]),version:'failed'},signal:new AbortController().signal,
         progress:()=>{},valid:()=>!stale})
     const take=await run()
     assert.equal(take.passed,true)
     assert.equal(take.version,undefined)
     assert.equal(calls.length,1)
-    assert.equal(calls[0].source.id,'lyria-original')
-    assert.equal(calls[0].source.startSec,6)
-    assert(Math.abs(calls[0].source.endSec-7.2)<1e-6)
-    assert.match(calls[0].prompt,/B7 \(B D# F# A\).*bass, drums/)
+    assert.equal(calls[0].parent,'original')
+    assert.equal(calls[0].start,6)
+    assert(Math.abs(calls[0].duration-1.2)<1e-6)
+    assert.match(calls[0].guide,/B7 \(B D# F# A\).*bass, drums/)
     assert.equal(heard.length,2)
     assert(Math.abs(heard[0][0]-.15)<.001&&Math.abs(heard[0][1]-.15)<.001)
     assert(Math.abs(heard[1][0]-.15)<.001&&Math.abs(heard[1][1]-.35)<.001)

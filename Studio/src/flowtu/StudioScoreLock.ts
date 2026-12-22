@@ -1,3 +1,4 @@
+import {analysisEndpoint, platformFetch} from './studio-transport.mjs'
 import {PPQN,WavFile} from '@opendaw/lib-dsp'
 import type {Project} from '@opendaw/studio-core'
 import type {StudioService} from '../service/StudioService'
@@ -99,10 +100,10 @@ async function measure(bus:Bus,channels:Float32Array[],score:Score,signal:AbortS
     const frames=renderReview(bus,channels,score)
     const {origin}=bus
     const host=['127.0.0.1','localhost','[::1]'].includes(location.hostname)||
-        import.meta.env.VITE_STUDIO_PRIVATE_ANALYSIS==='1'&&location.protocol==='https:'
+        (location.origin==='https://test0629.flowtu.cn'||import.meta.env.VITE_STUDIO_PRIVATE_ANALYSIS==='1'&&location.protocol==='https:')
     if(host){
         const get=async (kind:string,body:Blob)=>{
-            const response=await fetch('/api/'+kind,{method:'POST',body,signal,headers:{'Content-Type':'audio/wav'}})
+            const response=await platformFetch(analysisEndpoint+kind,{method:'POST',body,signal,headers:{'Content-Type':'audio/wav'}})
             if(!response.ok)throw Error('分析服务暂不可用')
             return await response.json()
         }
@@ -216,7 +217,7 @@ export async function reviewRedraw({service,score,begin,trackId,input,reference,
         const guide=[note,scoreGuide(originalScore(score,clock),span),'Only modify '+rounded(span.start)+' to '+rounded(span.end)+' s. Keep the full duration, timbre, groove and transitions. Return only the original part.',input.guide?.split(' Ensemble: ').at(1)].join(' ')
         try{
             const next=await requestMusic(originalRequest({...input,start:patch.start,duration:patch.end-patch.start,guide,
-                prompt:note+' '+input.prompt.slice(0,1200)},clock),signal,undefined,{check,progress})
+                prompt:note+' '+input.prompt.slice(0,1200)},clock),signal,undefined,service.project)
             check()
             const repairFile=clock?(await alignSignedAudio(service,next.file,next.version,clock,signal)).file:next.file
             const repair=align(await pcm(service,repairFile),base,patch).samples

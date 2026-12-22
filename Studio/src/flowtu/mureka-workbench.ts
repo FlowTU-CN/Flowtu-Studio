@@ -1,4 +1,4 @@
-import {executeMusicQuote,type QuoteOptions} from './studio-quotes.ts'
+import {musicEndpoint, platformFetch} from './studio-transport.mjs'
 import type {GenerationKind} from './lyria-actions'
 import type {MusicReference} from './generation-audio'
 
@@ -18,7 +18,7 @@ export function murekaMode(kind:GenerationKind){
     if(Object.hasOwn(murekaModes,kind))return murekaModes[kind as keyof typeof murekaModes]
     return undefined
 }
-export type MurekaDraft={lyrics:string,instrumental:boolean,whole:boolean,targetSeconds?:number}
+export type MurekaDraft={lyrics:string,instrumental:boolean,whole:boolean}
 export function murekaIssue(kind:GenerationKind,duration?:number){
     if(duration===undefined)return kind==='stem'||kind==='song-gen'?undefined:'请先在轨道上框选音频，或在生成设置中选择参考音源。'
     if(kind==='arrange'&&(duration<4.999||duration>60.08))return '哼唱成歌需要 5 至 60 秒旋律，请调整选区。'
@@ -41,7 +41,6 @@ export function murekaInput(mode:GenerationKind,draft:MurekaDraft & {text:string
     const full=prompt&&contextual&&guide&&prompt.length<1024?(prompt+'\n'+guide).slice(0,1024):prompt
     return {kind,provider:'Mureka',hifi,reference,prompt:full,lyrics,
         ...(kind==='stem'?{instrument:draft.instrument}:{}),...(instrumental?{instrumental}:{}),
-        ...(kind==='song-gen'&&draft.targetSeconds!==undefined?{targetSeconds:draft.targetSeconds}:{}),
         ...(kind==='replace'?range:{})}
 }
 export function murekaWindow(mode:GenerationKind,decoded:number,area:{start:number,end:number},
@@ -56,9 +55,44 @@ export function murekaWindow(mode:GenerationKind,decoded:number,area:{start:numb
     if(!Number.isFinite(target)||target<.05)throw Error('生成结果未覆盖请求区间。已保留原始音频，请先在生成记录中试听。')
     return {start:anchor,offset,target,trim:offset>0||target<decoded}
 }
-export async function requestMureka(body:ReturnType<typeof murekaInput>,signal:AbortSignal,options:QuoteOptions){
-    const result=await executeMusicQuote('mureka',body,signal,options)
-    const file=await result.blob()
-    if(!file.size)throw Error('收到空音频，请在生成记录中查单。')
-    return file
+export async function requestMureka(body:ReturnType<typeof murekaInput>,signal:AbortSignal,headers:Record<string,string>,onPhase:(s:string)=>void,onLyrics?:(s:string)=>void){
+    const id=crypto.randomUUID()
+    const local={...headers,'X-FlowTU-Stem-Id':id}
+    const progress:Record<string,string>={upload:'正在上传选区…',lyrics:'正在创作歌词…',preparing:'正在排队…',queued:'正在排队…',
+        running:'正在生成音乐',reviewing:'正在检查生成结果…',download:'正在下载音频…'}
+    let stopped=false,reading=false
+    // The guest gateway does not forward the optional per-job progress headers.
+    const remote=typeof location!=='undefined'&&!['127.0.0.1','localhost','[::1]'].includes(location.hostname)
+    const timer=remote?undefined:setInterval(async()=>{
+        if(reading||signal.aborted)return
+        reading=true
+        try{
+            const r=await platformFetch(musicEndpoint+'stem-progress',{headers:local,signal,cache:'no-store'})
+            if(!r.ok){clearInterval(timer);return}
+            const phase=(await r.json()).phase
+            if(!stopped&&!signal.aborted&&Object.hasOwn(progress,phase))onPhase(progress[phase])
+        }catch{/* The submission, not the optional progress meter, determines success. */}
+        finally{reading=false}
+    },3000)
+    try{
+        const res=await platformFetch(musicEndpoint+'generate',{method:'POST',headers:{...local,'Content-Type':'application/json',...onLyrics?{'X-Flowtu-Song-Info':'1'}:{}},body:JSON.stringify(body),signal})
+        if(res.ok&&onLyrics&&res.headers.get('content-type')?.startsWith('multipart/form-data')){
+            const form=await res.formData(),file=form.get('audio'),info=form.get('songInfo')
+            if(!(file instanceof Blob)||!file.size||!file.type.startsWith('audio/'))throw Error('收到空音频，无法试听。')
+            if(typeof info==='string'){
+                try{
+                    const words=JSON.parse(info)?.lyrics
+                    if(typeof words==='string')onLyrics(words.slice(0,24000))
+                }catch{/* Optional text must not block delivery of the song. */}
+            }
+            return file
+        }
+        if(!res.ok||!res.headers.get('content-type')?.startsWith('audio/')){
+            const data=await res.json().catch(()=>null)
+            throw Error(typeof data?.error==='string'?data.error.slice(0,420):'没有收到可播放的音频，请检查音乐生成服务。')
+        }
+        const file=await res.blob()
+        if(!file.size)throw Error('收到空音频，无法试听。')
+        return file
+    }finally{stopped=true;clearInterval(timer)}
 }

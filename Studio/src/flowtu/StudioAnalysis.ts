@@ -1,3 +1,4 @@
+import {analysisEndpoint, platformFetch} from './studio-transport.mjs'
 import {PPQN,WavFile} from '@opendaw/lib-dsp'
 import {AudioRegionBoxAdapter,MetaData,TrackType} from '@opendaw/studio-adapters'
 import type {Project} from '@opendaw/studio-core'
@@ -41,7 +42,7 @@ export function separationTarget(sel:SimpleSelection,audio:AudioClip[]):SimpleSe
 
 // A separately built, password-protected personal instance can use the host Mac's workers.
 const hasAnalysisHost=()=>['127.0.0.1','localhost','[::1]'].includes(location.hostname)||
-    import.meta.env.VITE_STUDIO_PRIVATE_ANALYSIS==='1'&&location.protocol==='https:'
+    (location.origin==='https://test0629.flowtu.cn'||import.meta.env.VITE_STUDIO_PRIVATE_ANALYSIS==='1'&&location.protocol==='https:')
 
 function source(p:Project,selection:SimpleSelection,oneTrack:boolean):Source{
     const {trackId,clipId}=selection
@@ -91,7 +92,7 @@ async function detectChords(service:StudioService,p:Project,input:Source,signal:
     const {start,end,area,rows}=input
     let native=false
     if(hasAnalysisHost()&&rows.some(r=>r.track.type===TrackType.Audio)){
-        const status=await fetch('/api/flowtu/analysis/status',{signal,cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)
+        const status=await platformFetch(analysisEndpoint+'status',{signal,cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)
         signal.throwIfAborted()
         native=status?.['chord-analysis']===true
     }
@@ -103,7 +104,7 @@ async function detectChords(service:StudioService,p:Project,input:Source,signal:
         return {detected,key:result.confidence.key?result.key:'',model:'Studio'}
     }
     const wav=await renderReference(p,input,signal,trace)
-    const result=await requestAnalysis<ChordResult>('/api/chord-analysis',wav,signal,trace)
+    const result=await requestAnalysis<ChordResult>(analysisEndpoint+'chord-analysis',wav,signal,trace)
     const at=(t:number)=>Math.round(p.tempoMap.secondsToPPQN(area.start+t))
     const detected:ChordPoint[]=result.chords.flatMap(c=>c.label&&c.label!=='N'&&c.label!=='X'&&Number.isFinite(c.start)&&Number.isFinite(c.end)
         ?[{name:c.label,at:at(c.start),end:at(c.end)}]:[])
@@ -288,7 +289,7 @@ export function createStudioAnalysis(service:StudioService,options:Options){
                 return
             }
             const wav=await renderReference(p,input,signal,trace)
-            const result=await requestAnalysis<{tracks:Transcription[]}>('/api/dettato',wav,signal,trace)
+            const result=await requestAnalysis<{tracks:Transcription[]}>(analysisEndpoint+'dettato',wav,signal,trace)
             check()
             trace.step('unpack','匹配音色')
             const voices=transcribedVoices(p,start,end,result.tracks)

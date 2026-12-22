@@ -1,3 +1,4 @@
+import {analysisEndpoint, platformFetch} from './studio-transport.mjs'
 import {WavFile} from '@opendaw/lib-dsp'
 import {keyName} from './StudioConductor'
 import {analyzeAudio} from './StudioHarmony'
@@ -36,10 +37,10 @@ export async function generatedSongKey(buffer:AudioBuffer,bpm:number,signal:Abor
     signal.throwIfAborted()
     if(buffer.duration<2)return ''
     const local=['127.0.0.1','localhost','[::1]'].includes(location.hostname)||
-        import.meta.env.VITE_STUDIO_PRIVATE_ANALYSIS==='1'&&location.protocol==='https:'
+        (location.origin==='https://test0629.flowtu.cn'||import.meta.env.VITE_STUDIO_PRIVATE_ANALYSIS==='1'&&location.protocol==='https:')
     if(local&&buffer.duration<=480){
         const localKey=await detectWithin(signal,8000,async child=>{
-            const status=await fetch('/api/flowtu/analysis/status',{signal:child,cache:'no-store'})
+            const status=await platformFetch(analysisEndpoint+'status',{signal:child,cache:'no-store'})
             if(!status.ok||!(await status.json())['chord-analysis'])return ''
             child.throwIfAborted()
             const offline=new OfflineAudioContext(Math.min(2,buffer.numberOfChannels),Math.ceil(buffer.duration*44100),44100)
@@ -48,7 +49,7 @@ export async function generatedSongKey(buffer:AudioBuffer,bpm:number,signal:Abor
             const rendered=await offline.startRendering()
             child.throwIfAborted()
             const wav=WavFile.encodeInts16(rendered)
-            const result=await fetch('/api/chord-analysis',{method:'POST',body:wav,headers:{'Content-Type':'audio/wav'},signal:child})
+            const result=await platformFetch(analysisEndpoint+'chord-analysis',{method:'POST',body:wav,headers:{'Content-Type':'audio/wav'},signal:child})
             if(!result.ok)return ''
             const t=(await result.json()).tonality
             return Number(t?.confidence)>=.4?keyName(t?.root+(t?.mode==='minor'?'m':'')):''

@@ -84,9 +84,10 @@ test('Portable signed audio restores the entire Part on a fresh server after 24h
         headers.set('origin',origin)
         headers.set('x-session',session)
         headers.set('x-test-key',key)
-        return realFetch(origin+path,{...init,headers})
+        assert.ok(path.startsWith('/api/e/me/studio/music/'))
+        return realFetch(origin+path.replace('/api/e/me/studio/music/','/api/flowtu/music/'),{...init,headers})
     })
-    const send=(project,parent)=>projectMusicFetch(project,parent)('/api/flowtu/music/'+(parent?'edit':'song-gen'),{
+    const send=(project,parent)=>projectMusicFetch(project,parent)('/api/e/me/studio/music/'+(parent?'edit':'song-gen'),{
         method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({...input,kind:parent?'edit':'song-gen',history:'signed',parent})
     })

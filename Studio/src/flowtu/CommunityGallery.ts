@@ -1,3 +1,4 @@
+import {studioPath, portalSession} from './studio-transport.mjs'
 import {studioFetch, readStudioJson, templatePath, StudioSessionError} from './studio-api.ts'
 import './community-gallery.css'
 import {authorRequest,communityText,endpoint,isEntry,myTemplates,validId,type Entry} from './community-access'
@@ -66,7 +67,7 @@ export function mountCommunityGallery(root:HTMLElement,id:string|null):void {
         if(validId(key))query.set('template',key)
         if(personal)query.set('view','mine')
         query.set('lang',locale)
-        return '/community.html?'+query
+        return studioPath('community.html?')+query
     }
     const title=mine?label('mine'):t.gallery
     const badge=(entry:Entry)=>entry.access==='project'?label('project'):t.remix
@@ -80,13 +81,13 @@ export function mountCommunityGallery(root:HTMLElement,id:string|null):void {
     const logo=node('img')
     logo.alt='FlowTU'
     logo.referrerPolicy='no-referrer'
-    logo.src='/flowtu-wordmark.png?v=26f'
+    logo.src=studioPath('flowtu-wordmark.png?v=26f')
     brand.append(logo)
     const picker=node('select')
     picker.setAttribute('aria-label',t.language)
     for(const [key,label] of Object.entries(languages))picker.add(new Option(label,key,false,key===lang))
     picker.onchange=()=>location.assign(route(id,picker.value as Language))
-    header.append(brand,picker,link('/create?lang='+lang,'cg-studio',t.studio))
+    header.append(brand,picker,link(studioPath('create?lang=')+lang,'cg-studio',t.studio))
     const main=node('section')
     const content=node('div')
     const status=node('p','cg-notice',t.loading)
@@ -113,7 +114,15 @@ export function mountCommunityGallery(root:HTMLElement,id:string|null):void {
         problem.setAttribute('role','status')
         player.onerror=()=>{problem.textContent=t.audio}
         player.onplaying=()=>{problem.textContent=''}
-        player.src=templatePath(entry.id,'demo.wav')
+        // Native audio and anchor navigations cannot attach the portal's Bearer.
+        const demo=templatePath(entry.id,'demo.wav')
+        if(!portalSession()) player.src=demo
+        else void studioFetch(demo).then(async response=>{
+            if(!response.ok||!response.headers.get('content-type')?.startsWith('audio/'))throw Error(t.audio)
+            const url=URL.createObjectURL(await response.blob())
+            player.src=url
+            window.addEventListener('pagehide',event=>{if(!event.persisted) URL.revokeObjectURL(url)})
+        }).catch(()=>{problem.textContent=t.audio})
         const actions=node('div','cg-actions')
         const share=node('button','cg-share',t.share)
         share.type='button'
@@ -137,12 +146,32 @@ export function mountCommunityGallery(root:HTMLElement,id:string|null):void {
             }
         }
         if(entry.access==='remix'||entry.access==='project'){
-            const use=link('/create?template='+entry.id+'&lang='+lang,'cg-use',t.use)
+            const use=link(studioPath('create?template=')+entry.id+'&lang='+lang,'cg-use',t.use)
             use.target='_blank'
             use.rel='noopener noreferrer'
             const full=entry.access==='project'
             const download=link(templatePath(entry.id,full?'project.flowtu':'remix.zip'),'cg-download',full?label('download'):t.download)
             download.download=''
+            if(portalSession()){
+                let pending=false
+                download.onclick=async event=>{
+                    event.preventDefault()
+                    if(pending)return
+                    pending=true
+                    try{
+                        const file=full?'project.flowtu':'remix.zip'
+                        const response=await studioFetch(templatePath(entry.id,file))
+                        if(!response.ok||response.headers.get('content-type')?.includes('text/html'))throw Error(t.audio)
+                        const url=URL.createObjectURL(await response.blob())
+                        const save=document.createElement('a')
+                        save.href=url
+                        save.download=file
+                        save.click()
+                        setTimeout(()=>URL.revokeObjectURL(url),60000)
+                    }catch(error){problem.textContent=error instanceof Error?error.message:t.audio}
+                    finally{pending=false}
+                }
+            }
             actions.append(use,download)
         }
         actions.append(share)

@@ -15,7 +15,7 @@ export async function checkStemVocals(buffer:AudioBuffer, signal?:AbortSignal):P
             return Array.from({length:Math.min(2,buffer.numberOfChannels)}, (_, ch) =>
                 buffer.getChannelData(ch).slice(start, start + width))
         })
-        const detector = worker = new Worker('/studio-vocals/detect.js', {name:'FlowTU vocal check'})
+        const detector = worker = new Worker((import.meta.env?.BASE_URL ?? '/') + 'studio-vocals/detect.js', {name:'FlowTU vocal check'})
         return await new Promise<VoiceCheck>((resolve, reject) => {
             const finish = (result:VoiceCheck) => {
                 clearTimeout(timer)

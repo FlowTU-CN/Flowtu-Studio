@@ -28,7 +28,7 @@ export const RoomStatus = ({lifecycle, service}: Construct) => {
                     <span className="room-name"
                           title="Click to copy join link"
                           onclick={async () => {
-                              const joinUrl = `${location.origin}/join/${awareness.roomName}`
+                              const joinUrl = `${location.origin}${import.meta.env.BASE_URL}join/${awareness.roomName}`
                               const {status} = await Promises.tryCatch(Clipboard.writeText(joinUrl))
                               if (status === "resolved") {
                                   Surface.get(element).toast("Join link copied to clipboard", IconSymbol.Copy)

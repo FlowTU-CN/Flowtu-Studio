@@ -1,5 +1,3 @@
-import {recentOrders} from './studio-quotes.ts'
-import {renderMusicOrders} from './studio-order-history.ts'
 import {studioJson, studioRoutes} from './studio-api.ts'
 import {rejectedStem,canRecoverStems,recoverStems,recoveryFee,recovered,incomplete} from './StemRecovery'
 import type {StudioService} from '../service/StudioService'
@@ -93,10 +91,10 @@ export function createGeneration(service: StudioService, options: Options) {
       </div>
       <div class="fg-info" hidden>
         <b></b>
-        <p>创作时会在本机分析工作区、前后乐句和其他声部，发送音乐特征。局部重绘还会把目标轨的器乐参考或原签名版本发给 Google。确认上传后才会发送音频，确认报价后才会提交生成。</p>
-        <p>续编时由平台验证原版编号和账号权限。</p>
+        <p>创作时会在本机分析工作区、前后乐句和其他声部，发送音乐特征。局部重绘还会把目标轨的器乐参考或原签名版本发给 Google。只有点击生成才会提交音频。</p>
+        <p>签名原版随工程加密保存。续编前需要验证原版与账号权限。</p>
         <p>请只提交已获授权的音频。Mureka 分轨可含演唱，选区和 WAV 在本机转换为 M4A。分轨后可选器乐轨交给 Lyria 编辑。Lyria 不接受含人声、说话或哼唱的上传文件，已有签名版本可续编。文件超过 10 MB 会在本机缩小副本。长选区或缩小副本超过 109 秒时混为单声道参考。</p>
-        <p>结果自动加入新轨，分轨、音色、节拍和时长可能有偏差。点下载保留原始文件。切换工程或离开 Studio 会清空试听记录。本标签页可查最近 10 笔报价。</p>
+        <p>结果自动加入新轨，分轨、音色、节拍和时长可能有偏差。点下载保留原始文件。最近 ${maxTakes} 条结果仅本页可见。切换工程或离开 Studio 会清空试听记录。</p>
       </div>
       <div class="fg-body">
         <div class="fg-engine" role="group" aria-label="音乐模型">
@@ -197,7 +195,6 @@ export function createGeneration(service: StudioService, options: Options) {
       <div class="fg-results" hidden>
         <div class="fg-back"><button type="button" data-g="back">‹&nbsp; 返回</button><span>生成记录</span></div>
         <p class="fg-delivery" role="status" hidden></p>
-        <div class="fg-orders" hidden></div>
         <div class="fg-takes"></div>
       </div>
       <div class="fg-bottom">
@@ -538,7 +535,7 @@ export function createGeneration(service: StudioService, options: Options) {
         get('.fg-verses').hidden=!hasLyrics()
         get('.fg-verses label span').textContent=mode==='replace'?'替换歌词':'歌词'
         get('.fg-verses label small').textContent=words.value.length+' / '+words.maxLength
-        get('.fg-verses p').textContent=needsWords()?'留空将自动写词，费用包含在单首报价中。':''
+        get('.fg-verses p').textContent=needsWords()?'留空将先生成歌词，再生成音乐，分别计费。':''
         get('.fg-verses p').hidden=!needsWords()
         if(mk||lyriaLyrics())get('.fg-custom').hidden=lyriaLyrics()||!allowPrompt()
         get('.fg-custom label span').textContent=text.value.length+' / '+text.maxLength
@@ -595,7 +592,7 @@ export function createGeneration(service: StudioService, options: Options) {
         }
         get('.fg-relative').hidden=selection.end>selection.start||!!local||reference?.position===undefined||mode!=='replace'
         get('.fg-relative span').textContent=mode==='extend'?'从原片尾续接，取消则放在选区起点':'对齐原片重绘位置，取消则放在选区起点'
-        const provider = mk?{provider:'Mureka',model:status?.mureka?.model,configured:status?.mureka?.configured}:
+        const provider = mk?{provider:'Mureka',model:extension?'mureka-8':status?.mureka?.model,configured:status?.mureka?.configured}:
             external ? status?.separation : status
         if(split){
             const name=route.provider==='External'?'外部分轨':'音频分轨'
@@ -643,8 +640,6 @@ export function createGeneration(service: StudioService, options: Options) {
             !mk&&!split&&!reference?.version&&reference?.audioOrigin==='lyria-voice'?
             '请选中完整原曲或打开生成记录，使用签名版本续编人声。':
             backing()&&!reference?'请先在轨道上框选音频，或在生成设置中选择参考音源。':
-            mk&&standalone&&d.targetSeconds!==undefined&&(!Number.isInteger(d.targetSeconds)||d.targetSeconds<120||d.targetSeconds>300)?
-                'Mureka 整曲时长须为 120 至 300 的整数秒。':
             mk?murekaIssue(mode,mode==='replace'&&reference?.window?reference.window.length:reference?.duration):
             (extension||adaptive())&&reference&&!reference.version&&(!reference.midi&&reference.duration<2.999||reference.duration>307.08)?
             '参考音频时长需在 3 至 307 秒内。':''
@@ -655,7 +650,7 @@ export function createGeneration(service: StudioService, options: Options) {
             editing() ? !(['arrange','replace','swap','inspire','edit'].includes(mode) && !d.text.trim())
             : d.custom ? !!d.text.trim() : d.style >= 0
         const needInstrument = !get('.fg-instruments').hidden && d.instrument === 'Others' && !d.other.trim() && mode!=='add-part'
-        btn('history').hidden = loading || !results.hidden || !takes.length && !recentOrders().length
+        btn('history').hidden = loading || !takes.length || !results.hidden
         btn('hifi').hidden=mureka
         btn('hifi').disabled = !capable('hifi') || loading
         btn('hifi').setAttribute('aria-pressed', String(hifi && capable('hifi')))
@@ -666,15 +661,12 @@ export function createGeneration(service: StudioService, options: Options) {
         const variable=variableLength(reference)
         get('.fg-selection').hidden = mk||follow||(!variable && mode!=='extend') || !hasRange
         get('.fg-selection span').textContent = (selection.end - selection.start).toFixed(1) + ' s'
-        const murekaSong=mk&&standalone
-        get('.fg-length').hidden = !murekaSong&&(mk||!variable && mode !== 'extend')
+        get('.fg-length').hidden = mk||!variable && mode !== 'extend'
         get('.fg-length span').textContent = mode === 'extend' ? '追加时长' : '生成时长'
         const extraLength=follow&&project?+continuationLength(project,selection.end).toFixed(3):undefined
         length.disabled = busy||hasRange&&!follow
-        length.min=murekaSong?'120':'0.1'
-        length.step=murekaSong?'1':'0.1'
-        length.placeholder=murekaSong?'120–300':standalone?caption('自动'):''
-        if (document.activeElement !== length) length.value = murekaSong?String(d.targetSeconds??''):fullSong?'':String(extraLength??(context&&(length.disabled||d.bars)?+context.duration.toFixed(3):d.length))
+        length.placeholder=standalone?caption('自动'):''
+        if (document.activeElement !== length) length.value = fullSong?'':String(extraLength??(context&&(length.disabled||d.bars)?+context.duration.toFixed(3):d.length))
         get('.fg-bars').hidden = !variable&&(mk||!follow)
         const currentBars=hasRange&&!follow&&project?areaDescription(project,selection).bars:d.bars
         for (const bar of all('[data-bars]')) {
@@ -683,10 +675,10 @@ export function createGeneration(service: StudioService, options: Options) {
             bar.setAttribute('aria-pressed',String(reset?fullSong:currentBars===Number(bar.dataset.bars)))
         }
         get('.fg-interval').hidden = lyriaLyrics()||mode !== 'replace'||!!local
-        btn('settings').hidden = !murekaSong&&!variable && (mk||mode!=='extend') && (mode!=='replace'||!!local)
+        btn('settings').hidden = !variable && (mk||mode!=='extend') && (mode!=='replace'||!!local)
         settings.hidden = !expanded || btn('settings').hidden
         const delta = context?.tracks.length ?? 0
-        const detail=murekaSong&&d.targetSeconds?d.targetSeconds+' s':standalone?(fullSong?'完整歌曲':context?.duration.toFixed(1)+' s'):
+        const detail=standalone?(fullSong?'完整歌曲':context?.duration.toFixed(1)+' s'):
             extraLength!==undefined?'追加时长 · '+extraLength+' s':reading?'正在准备音源…':reference?reference.duration.toFixed(1)+' s':
             editing()?'参考音源':delta?delta+' 条参考轨':(context?.bpm??'—')+' BPM'
         btn('settings').querySelector('span')!.textContent = (settings.hidden?'生成设置':'收起设置')+' · '+detail
@@ -714,21 +706,24 @@ export function createGeneration(service: StudioService, options: Options) {
         get('.fg-attached').hidden = !reference
         get('.fg-attached span').textContent = referenceName
         get('.fg-info b').textContent = provider ? provider.provider+' · '+provider.model : 'Music generation'
+        const legacy=!mk&&status?.provider==='Lyria'&&!status.projectOriginals&&!external
+        const temporary='旧服务只能临时保存签名。请在新版 Studio 中生成。'
+        get('.fg-info p:nth-of-type(2)').textContent=legacy?temporary:'签名原版随工程加密保存。续编前需要验证原版与账号权限。'
         const serviceText = provider?.provider || 'Lyria'
         btn('models').hidden=loading||!connected||!!provider?.configured||external
         btn('models').textContent=mk?'查看 Mureka 权限':'查看 Lyria 权限'
-        get('.fg-fee').hidden=contextual&&!loading&&connected&&!!provider?.configured&&capable(mode)&&!issue&&!needReference
+        get('.fg-fee').hidden=!legacy&&contextual&&!loading&&connected&&!!provider?.configured&&capable(mode)&&!issue&&!needReference
         get('.fg-fee').textContent = loading ? '取消会停止后续请求，已提交的请求可能计费' : !connected ? '正在检查生成服务…' :
             statusError?statusError:probing?'正在本机预判人声…':mk&&d.text.length>1024&&allowPrompt()?'请将创作描述缩短至 1024 字以内。':
             !provider?.configured&&!external?'当前账号未开通该音乐服务':
             !provider?.configured || !capable(mode) ? serviceText+' 暂不可用 · 重新打开面板可重试' :
-            issue?issue:standalone?serviceText+' · 仅发送文字 · 按次计费':
-            lyriaHum()?humCost:needsWords()?'Mureka · 确认单首报价后自动写词':mk?(reference?'上传至 Mureka · 按次计费':'Mureka · 仅发送文字与音乐参数 · 可能产生费用'):
+            issue?issue:legacy?temporary:standalone?serviceText+' · 仅发送文字 · 按次计费':
+            lyriaHum()?humCost:needsWords()?'Mureka · 上传选区或文件，可能产生费用':mk?(reference?'上传至 Mureka · 按次计费':'Mureka · 仅发送文字与音乐参数 · 可能产生费用'):
             local&&!reference?.version?'提交时仅上传目标轨器乐参考及音乐特征至 Google · 按次计费':
             external&&reference?.version?'外部分轨服务无法使用 Lyria 续编版本。请另选文件。':
             reference?.version?'基于完整版本续编 · '+(split?chosen.size:mode==='stem'?2:1)+' 次请求，按次计费':
             mureka?(reading?'正在准备音源…':!reference?'打开本地文件，或在轨道上选择音频':!chosen.size?'请至少选择一个声部':
-                '确认报价后发送至 '+status?.separation?.recipient+'，按首计费'):
+                '本机缓存优先 · 新任务发送至 '+status?.separation?.recipient+'，按首计费'):
             split ? (reference ? '将上传至 '+(external?status?.separation?.recipient:serviceText) : '请先选择纯器乐音频')+' · '+chosen.size+' 次请求，按次计费' :
             reference ? '生成时将上传此参考音频至 Google · 可能产生费用' :
             serviceText+' · '+(editing() ? '请先选择参考音频' : '仅发送文字与音乐参数 · 可能产生费用')
@@ -755,7 +750,7 @@ export function createGeneration(service: StudioService, options: Options) {
         get('.fg-suggestions').hidden=mk
         get('.fg-info p').textContent=mode==='song-gen'?'从播放头开始创作完整歌曲，或框选时间范围。':
             lyriaHum()?'只上传钢琴旋律，哼唱留在本机。':mk?'选区音频只在提交时发送至 Mureka。哼唱成歌使用旋律，尾部续写从参考结尾开始。':
-            '创作时会在本机分析工作区、前后乐句和其他声部，发送音乐特征。局部重绘还会把目标轨的器乐参考或原签名版本发给 Google。确认上传后才会发送音频，确认报价后才会提交生成。'
+            '创作时会在本机分析工作区、前后乐句和其他声部，发送音乐特征。局部重绘还会把目标轨的器乐参考或原签名版本发给 Google。只有点击生成才会提交音频。'
         get('.fg-info p:nth-of-type(2)').hidden=mk
         const grid=get('.fg-instruments')
         if(grid.dataset.engine!==engine){
@@ -1031,7 +1026,7 @@ export function createGeneration(service: StudioService, options: Options) {
                     info=result
                     detected=result.available.filter(name=>route.parts.includes(name))
                     message((result.cached?'已复用本机结果':'已收到分轨结果')+' · 正在读取 WAV…')
-                },label=>{phase=label;tick()},()=>{guard.check();assertSource()})
+                },label=>{phase=label;tick()})
             }
             const accept=async(instrument:string,raw:{file:Blob,version?:string},signal:AbortSignal,fallback=false)=>{
                 signal.throwIfAborted()
@@ -1062,7 +1057,7 @@ export function createGeneration(service: StudioService, options: Options) {
                 try{
                     raw=files?{file:files.get(instrument)!}:
                         await requestMusic({...context,kind:'separate',instrument,reference:audio,parent:source.version,history,
-                            hifi:useHifi,key:'',style:'',prompt:''},signal,route.provider,{check:()=>{guard.check();assertSource()}})
+                            hifi:useHifi,key:'',style:'',prompt:''},signal,route.provider,project)
                 }catch(error){
                     if(route.provider!=='Lyria'||!rejectedStem(error)){
                         // A later unavailable part cannot invalidate a previous
@@ -1155,13 +1150,17 @@ export function createGeneration(service: StudioService, options: Options) {
             if(source&&!audio)throw Error('当前选区没有可用的音频。')
             const ref=audio?await readMusicReference(audio,true):undefined
             const guide=standalone?'':[context.bpm+' BPM',options.key(),musicHarmony(p,area.start,context.duration),...context.tracks.slice(0,8)].filter(Boolean).join(' · ')
-            const payload=murekaInput(task,{...form,targetSeconds:standalone?form.targetSeconds:undefined},ref,quality,guide,region)
+            const payload=murekaInput(task,form,ref,quality,guide,region)
+            if(!payload.prompt&&!payload.lyrics&&(payload.kind==='melody'||payload.kind==='extend')){
+                payload.prompt=caption(payload.kind==='melody'?'为这段原创哼唱写一首完整的中文歌曲，包含主歌和副歌。':
+                    '为歌曲续写一段中文歌词，包含主歌和副歌。')
+            }
             guard.check()
             signal.throwIfAborted()
             message('正在生成 '+title+'…')
             direct?.progress?.('正在生成音乐')
             let modelLyrics:string|undefined
-            const file=await requestMureka(payload,signal,{progress:report,check:()=>guard.check(),onLyrics:value=>{modelLyrics=value}})
+            const file=await requestMureka(payload,signal,localStemHeaders,report,value=>{modelLyrics=value})
             signal.throwIfAborted()
             const buffer=await service.audioContext.decodeAudioData(await file.arrayBuffer())
             signal.throwIfAborted()
@@ -1562,7 +1561,7 @@ export function createGeneration(service: StudioService, options: Options) {
             const request=originalRequest(song?{...input,...song}:input,clock)
             if(clock&&task==='extend'&&request.sourceRange)placement.offset=request.sourceRange.offset+request.sourceRange.length
             let rescued=false
-            const raw:Awaited<ReturnType<typeof requestMusic>>=await requestMusic(request,signal,undefined,{check:()=>guard.check(),progress:phase=>{message(phase);direct?.progress?.(phase)}}).catch(async error=>{
+            const raw:Awaited<ReturnType<typeof requestMusic>>=await requestMusic(request,signal,undefined,p).catch(async error=>{
                 if(task!=='isolate'||!source||!instrument||!rejectedStem(error))throw error
                 const activeSource=source
                 const stems=await recover(activeSource,[instrument],[],()=>{
@@ -1993,7 +1992,7 @@ export function createGeneration(service: StudioService, options: Options) {
                 if (cut?.take === take) cut = undefined
                 // Removing a preview must not orphan the placed track's signed original.
                 takes.splice(takes.indexOf(take), 1)
-                displayHistory(takes.length > 0 || recentOrders().length > 0)
+                displayHistory(takes.length > 0)
             }
             play.onclick = () => void audition(take, row)
             if(take.cues?.length){
@@ -2040,10 +2039,7 @@ export function createGeneration(service: StudioService, options: Options) {
         }
         refreshDestinations.forEach(refresh=>refresh())
     }
-    let closeOrders:(()=>void)|undefined
     function displayHistory(show: boolean) {
-        closeOrders?.()
-        closeOrders=show?renderMusicOrders(get('.fg-orders')):undefined
         stop()
         body.hidden = show
         results.hidden = !show
@@ -2057,7 +2053,7 @@ export function createGeneration(service: StudioService, options: Options) {
         if (!active) return
         active.abort()
         active = undefined
-        message('已停止等待。已提交的任务可能计费，请先在生成记录中查单。')
+        message('已停止等待。服务端可能已经计费，重试前请先查看用量。')
         update()
     }
     function musicChanged(){
@@ -2132,11 +2128,6 @@ export function createGeneration(service: StudioService, options: Options) {
     whole.onchange=()=>{d.whole=whole.checked;update()}
     tail.onchange=()=>{d.bars=0;update()}
     length.onchange = () => {
-        if(usesMureka()&&standaloneSong()){
-            d.targetSeconds=length.value===''?undefined:length.valueAsNumber
-            update()
-            return
-        }
         d.bars = 0
         d.length = Number.isFinite(length.valueAsNumber) ? Math.max(.1,Math.min(300,length.valueAsNumber)) : standaloneSong()?0:10
         length.value = d.length?String(d.length):''
@@ -2430,7 +2421,7 @@ export function createGeneration(service: StudioService, options: Options) {
     return {
         element, open, refresh, cancel, musicChanged, get operation(){return intent}, hide:stop,prepareAction,acceptAudio,refreshStatus:check,
         getSeparationOptions,scoreLock,
-        history(){displayHistory(true);if(!takes.length&&!recentOrders().length)get('.fg-takes').textContent='还没有生成记录。'},
+        history(){displayHistory(true);if(!takes.length)get('.fg-takes').textContent='还没有生成记录。'},
         settings(){expanded=true;layout()},
         fromSelection(){
             if(active || importing)throw Error('请先等当前任务结束。')
@@ -2440,7 +2431,6 @@ export function createGeneration(service: StudioService, options: Options) {
         preparePrompt(prompt:string) {return prepareAction('stem',prompt)},
         dispose() {
             disposed = true
-            closeOrders?.()
             thumbnails.disconnect()
             statusCheck?.abort()
             active?.abort()

@@ -1,3 +1,4 @@
+import {platformFetch} from '../studio-transport.mjs'
 export const labels = {
   input: '参考音频', render: '读取选区音频', request: '请求本地分析', receiving: '接收音频', validated: '校验音频',
   starting: '启动本地分析器', decoding: '解码音频', tonality: '检测调性', model: '载入模型', chords: '识别和弦',
@@ -8,7 +9,7 @@ export const labels = {
 export async function requestAnalysis(path, wav, signal, trace) {
   const bytes = wav.byteLength ?? wav.size
   trace.step('request', Number.isFinite(bytes) ? 'WAV · ' + (bytes / 1024 / 1024).toFixed(2) + ' MiB' : '发送选区音频至本机分析器。')
-  const response = await fetch(path, {
+  const response = await platformFetch(path, {
     method: 'POST', headers: { 'Content-Type': 'audio/wav', Accept: 'application/x-ndjson' }, body: wav, signal,
   })
   if (!response.ok) {

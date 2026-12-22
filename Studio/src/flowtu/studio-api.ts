@@ -1,3 +1,4 @@
+import {platformFetch} from './studio-transport.mjs'
 // Shared by the DAW and the standalone community page. Only compatible
 // endpoints belong here. Music execution, rooms and projects have separate APIs.
 const root = '/api/e/me/studio'
@@ -30,9 +31,7 @@ export class StudioSessionError extends StudioApiError {
 // Do not follow login redirects with a key, a recording or a template body.
 // Callers handle binary, HEAD and non-401 statuses according to each contract.
 export async function studioFetch(path:string, init:RequestInit = {}):Promise<Response> {
-    const response = await fetch(path, {
-        ...init, mode:'same-origin', credentials:'same-origin', redirect:'error', cache:'no-store'
-    })
+    const response = await platformFetch(path, init)
     if (response.status === 401) throw new StudioSessionError()
     return response
 }

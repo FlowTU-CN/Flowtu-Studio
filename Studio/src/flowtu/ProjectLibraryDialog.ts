@@ -121,7 +121,7 @@ export function createSavedProjectList(select: (choice:LibraryChoice)=>void, sor
     const listing = el('div'); listing.className = 'ft-project-list'
     const status = el('p'); status.setAttribute('role','status')
     const login = el('a', tr('Sign in to sync projects'))
-    login.href = '/signin-with-chatgpt?return_to=' + encodeURIComponent(location.pathname + location.search + location.hash)
+    login.href = location.origin === 'https://test0629.flowtu.cn' ? '/' : '/signin-with-chatgpt?return_to=' + encodeURIComponent(location.pathname + location.search + location.hash)
     login.target = '_top'; login.hidden = true
     const footer = el('footer'), refresh = el('button', tr('Refresh')), importButton = el('button', tr('Import project file…'))
     footer.append(login, refresh, importButton); element.append(status, listing, footer)

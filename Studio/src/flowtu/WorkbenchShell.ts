@@ -84,7 +84,7 @@ export const workspace=`
         ${b('settings','服务与设置','gearStudio')}
     </nav>
     <div class="fs-bar">
-        <div class="wb-project"><button class="ft-logo" data-do="mode" type="button" aria-label="FlowTU Studio · 菜单" title="FlowTU Studio · 菜单"><img src="/flowtu-wordmark.png?v=26f" alt="FlowTU" draggable="false"></button>${b('project','工程菜单','down')}<div><input class="fs-name" maxlength="100" aria-label="工程名称" title="点击重命名工程"><div class="wb-length"></div></div></div>
+        <div class="wb-project"><button class="ft-logo" data-do="mode" type="button" aria-label="FlowTU Studio · 菜单" title="FlowTU Studio · 菜单"><img src="${(import.meta.env?.BASE_URL ?? '/')}flowtu-wordmark.png?v=26f" alt="FlowTU" draggable="false"></button>${b('project','工程菜单','down')}<div><input class="fs-name" maxlength="100" aria-label="工程名称" title="点击重命名工程"><div class="wb-length"></div></div></div>
         <div class="fs-transport">${b('start','回到开头','prev')}${b('play','播放或暂停 · 空格','play')}${b('rec','麦克风录音')}${b('loop','循环选区或全曲','loop')}</div>
         <div class="wb-time"><output class="wb-bars">001 01</output><i></i><output class="fs-clock">00:00:00.00</output></div>
         <div class="wb-center">
@@ -111,7 +111,7 @@ export const workspace=`
     <nav class="wb-rail" aria-label="创作工具">
         ${b('library','Library','shelf')}${b('music-workbench','音乐工作台','musicBench')}${b('separate','Stem Separation','separateWave')}${b('stem','Stem Generation','addWave')}${b('sample','Sample Generation','snippet')}
         <hr>${b('voiceover','选区配音','dialogue')}${b('voice','Voice Conversion','timbre')}${b('amp','Amp Modeler','cabinet')}<hr>${b('community-template','发布工程模版到社区','community')}${b('remote','Remote','device')}
-        <i></i><button data-do="agent" aria-label="OLA" aria-controls="ft-ola" aria-pressed="false" type="button"><img src="/flowtu-icon.png?v=26f" alt="" draggable="false"></button>
+        <i></i><button data-do="agent" aria-label="OLA" aria-controls="ft-ola" aria-pressed="false" type="button"><img src="${(import.meta.env?.BASE_URL ?? '/')}flowtu-icon.png?v=26f" alt="" draggable="false"></button>
     </nav>
     <section class="wb-menu" hidden></section>
     <output class="fs-toast" role="status" hidden></output>`

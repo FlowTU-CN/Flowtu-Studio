@@ -86,7 +86,7 @@ test('Agent history separates the harmonic analysis from the MIDI insertion repo
 
 test('Music Workbench localizes both provider menus, fee notices and audio limits',()=>{
     const labels=['歌曲','关闭音乐工作台','音乐工作台说明','Lyria · 仅发送文字与音乐参数 · 可能产生费用',
-        'Mureka · 确认单首报价后自动写词','确认音乐报价','2 步 × 10 积分，最多 20 积分','MP3 / M4A / WAV · 最大 128 MB','Mureka · 选择哼唱成歌',
+        'Mureka · 上传选区或文件，写词与生成分别计费','MP3 / M4A / WAV · 最大 128 MB','Mureka · 选择哼唱成歌',
         '哼唱成歌','原创歌曲','尾部续写','新增独奏轨','参考创作','Remix · 重新编曲','局部改词','按乐器分轨']
     for(const lang of ['en','es','pt','ko'])for(const label of labels)assert.doesNotMatch(caption(label,lang),/[一-鿿]/,lang+label)
     assert.equal(caption('歌曲','en'),'Song')

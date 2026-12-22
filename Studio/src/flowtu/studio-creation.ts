@@ -51,11 +51,11 @@ export function smartNotice(mode:CreationMode,audio:boolean,text=''){
     if(!isAudioMode(mode)||!sourceTask(mode))return
     if(!audio)return '选择音频或在工作台上传'
     if(mode==='hum')return splitSongBrief(text).lyrics?'哼唱成歌 · Mureka 上传选区和歌词，按次计费':
-        '哼唱成歌 · Mureka 上传选区，自动写词包含在单首报价中'
+        '哼唱成歌 · Mureka 上传选区，自动写词另计费'
     if(mode==='backing')return '人声配伴奏 · Mureka 上传选区，按次计费'
     if(mode==='remix')return 'Remix · Mureka 上传选区，按次计费'
     if(mode==='lyrics')return '局部改词 · 在工作台确认歌词'
-    if(mode==='extend'&&!splitSongBrief(text).lyrics)return '尾部续写 · Google 或 Mureka 处理选区，自动写词包含在单首报价中'
+    if(mode==='extend'&&!splitSongBrief(text).lyrics)return '尾部续写 · Google 或 Mureka 处理选区，自动写词另计费'
     return 'Google 或 Mureka 处理选区，按次计费'
 }
 
@@ -132,7 +132,7 @@ export function creationNotice(mode:CreationMode,suno:boolean,locked:boolean,spl
     if(mureka){
         if(!murekaModes.includes(mode))return unsupportedMureka
         if(murekaForm(mode))return 'Mureka · 打开工作台填写歌词，确认后生成'
-        if(mode==='extend')return 'Mureka · 上传选区音频 · 自动写词与续写按单首报价'
+        if(mode==='extend')return 'Mureka · 上传选区音频 · 自动写词并续写，分步计费'
         return mode==='song-gen'?'Mureka · 仅发送文字 · 按次计费':'Mureka · 上传选区音频 · 按次计费'
     }
     if(!needsReference(mode))return suno?'Suno · 确认后生成':'Google · 指令与音乐特征 · 按次计费'

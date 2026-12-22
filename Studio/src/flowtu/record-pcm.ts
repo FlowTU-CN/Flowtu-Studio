@@ -9,7 +9,7 @@ export async function punchCapture(ctx:AudioContext,stream:MediaStream,channels:
     if(!ctx.audioWorklet||typeof AudioWorkletNode==='undefined')return
     let loading=modules.get(ctx)
     if(!loading){
-        loading=ctx.audioWorklet.addModule('/flowtu-record-v1.js')
+        loading=ctx.audioWorklet.addModule((import.meta.env?.BASE_URL ?? '/') + 'flowtu-record-v1.js')
         modules.set(ctx,loading)
     }
     try{await loading}catch{modules.delete(ctx);return}

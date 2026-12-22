@@ -29,7 +29,7 @@ export function generationPulse(lanes:Map<string,HTMLElement>,domain:HTMLElement
         node.className='ft-st-pulse'
         node.setAttribute('role','status')
         node.setAttribute('aria-label',label)
-        node.innerHTML='<span aria-hidden="true"><img src="/flowtu-icon.png?v=26f" alt=""></span>'
+        node.innerHTML='<span aria-hidden="true"><img src="'+(import.meta.env?.BASE_URL ?? "/")+'flowtu-icon.png?v=26f" alt=""></span>'
         const job={area:{...area},node}
         active.add(job)
         draw()

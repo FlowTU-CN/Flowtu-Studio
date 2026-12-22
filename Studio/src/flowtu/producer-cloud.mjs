@@ -1,3 +1,4 @@
+import {musicEndpoint, platformFetch} from './studio-transport.mjs'
 // Local producer → Studio only. The model never controls credentials, the
 // destination, waveform, source range, session, or paid download permissions.
 const routes = {
@@ -96,7 +97,7 @@ function createRequest(tool,ctx){
     }else requireThat(branch||['layer','sample','song'].includes(action),'请先选中有音频的片段。')
     if(action==='separate'){
         const ids=targets(tool,branch)
-        return {body:mureka?{provider:'Mureka',instruments:ids}:
+        return {path:musicEndpoint+'separate',body:mureka?{provider:'Mureka',instruments:ids}:
             {provider:'Lyria',instrument:ids[0],hifi:ctx.hifi===true,...(branch?
                 {parent:body.parent,history:body.history}:{instrumentalReference:true})},offset:branch?.cutAt??0,ids}
     }
@@ -116,7 +117,7 @@ function createRequest(tool,ctx){
         // added notes to the actual selection, never the padded tail.
         if(reference&&duration<3&&(action==='layer'||action==='add-part'))
             body.layerRange={offset:0,length:duration}
-        return {offset,body:{...body,provider:'Lyria',history:branch?.history??(action==='song'?'signed':'off'),guide,
+        return {path:musicEndpoint+kind,offset,body:{...body,provider:'Lyria',history:branch?.history??(action==='song'?'signed':'off'),guide,
             prompt:description,start:action==='replace'?editStart:0,instrument:parts.includes(instrument)?instrument:undefined,
             tracks:(ctx.tracks??[]).filter(t=>parts.includes(t)||t==='Audio'||t==='MIDI').slice(0,24),hifi}}
     }
@@ -128,7 +129,7 @@ function createRequest(tool,ctx){
         requireThat(lyrics,'请填写所选区间的新歌词。')
     }
     if(['extend','melody'].includes(action)&&!lyrics)
-        requireThat(ctx.allowAutoLyrics===true,'请填写歌词，或在工作台确认包含自动写词的单首报价。')
+        requireThat(ctx.allowAutoLyrics===true,'请填写歌词。自动写词与音乐生成分别计费。')
     requireThat(lyrics.length<= (['replace','extend'].includes(action)?3000:5000),'歌词超出长度限制，请缩短后再试。')
     const input={kind,provider:'Mureka',hifi,lyrics,prompt}
     if(action==='replace')Object.assign(input,{start:editStart,end:editStart+duration,prompt:''})
@@ -141,7 +142,7 @@ function createRequest(tool,ctx){
         input.prompt=[request,bpm+' BPM',key,guide].filter(Boolean).join('\n').slice(0,1024)
     }
     requireThat(input.prompt.length<=1024,'请将创作描述缩短至 1024 字以内。')
-    return {body:input,offset}
+    return {path:musicEndpoint+'generate',body:input,offset}
 }
 
 async function readStems(response,ids){
@@ -159,15 +160,18 @@ async function readStems(response,ids){
 }
 
 export async function runCloudTool(tool,ctx){
-    const {signal=AbortSignal.timeout(1800000),submit}=ctx
+    const {signal=AbortSignal.timeout(1800000),send=platformFetch}=ctx
     signal.throwIfAborted()
-    const {body,offset,ids}=createRequest(tool,ctx)
+    const {path,body,offset,ids}=createRequest(tool,ctx)
     const mureka=tool.provider==='mureka'
     if(ctx.reference)body.reference=await encodeReference(ctx.reference,mureka,signal)
     signal.throwIfAborted()
-    // The planner cannot supply a destination or approve a quote.
-    requireThat(typeof submit==='function','请在音乐工作台确认报价。')
-    const response=await submit(tool.provider,{...body,kind:body.kind??'separate'},signal)
+    const headers={'Content-Type':'application/json'}
+    if(mureka||ids)headers['X-FlowTU-Local-Stems']='1'
+    // Exactly one same-origin Studio submission, never an automatic fallback
+    // after an ambiguous timeout, review refusal, or extra download charge.
+    const response=await send(path,{method:'POST',headers,body:JSON.stringify(body),
+        signal,credentials:'same-origin',mode:'same-origin',redirect:'error'})
     signal.throwIfAborted()
     if(!response.ok||response.status===202){
         const info=await response.json().catch(()=>null)

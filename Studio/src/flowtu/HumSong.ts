@@ -61,7 +61,7 @@ export async function createHumSong(service:StudioService,job:Job){
     const input:MusicInput={...context,key:job.key,kind:'arrange',instrument:'Vocals',style:'',prompt,
         reference,history:'signed',guide:humMelodyGuide(piano.spans,musicHarmony(project,area.start,form.duration)),hifi:job.hifi}
     progress('Lyria 正在按钢琴旋律编曲并演唱…')
-    const result=await requestMusic(input,signal,undefined,{check,progress})
+    const result=await requestMusic(input,signal,undefined,project)
     const mix=await decode(result.file)
     // Once the paid mix is decoded it always goes back to history, even if
     // the selection changes or a later review or correction is cancelled.

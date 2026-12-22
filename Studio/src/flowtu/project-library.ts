@@ -1,3 +1,4 @@
+import {projectEndpoint, platformFetch} from './studio-transport.mjs'
 export type CloudProject = {id: string; name: string; revision: string; updatedAt: string; size: number}
 export type ProjectEntry = Omit<CloudProject, 'revision'> & {
     owner: string; version: string; revision?: string; pending: boolean; autosaved?: true
@@ -98,7 +99,7 @@ export async function cacheCloudProject(owner: string, remote: CloudProject, blo
 }
 export async function cloudLibrary(): Promise<LibraryStatus> {
     try {
-        const response = await fetch('/api/projects', {credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(12000)})
+        const response = await platformFetch(projectEndpoint, {credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(12000)})
         if (response.status === 401) return {kind: 'guest'}
         if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
             const library = await response.json() as CloudLibrary
@@ -107,7 +108,7 @@ export async function cloudLibrary(): Promise<LibraryStatus> {
     } catch { /* The device library is independent of the network. */ }
     return {kind: 'offline'}
 }
-const projectUrl = (id: string) => '/api/projects/' + encodeURIComponent(id)
+const projectUrl = (id: string) => projectEndpoint + '/' + encodeURIComponent(id)
 async function requireSuccess(response: Response) {
     if (response.ok) return
     if (response.status === 412) throw conflict()
@@ -119,7 +120,7 @@ async function requireSuccess(response: Response) {
     throw new Error('Cloud storage returned HTTP ' + response.status + '.')
 }
 export async function readCloudProject(owner: string, remote: CloudProject) {
-    const response = await fetch(projectUrl(remote.id), {credentials: 'same-origin', cache: 'no-store', headers: {'X-Project-Account': owner.slice('account:'.length), 'If-Match': '"' + remote.revision + '"'}})
+    const response = await platformFetch(projectUrl(remote.id), {credentials: 'same-origin', cache: 'no-store', headers: {'X-Project-Account': owner.slice('account:'.length), 'If-Match': '"' + remote.revision + '"'}})
     await requireSuccess(response)
     const revision = response.headers.get('ETag')?.replace(/^"|"$/g, '')
     if (revision !== remote.revision) throw conflict()
@@ -138,7 +139,7 @@ export async function syncProject(entry: ProjectEntry, blob: Blob): Promise<Proj
     if (blob.size > 16 * 1024 * 1024) {
         const upload = crypto.randomUUID(), partSize = 12 * 1024 * 1024, count = Math.ceil(blob.size / partSize)
         for (let i = 0; i < count; i++) {
-            const response = await fetch(url + '/uploads/' + upload + '/' + i, {
+            const response = await platformFetch(url + '/uploads/' + upload + '/' + i, {
                 method: 'PUT', credentials: 'same-origin', headers: {'X-Project-Account': headers['X-Project-Account']},
                 body: blob.slice(i * partSize, (i + 1) * partSize)
             })
@@ -147,7 +148,7 @@ export async function syncProject(entry: ProjectEntry, blob: Blob): Promise<Proj
         Object.assign(headers, {'X-Project-Upload': upload, 'X-Project-Parts': String(count), 'X-Project-Size': String(blob.size)})
         body = undefined
     }
-    const response = await fetch(url, {method: 'PUT', credentials: 'same-origin', headers, body})
+    const response = await platformFetch(url, {method: 'PUT', credentials: 'same-origin', headers, body})
     await requireSuccess(response)
     const remote = await response.json() as CloudProject
     if (remote.id !== entry.id || !remote.revision) throw new Error('The cloud did not confirm this save.')

@@ -126,6 +126,11 @@ export async function runProducer(service:StudioService,origin:SimpleSelection,r
         },
         decide:async payload=>{
             const decision=await ask<Decision>(payload,signal)
+            // The assistant has no authority to confirm a paid generation.
+            if(decision.cloud&&(decision.action==='apply'||decision.action==='revise')){
+                if(!tools.includes(decision.cloud.tool))throw Error('未启用此生成工具。')
+                throw Error('制作方案包含付费音乐任务，请在音乐工作台中确认。未提交生成。')
+            }
             if(binding&&(decision.action==='apply'||decision.action==='revise')){
                 if(decision.midi||decision.cloud)throw Error('操作与授权范围不符。')
                 checkReference(binding,decision.steps)

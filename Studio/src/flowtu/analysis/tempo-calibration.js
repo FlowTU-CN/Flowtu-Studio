@@ -1,3 +1,4 @@
+import {analysisEndpoint, platformFetch} from '../studio-transport.mjs'
 import { withFirstDownbeat } from './tempo-pickup.js'
 import { requestAnalysis } from './analysis-trace.js'
 import { audioRegions, fingerprint } from './audio-source.js'
@@ -10,10 +11,10 @@ export function configureTempoCalibration(deps) { native = deps }
 
 async function analyzeBeats(session, wav, project, anchor, end, signal) {
   if (session.nativeHost) {
-    const status = await fetch('/api/flowtu/analysis/status', {signal, cache:'no-store'})
+    const status = await platformFetch(analysisEndpoint+'status', {signal, cache:'no-store'})
       .then(r => r.ok ? r.json() : null).catch(() => null)
     signal.throwIfAborted()
-    if (status?.['beat-calibration']) return requestAnalysis('/api/beat-calibration', wav, signal, session.trace)
+    if (status?.['beat-calibration']) return requestAnalysis(analysisEndpoint+'beat-calibration', wav, signal, session.trace)
   }
   session.trace.step('beats', '浏览器本地分析')
   const bpm=project.tempoMap.getTempoAt(Math.max(anchor,native.pickupInfo(project).first))

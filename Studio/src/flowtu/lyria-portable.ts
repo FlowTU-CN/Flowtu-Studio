@@ -1,3 +1,4 @@
+import {musicEndpoint, platformFetch} from './studio-transport.mjs'
 import {studioFetch, studioRoutes, readStudioJson} from './studio-api.ts'
 import type {Project} from '@opendaw/studio-core'
 
@@ -10,7 +11,7 @@ export function installLyriaAssets(project:Project,assets:Map<string,Blob>){
 // model-generated prompt can supply a path to a different asset store.
 export function projectMusicFetch(project:Project,parent?:string):typeof fetch{
     return async (url,init)=>{
-        if(typeof url!=='string'||!/^\/api\/flowtu\/music\/[a-z-]+$/.test(url)||typeof init?.body!=='string')
+        if(typeof url!=='string'||!url.startsWith(musicEndpoint)||!/^[a-z-]+$/.test(url.slice(musicEndpoint.length))||typeof init?.body!=='string')
             throw Error('无法解析音乐参数。')
         const headers=new Headers(init.headers)
         headers.set('Accept','application/vnd.flowtu.lyria')
@@ -28,7 +29,7 @@ export function projectMusicFetch(project:Project,parent?:string):typeof fetch{
             headers.set('Content-Type','application/x-flowtu-lyria')
             body=new Blob([length,json,asset])
         }
-        const result=await fetch(url,{...init,headers,body,redirect:'error'})
+        const result=await platformFetch(url,{...init,headers,body,redirect:'error'})
         const version=result.headers.get('X-Flowtu-Version')
         if(!result.ok||!projectVersion(version)&&!result.headers.get('content-type')?.startsWith('multipart/form-data'))return result
         const form=await result.formData(),audio=form.get('audio'),asset=form.get('asset')

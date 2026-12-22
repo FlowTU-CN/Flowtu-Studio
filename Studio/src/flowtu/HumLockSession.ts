@@ -33,7 +33,7 @@ function signedSession(service:StudioService,target:Target,job:Job){
         check()
         if(!input.parent)throw Error('工程缺少签名原版，请打开包含原版的工程文件。')
         const previous=new Map(projects.get(project))
-        const {file,version}=await requestMusic(input,signal,undefined,{check,progress})
+        const {file,version}=await requestMusic(input,signal,undefined,project)
         try{
             check()
             const bytes=await file.arrayBuffer()

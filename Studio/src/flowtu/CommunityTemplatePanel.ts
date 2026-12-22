@@ -1,3 +1,4 @@
+import {studioPath} from './studio-transport.mjs'
 import {readStudioJson, templatePath, StudioSessionError} from './studio-api.ts'
 import {MetaData} from '@opendaw/studio-adapters'
 import {PPQN} from '@opendaw/lib-dsp'
@@ -13,7 +14,7 @@ import './community-publish.css'
 
 const clock=(s:number)=>Math.floor(s/60)+':'+(s%60).toFixed(2).padStart(5,'0')
 const lang=()=>studioLanguage()==='zh-CN'?'zh':studioLanguage()
-const mine=()=>'/community.html?view=mine&lang='+lang()
+const mine=()=>studioPath('community.html?view=mine&lang=')+lang()
 type Preview={demo:Blob,archive?:Blob,seconds:number,bpm:number,key:string,onset:number,meter:readonly number[]}
 
 export function mountMyTemplates(element:HTMLElement):()=>void{
@@ -45,10 +46,10 @@ export function mountMyTemplates(element:HTMLElement):()=>void{
         for(const item of data.items){
             const row=document.createElement('div'),meta=document.createElement('small')
             const query='?template='+item.id+'&lang='+lang()
-            const name=open('/community.html'+query,'▶  '+item.title)
+            const name=open(studioPath('community.html')+query,'▶  '+item.title)
             meta.textContent=t(item.listed?'listed':'shared')+' · '+t(item.access)
             row.append(name,meta)
-            if(item.access!=='demo')row.append(open('/create'+query,t('use')+' ↗'))
+            if(item.access!=='demo')row.append(open(studioPath('create')+query,t('use')+' ↗'))
             list.append(row)
         }
     }
@@ -60,7 +61,7 @@ export function mountMyTemplates(element:HTMLElement):()=>void{
 
 export function mountTemplatePanel(host:HTMLElement, service:StudioService, selected:()=>SimpleSelection, allowed:()=>boolean){
     const project=service.project, life=new AbortController()
-    const link=(id?:string)=>location.origin+'/community.html?lang='+lang()+(id?'&template='+encodeURIComponent(id):'')
+    const link=(id?:string)=>location.origin+studioPath('community.html?lang=')+lang()+(id?'&template='+encodeURIComponent(id):'')
     const panel=document.createElement('div')
     panel.className='ft-publish'
     panel.innerHTML=`

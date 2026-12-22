@@ -48,7 +48,7 @@ test('a timely local key is retained and the fallback is not invoked',async t=>{
     const {render,calls,run}=setup(t)
     render.resolve({})
     assert.equal(await run(),'Em')
-    assert.deepEqual(calls.map(c=>c.url),['/api/flowtu/analysis/status','/api/chord-analysis'])
+    assert.deepEqual(calls.map(c=>c.url),['/api/e/me/studio/analysis/status','/api/e/me/studio/analysis/chord-analysis'])
     t.mock.timers.tick(12000)
     assert.equal(calls[1].signal.aborted,false)
 })

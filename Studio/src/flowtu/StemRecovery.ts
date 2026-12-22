@@ -1,5 +1,6 @@
+import {platformFetch} from './studio-transport.mjs'
 import type {MusicReference,MusicStatus} from './generation-audio'
-import {requestMurekaStems,type StemSubmit} from './music-separation.ts'
+import {requestMurekaStems} from './music-separation.ts'
 
 // A per-output refusal has a definite outcome. A time-out or quota error does
 // not authorize another request, nor does a validation failure with HTTP 422.
@@ -9,7 +10,7 @@ export function rejectedStem(error:unknown){
 }
 export type Separation=MusicStatus['separation']
 export const canRecoverStems=(service:Separation)=>service?.provider==='Mureka'&&service.configured
-export const recoveryFee='如需用 Mureka 补齐声部，将另行请求授权和报价。'
+export const recoveryFee='Lyria 拒绝的声部将用 Mureka 补齐，按首计费。'
 export const recovering='正在用 Mureka 补齐缺少的声部…'
 export const recovered='Mureka 已补齐'
 export const incomplete='未能补齐'
@@ -21,7 +22,7 @@ export function recoveryParts(service:Separation,rejected:readonly string[],comp
 // Build the reference lazily. Never serialize a Lyria parent, MIDI plan,
 // parameters or signature into the separate Mureka request.
 export async function recoverStems(service:Separation,rejected:readonly string[],completed:readonly string[],
-    render:()=>Promise<MusicReference>,check:()=>void,signal:AbortSignal,progress:(text:string)=>void,submit?:StemSubmit,after=check){
+    render:()=>Promise<MusicReference>,check:()=>void,signal:AbortSignal,progress:(text:string)=>void,send=platformFetch,after=check){
     const parts=recoveryParts(service,rejected,completed)
     if(!parts.length)return new Map<string,Blob>()
     const guard=()=>{signal.throwIfAborted();check()}
@@ -30,7 +31,7 @@ export async function recoverStems(service:Separation,rejected:readonly string[]
     const audio=await render()
     guard()
     const result=await requestMurekaStems({mimeType:audio.mimeType,data:audio.data},parts,
-        AbortSignal.any([signal,AbortSignal.timeout(1800000)]),submit,undefined,progress,guard)
+        AbortSignal.any([signal,AbortSignal.timeout(1800000)]),send,undefined,progress)
     signal.throwIfAborted()
     after()
     return result

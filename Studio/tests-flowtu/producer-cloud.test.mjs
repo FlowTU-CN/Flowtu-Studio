@@ -12,21 +12,26 @@ const project={bpm:100,key:'Em',duration:9.6,guide:'4/4. Em7 D Am7 B7',tracks:['
 const clip={...project,reference,referenceDuration:20.04,instrumentalReference:true}
 function recorder(reply=output){
     const calls=[]
-    const submit=async(provider,body,signal)=>{
-        assert.equal(provider,body.provider.toLowerCase())
-        calls.push({provider,body})
-        return reply(body,{signal})
+    const send=async(path,init)=>{
+        assert.equal(init.redirect,'error')
+        assert.equal(init.credentials,'same-origin')
+        assert.equal(init.mode,'same-origin')
+        assert.equal(init.method,'POST')
+        assert.ok(!init.headers.Authorization&&!init.headers.authorization)
+        const body=JSON.parse(init.body)
+        calls.push({path,body,headers:init.headers})
+        return reply(body,init)
     }
-    return {submit,calls}
+    return {send,calls}
 }
 
 test('Producer sends only the chosen bytes and score to a Lyria isolated layer',async()=>{
-    const {submit,calls}=recorder()
+    const {send,calls}=recorder()
     const response=await runCloudTool({provider:'lyria',action:'layer',instrument:'Strings',prompt:'short bow strokes',
-        token:'ignore',reference:'ignore',url:'ignore',history:'cloud'},{...clip,submit})
+        token:'ignore',reference:'ignore',url:'ignore',history:'cloud'},{...clip,send})
     assert.equal(calls.length,1)
-    const {body}=calls[0]
-    assert.equal(body.kind,'stem')
+    const {path,body}=calls[0]
+    assert.equal(path,'/api/e/me/studio/music/stem')
     assert.equal(body.provider,'Lyria')
     assert.equal(body.history,'off')
     assert.deepEqual(body.tracks,['Drums','Bass'])
@@ -45,12 +50,12 @@ test('Producer sends only the chosen bytes and score to a Lyria isolated layer',
 })
 
 test('Short Lyria layers and overlays use selection time rather than padded audio or model-chosen bounds',async()=>{
-    const {submit,calls}=recorder()
+    const {send,calls}=recorder()
     for(const action of ['layer','add-part']){
         const response=await runCloudTool({provider:'lyria',action,instrument:'Guitar',prompt:'muted upstrokes',
-            layerRange:{offset:1,length:2}}, {...clip,referenceDuration:4,duration:2.5,submit})
-        const {body}=calls.at(-1)
-        assert.equal(body.kind,action==='layer'?'stem':'add-part')
+            layerRange:{offset:1,length:2}}, {...clip,referenceDuration:4,duration:2.5,send})
+        const {path,body}=calls.at(-1)
+        assert.equal(path,'/api/e/me/studio/music/'+(action==='layer'?'stem':'add-part'))
         assert.deepEqual(body.layerRange,{offset:0,length:2.5})
         assert.equal(body.history,'off')
         assert.equal(response.offset,0)
@@ -65,31 +70,31 @@ test('Short Lyria layers and overlays use selection time rather than padded audi
 
 test('Producer uses only the local Lyria handle, never model supplied versions or a duplicate audio upload',async()=>{
     const branch={version:'local',history:'signed',duration:19.2,cutAt:4.8}
-    const {submit,calls}=recorder(()=>new Response(reference,{headers:{'X-Flowtu-Version':'returned'}}))
+    const {send,calls}=recorder(()=>new Response(reference,{headers:{'X-Flowtu-Version':'returned'}}))
     const tool={provider:'lyria',action:'layer',instrument:'Vocals',prompt:'Soft vocal',parent:'fake',history:'cloud'}
-    const song=await runCloudTool({...tool,action:'song'},{...project,submit})
+    const song=await runCloudTool({...tool,action:'song'},{...project,send})
     assert.equal(song.version,'returned')
     assert.equal(calls[0].body.history,'signed')
     assert.equal(calls[0].body.parent,undefined)
-    const result=await runCloudTool(tool,{...project,branch,submit})
+    const result=await runCloudTool(tool,{...project,branch,send})
     assert.equal(result.offset,4.8)
     assert.equal(calls[1].body.parent,branch.version)
     assert.deepEqual(calls[1].body.layerRange,{offset:4.8,length:9.6})
-    const extraction=await runCloudTool({...tool,action:'separate'},{...project,branch,submit})
+    const extraction=await runCloudTool({...tool,action:'separate'},{...project,branch,send})
     assert.equal(extraction.offset,4.8)
     assert.equal(calls[2].body.parent,branch.version)
     assert.equal(calls[2].body.instrumentalReference,undefined)
     assert.ok(calls.every(c=>!c.body.reference&&c.body.history==='signed'))
-    await assert.rejects(runCloudTool(tool,{...clip,branch,submit}))
-    await assert.rejects(runCloudTool(tool,{...project,branch:{...branch,cutAt:10},submit}))
-    await assert.rejects(runCloudTool({...tool,provider:'mureka'},{...project,branch,submit}))
+    await assert.rejects(runCloudTool(tool,{...clip,branch,send}))
+    await assert.rejects(runCloudTool(tool,{...project,branch:{...branch,cutAt:10},send}))
+    await assert.rejects(runCloudTool({...tool,provider:'mureka'},{...project,branch,send}))
     assert.equal(calls.length,3)
 })
 
 test('Lyria local repaint and extension offsets are relative to their reference window',async()=>{
-    const {submit,calls}=recorder()
+    const {send,calls}=recorder()
     for(const action of ['replace','extend']){
-        const next=await runCloudTool({provider:'lyria',action,prompt:'warm guitar'},{...clip,editStart:2.4,submit})
+        const next=await runCloudTool({provider:'lyria',action,prompt:'warm guitar'},{...clip,editStart:2.4,send})
         assert.equal(next.offset,action==='extend'?20.04:2.4)
         const {body}=calls.at(-1)
         const data=requestForMusic({...body,sourceDuration:clip.referenceDuration})
@@ -98,11 +103,11 @@ test('Lyria local repaint and extension offsets are relative to their reference 
     assert.equal(calls.length,2)
 })
 test('Lyria single-stem separation takes the native route even if Mureka is available',async()=>{
-    const {submit,calls}=recorder()
-    const result=await runCloudTool({provider:'lyria',action:'separate',instrument:'Keys'},{...clip,submit})
+    const {send,calls}=recorder()
+    const result=await runCloudTool({provider:'lyria',action:'separate',instrument:'Keys'},{...clip,send})
     assert.equal(calls.length,1)
     assert.equal(calls[0].body.instrumentalReference,true)
-    assert.equal(calls[0].body.kind,'separate')
+    assert.equal(calls[0].path,'/api/e/me/studio/music/separate')
     assert.equal(result.stems.get('Keys'),result.file)
     assert.match(requestForMusic({...calls[0].body,kind:'separate'}).input[0].text,/Isolate only the keyboard instruments/)
 })
@@ -127,16 +132,17 @@ test('Mureka layer uses the selected recording once, through the actual adapter 
         assert.equal(url,'https://cdn.mureka.cn/test.mp3')
         return output()
     })
-    const {submit,calls}=recorder(async(body,init)=>{
+    const {send,calls}=recorder(async(body,init)=>{
         const result=await provider.generate(body,init.signal)
         return new Response(result.bytes,{headers:{'content-type':result.mime}})
     })
     const version=await runCloudTool({provider:'mureka',action:'layer',instrument:'Keys',prompt:'sparse piano'},
-        {...clip,submit,instrumentalReference:false})
+        {...clip,send,instrumentalReference:false})
     assert.equal(version.file.size,bytes.length)
     assert.equal(requests.length,3)
     assert.equal(calls.length,1)
-    assert.equal(calls[0].body.kind,'stem')
+    assert.equal(calls[0].path,'/api/e/me/studio/music/generate')
+    assert.equal(calls[0].headers['X-FlowTU-Local-Stems'],'1')
 })
 
 test('Mureka separation checks for the protected lead and respects requested order',async()=>{
@@ -146,26 +152,26 @@ test('Mureka separation checks for the protected lead and respects requested ord
         for(const name of names)form.append(name,new Blob([name],{type:'audio/wav'}),name+'.wav')
         return new Response(form)
     }
-    const {submit,calls}=recorder(()=>packageWith(['Bass','Vocals']))
-    const result=await runCloudTool(tool,{...clip,submit})
+    const {send,calls}=recorder(()=>packageWith(['Bass','Vocals']))
+    const result=await runCloudTool(tool,{...clip,send})
     assert.equal(await result.file.text(),'Vocals')
     assert.equal(await result.stems.get('Bass').text(),'Bass')
     assert.equal(calls.length,1)
-    assert.equal(calls[0].body.kind,'separate')
+    assert.equal(calls[0].path,'/api/e/me/studio/music/separate')
     assert.equal(calls[0].body.provider,'Mureka')
     assert.deepEqual(calls[0].body.instruments,['Vocals','Bass'])
     for(const names of [['Bass'],['Vocals','Vocals'],['Bass','Drums']]){
         const missing=recorder(()=>packageWith(names))
-        await assert.rejects(runCloudTool(tool,{...clip,submit:missing.submit}))
+        await assert.rejects(runCloudTool(tool,{...clip,send:missing.send}))
         assert.equal(missing.calls.length,1)
     }
 })
 
 test('Mureka distinguishes arrangement, lyric rewrite, melody and tail',async()=>{
-    const {submit,calls}=recorder()
+    const {send,calls}=recorder()
     for(const [action,kind] of [['replace','replace'],['extend','extend'],['melody','melody'],['remix','arrange']]){
         const v=await runCloudTool({provider:'mureka',action,prompt:'midnight',lyrics:'lights on the river'},
-            {...clip,submit,editStart:2.4})
+            {...clip,send,editStart:2.4})
         const {body}=calls.at(-1)
         assert.equal(body.kind,kind)
         assert.equal(body.lyrics,'lights on the river')
@@ -176,23 +182,23 @@ test('Mureka distinguishes arrangement, lyric rewrite, melody and tail',async()=
         assert.equal(v.offset,action==='replace'?2.4:action==='extend'?clip.referenceDuration:0)
     }
     const extension={provider:'mureka',action:'extend',prompt:'night ferry'}
-    await assert.rejects(runCloudTool(extension,{...clip,submit}),/单首报价/)
+    await assert.rejects(runCloudTool(extension,{...clip,send}),/计费/)
     assert.equal(calls.length,4)
-    await runCloudTool(extension,{...clip,submit,allowAutoLyrics:true})
+    await runCloudTool(extension,{...clip,send,allowAutoLyrics:true})
     assert.equal(calls[4].body.prompt,'night ferry')
 })
 
 test('Suno cannot submit even with a stale key or OAuth preference',async()=>{
     const tool={provider:'suno',action:'layer',instrument:'Drums',prompt:'toms'}
-    const {submit,calls}=recorder()
+    const {send,calls}=recorder()
     assert.equal(cloudCapabilities.suno,undefined)
     for(const sunoMode of ['key','oauth','none'])
-        await assert.rejects(runCloudTool(tool,{...clip,submit,sunoMode}),/不支持/)
+        await assert.rejects(runCloudTool(tool,{...clip,send,sunoMode}),/不支持/)
     assert.equal(calls.length,0)
 })
 
 test('An invalid task, ambiguous source or a canceled request never spends a generation',async()=>{
-    const {submit,calls}=recorder()
+    const {send,calls}=recorder()
     assert.ok(Object.isFrozen(cloudCapabilities.lyria))
     const base={provider:'lyria',action:'replace',prompt:'new lead'}
     for(const [overrides,options] of [
@@ -204,16 +210,16 @@ test('An invalid task, ambiguous source or a canceled request never spends a gen
         [{provider:'mureka',action:'replace'},{}],[{provider:'mureka',action:'inspire'},{}],
         [{provider:'suno',action:'remix'},{sunoMode:'oauth'}],
         [{action:'extend'},{referenceDuration:300}],[{},{reference:new Blob(['x'])}]
-    ])await assert.rejects(runCloudTool({...base,...overrides},{...clip,submit,...options}))
+    ])await assert.rejects(runCloudTool({...base,...overrides},{...clip,send,...options}))
     assert.equal(calls.length,0)
 })
 
 test('Errors, refusals and malformed downloads cannot trigger a second payment or cross-provider retry',async()=>{
     for(const reply of [()=>Response.json({error:'本次拒绝'},{status:422}),()=>new Response('HTML'),
         ()=>new Response(null,{headers:{'content-type':'audio/mpeg'}}),()=>{throw Error('timeout')}]){
-        const {submit,calls}=recorder(reply)
-        await assert.rejects(runCloudTool({provider:'lyria',action:'layer',instrument:'Drums'},{...project,submit}))
+        const {send,calls}=recorder(reply)
+        await assert.rejects(runCloudTool({provider:'lyria',action:'layer',instrument:'Drums'},{...project,send}))
         assert.equal(calls.length,1)
-        assert.equal(calls[0].body.kind,'stem')
+        assert.equal(calls[0].path,'/api/e/me/studio/music/stem')
     }
 })

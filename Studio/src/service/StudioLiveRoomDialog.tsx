@@ -54,7 +54,7 @@ export const showConnectRoomDialog = (prefillRoomName?: Optional<string>): Promi
               }}/>
     )
     const updateUrlPreview = () => {
-        urlPreview.textContent = `${location.origin}/join/${roomInput.value}`
+        urlPreview.textContent = `${location.origin}${import.meta.env.BASE_URL}join/${roomInput.value}`
         const copyable = roomInput.value.trim().length > 0 && roomInput.checkValidity()
         urlPreview.classList.toggle("copyable", copyable)
     }

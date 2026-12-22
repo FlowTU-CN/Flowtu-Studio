@@ -1,3 +1,4 @@
+import {musicEndpoint, platformFetch} from './studio-transport.mjs'
 import {AudioData, WavFile} from '@opendaw/lib-dsp'
 import {MetaData, TrackType} from '@opendaw/studio-adapters'
 import type {Project} from '@opendaw/studio-core'
@@ -7,7 +8,8 @@ import {timelinePosition} from './timeline-seek'
 import type {SimpleSelection} from './simple-types'
 
 import type {GenerationKind,HistoryMode} from './lyria-actions'
-import {executeMusicQuote,type QuoteOptions} from './studio-quotes.ts'
+import {localStemHeaders} from './music-separation'
+import {projectMusicFetch} from './lyria-portable'
 import {normalizeSongInfo} from './SongTags'
 import {lyriaSongRequest} from './smart-music'
 export type {GenerationKind,HistoryMode} from './lyria-actions'
@@ -85,15 +87,27 @@ export async function readMusicReference(file: File, mureka=false): Promise<Musi
     })
 }
 
-export async function requestMusic(input: MusicInput, signal: AbortSignal, provider?:string, options:QuoteOptions={}) {
-    if(provider&&provider!=='Lyria')throw Error('该分轨服务尚未接入平台报价。')
-    let songInfo:ReturnType<typeof normalizeSongInfo>
-    const draft=input.kind==='song-gen'?lyriaSongRequest(input):input
-    const res=await executeMusicQuote('lyria',draft,signal,{...options,onLyrics:lyrics=>{
-        songInfo=normalizeSongInfo({lyrics,origin:'studio'})
-    }})
-    const file=await res.blob()
-    if(!file.size)throw Error('收到空音频，请在生成记录中查单。')
+export async function requestMusic(input: MusicInput, signal: AbortSignal, provider?:string, project?:Project) {
+    const send=project&&input.history==='signed'&&(!provider||provider==='Lyria')?
+        projectMusicFetch(project,input.kind==='song-gen'?undefined:input.parent):platformFetch
+    const res = await send(musicEndpoint+input.kind, {
+        method: 'POST', headers: {'Content-Type': 'application/json',...input.kind==='separate'?localStemHeaders:{}},
+        body: JSON.stringify(input.kind==='separate'?{provider,instrument:input.instrument,reference:input.reference,hifi:input.hifi,parent:input.parent,
+            instrumentalReference:provider==='Lyria'&&input.reference&&!input.parent?true:undefined,history:input.history}:
+            input.kind==='song-gen'?lyriaSongRequest(input):input), signal
+    })
+    const type = res.headers.get('content-type')?.split(';')[0].toLowerCase()
+    if (!res.ok || !type?.startsWith('audio/')) {
+        const body = await res.json().catch(() => null)
+        throw Object.assign(new Error(typeof body?.error === 'string' ? body.error.slice(0, 420) : '没有收到可播放的音频，请检查音乐生成服务。'),{status:res.status})
+    }
+    const file = await res.blob()
+    if (!file.size) throw new Error('收到空音频，无法试听。')
+    const metadata=(res as Response&{songText?:unknown}).songText
+    let songInfo
+    if(typeof metadata==='string'){
+        try{songInfo=normalizeSongInfo(JSON.parse(metadata))}catch{/* Keep paid audio even for malformed optional metadata. */}
+    }
     return {file,version:res.headers.get('X-Flowtu-Version')??undefined,songInfo}
 }
 

@@ -23,10 +23,7 @@ pnpm dev
 - **前端发布目录**为 `Studio/dist/`。将其内容部署到站点根路径，保留音色、示例、浏览器模型、WASM 和许可证。为 `/create` 等前端路由配置 `index.html` 回退，`/api/` 请求交给配套服务。
 - **浏览器音频引擎**需要 HTTPS 或本机回环地址，并依赖跨源隔离。站点应返回 `Cross-Origin-Opener-Policy: same-origin` 和 `Cross-Origin-Embedder-Policy: require-corp`。可在浏览器控制台确认 `crossOriginIsolated === true`。
 - **服务端接口**单独部署。静态文件不包含 Vite 的本机模型、分析或协作中间件。独立 Node 站点和云工程 Worker 的能力见[接口与联调](docs/02-前后端接口与联调.md)。请勿将开发或预览服务直接暴露到公网。
-- **平台接口**使用同源登录态。开发和预览可用服务端环境变量 `STUDIO_API_ORIGIN` 指定可信网关，未配置时平台路径返回 503 JSON。生产部署所需的代理路径见[接口迁移计划](docs/04-1221期-DAW接口路径替换计划.md)。个人配置限 GPT、DeepSeek，Lyria 和 Mureka 通过平台报价确认。密钥不要写入前端或仓库。
-- **本机分析**可按需[安装 Python 组件](Studio/analysis-local/README.md)。开发和预览进程会读取当前用户的环境变量及 `~/.config/flowtu-workbench/`。
-
-构建后可在 `Studio/` 执行 `node scripts/verify-platform-web.mjs`，通过本机模拟网关验证工作台、报价及社区权限。需要 Chrome 和 Playwright。复测命令、测试站差异和发布前检查见 [1221 期 Web 验收记录](docs/05-1221期-Web发布验收记录.md)。
+- **本机分析**可按需[安装 Python 组件](Studio/analysis-local/README.md)。开发和预览进程会读取当前用户的环境变量及 `~/.config/flowtu-workbench/`。使用 Lyria、Mureka、Suno 或 GPT 前请核对账号、发送的素材和费用。密钥不要写入前端或仓库。
 
 ## 文档与分工
 
