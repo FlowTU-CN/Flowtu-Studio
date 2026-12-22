@@ -4,7 +4,7 @@ import './workbench-language.css'
 
 // Only the independent Studio surface and its own portalled dialogs. Don't
 // observe the engine's hidden controls or write into the project graph.
-const surfaces='dialog[data-studio-confirm],.ft-range-replacement,.ft-simple,.ft-st-popover,.ft-tempo-dialog,.ft-studio-settings,.ft-project-library,.ft-file-destination,.flowtu-video-import,.ft-accounts,.ft-room,.ft-piano,.ft-palette,.ft-saved-projects,.ft-export-dialog,.ft-color-menu,.ft-work-dialog,.ft-asset-review'
+const surfaces='dialog[data-studio-confirm],.ft-music-quote,.ft-range-replacement,.ft-simple,.ft-st-popover,.ft-tempo-dialog,.ft-studio-settings,.ft-project-library,.ft-file-destination,.flowtu-video-import,.ft-accounts,.ft-room,.ft-piano,.ft-palette,.ft-saved-projects,.ft-export-dialog,.ft-color-menu,.ft-work-dialog,.ft-asset-review'
 const skip='style,script,svg,canvas,kbd:not(.ft-st-popover kbd),code,pre,[data-no-i18n],[contenteditable=true],.ft-room-cursors,.fp-notes,.wb-bars,.fs-clock,.ft-st-knob,.ft-st-line,.fg-elapsed,.ft-st-grid-marks'
 const dataLabels='.sc-list>div>span,.ft-range-replacement p,textarea,.fs-master output,.mm-fx-target option,.ft-st-name,.ft-st-handle,.ft-st-section,.ft-st-preview span,.wb-asset strong,.wb-asset small,.ft-project-item strong,[data-user-name],.fa-user,.fg-linked strong:not([data-linked-label]),.fg-flow span,.fg-attached span,.fg-take b,.fg-take p,.wb-extension small,.fr-people span,.fr-people b,.mm-name,.ft-st-title,.ft-tempo-source,.ft-media-import select[name=track] option'
 const attrs=['title','aria-label','placeholder','aria-description','data-tip','data-short','data-audit-note','aria-valuetext','data-night-loading']

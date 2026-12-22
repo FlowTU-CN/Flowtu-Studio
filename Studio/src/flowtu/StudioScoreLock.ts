@@ -216,7 +216,7 @@ export async function reviewRedraw({service,score,begin,trackId,input,reference,
         const guide=[note,scoreGuide(originalScore(score,clock),span),'Only modify '+rounded(span.start)+' to '+rounded(span.end)+' s. Keep the full duration, timbre, groove and transitions. Return only the original part.',input.guide?.split(' Ensemble: ').at(1)].join(' ')
         try{
             const next=await requestMusic(originalRequest({...input,start:patch.start,duration:patch.end-patch.start,guide,
-                prompt:note+' '+input.prompt.slice(0,1200)},clock),signal,undefined,service.project)
+                prompt:note+' '+input.prompt.slice(0,1200)},clock),signal,undefined,{check,progress})
             check()
             const repairFile=clock?(await alignSignedAudio(service,next.file,next.version,clock,signal)).file:next.file
             const repair=align(await pcm(service,repairFile),base,patch).samples

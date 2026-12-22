@@ -1,3 +1,4 @@
+import {executeMusicQuote,type QuoteOptions} from './studio-quotes.ts'
 import type {MusicReference,MusicStatus} from './generation-audio'
 import type {SeparationOptions} from './studio-creation'
 
@@ -91,29 +92,12 @@ export function stemProgressLabel(state:{phase:string,bytes?:number,total?:numbe
     const count=state.bytes?' '+size(state.bytes)+(state.total?' / '+size(state.total):'')+' MB':''
     return (state.attempt?'正在恢复下载':'分轨已完成，正在下载')+count
 }
-export async function requestMurekaStems(reference:MusicReference,instruments:string[],signal:AbortSignal,send=fetch,
-    onResult?:(info:StemInfo)=>void,onProgress?:(text:string)=>void){
-    const headers:Record<string,string>={...localStemHeaders}
-    let timer:ReturnType<typeof setInterval>|undefined
-    if(onProgress&&(typeof location==='undefined'||['127.0.0.1','localhost','[::1]'].includes(location.hostname))){
-        headers['X-FlowTU-Stem-Id']=crypto.randomUUID()
-        let running=false
-        timer=setInterval(async()=>{
-            if(running||signal.aborted)return
-            running=true
-            try{
-                const res=await send('/api/flowtu/music/stem-progress',{headers,cache:'no-store',
-                    signal:AbortSignal.any([signal,AbortSignal.timeout(4500)])})
-                const text=res.ok?stemProgressLabel(await res.json()):''
-                if(timer&&text)onProgress(text)
-            }catch{/* A progress read never restarts or interrupts the paid request. */}
-            finally{running=false}
-        },1800)
-    }
-    const response=await send('/api/flowtu/music/separate',{
-        method:'POST',headers:{'Content-Type':'application/json',...headers},signal,
-        body:JSON.stringify({provider:'Mureka',reference,instruments})
-    }).finally(()=>{clearInterval(timer);timer=undefined})
+export type StemSubmit=(reference:MusicReference,instruments:string[],signal:AbortSignal,options:QuoteOptions)=>Promise<Response>
+const submitStems:StemSubmit=(reference,instruments,signal,options)=>
+    executeMusicQuote('mureka',{kind:'separate',reference,instruments},signal,options)
+export async function requestMurekaStems(reference:MusicReference,instruments:string[],signal:AbortSignal,submit=submitStems,
+    onResult?:(info:StemInfo)=>void,onProgress?:(text:string)=>void,check?:()=>void){
+    const response=await submit(reference,instruments,signal,{progress:onProgress,check})
     if(!response.ok||!response.headers.get('content-type')?.startsWith('multipart/form-data')){
         const reason=await response.json().catch(()=>null)
         if(response.status===422&&Array.isArray(reason?.available))

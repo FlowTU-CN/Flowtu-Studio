@@ -43,13 +43,11 @@ test('One request for only missing Drums and Keys sends selected audio without s
         return {...reference,parent:'private-parent',thoughtSignature:'private-signature',version:'private-version',
             prompt:'private-prompt',lyrics:'private-lyrics',midi:[60,63]}
     }
-    const send=async(url,init)=>{
+    const send=async(audio,parts,signal)=>{
         calls++
-        assert.equal(url,'/api/flowtu/music/separate')
-        assert.equal(init.method,'POST')
-        assert.equal(init.headers['X-FlowTU-Local-Stems'],'1')
-        assert.equal(init.signal.aborted,false)
-        assert.deepEqual(JSON.parse(init.body),{provider:'Mureka',reference,instruments:['Drums','Keys']})
+        assert.equal(signal.aborted,false)
+        assert.deepEqual(audio,reference)
+        assert.deepEqual(parts,['Drums','Keys'])
         return stems('Drums','Keys')
     }
     const files=await recoverStems(service,['Drums','Guitar','Keys','Bass','Drums','Keys','Woodwinds'],
@@ -75,10 +73,10 @@ for(const reason of ['cancelled','stale']){
                 if(phase==='render')stop()
                 return reference
             }
-            const send=async(url,init)=>{
+            const send=async(audio,parts,signal)=>{
                 calls++
                 stop()
-                assert.equal(init.signal.aborted,reason==='cancelled')
+                assert.equal(signal.aborted,reason==='cancelled')
                 return stems('Drums')
             }
             const guard=()=>{if(stale)throw Error('Selection changed')}

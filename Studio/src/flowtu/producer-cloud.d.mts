@@ -26,7 +26,7 @@ export type CloudContext = {
     allowAutoLyrics?:boolean
     hifi?:boolean
     signal?:AbortSignal
-    send?:typeof fetch
+    submit:(provider:CloudProvider,input:import('./studio-quote-input').MusicDraft,signal:AbortSignal)=>Promise<Response>
 }
 export type CloudResult = {
     file:Blob

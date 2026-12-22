@@ -5,7 +5,7 @@ import type {StudioService} from '../service/StudioService'
 import type {Tone,Note} from './commands'
 import type {SimpleSelection} from './simple-types'
 import {runCloudTool,requestsVocalLayer,type CloudContext} from './producer-cloud.mjs'
-import {projectMusicFetch} from './lyria-portable'
+import {executeMusicQuote} from './studio-quotes.ts'
 import {originalTime,onProjectClock} from './LyriaCalibration'
 import type {StemClock} from './lyria-project'
 import {alignReference} from './ReferenceAudio'
@@ -159,7 +159,7 @@ async function cloudLayer(service:StudioService,area:SimpleSelection,cloud:Cloud
     const result=await runCloudTool({...route,instrument:cloud.instrument,prompt,instrumental:!vocals},{
         duration,bpm,key:opts.key,guide:timing+referenceGuide(score)+(clock?'':'\n'+opts.guide),tracks:opts.tracks,
         branch,reference,referenceDuration,instrumentalReference:opts.instrumental,signal,
-        send:branch?.history==='signed'?projectMusicFetch(service.project,branch.version):undefined
+        submit:(provider,input,signal)=>executeMusicQuote(provider,input,signal,{check,progress:opts.progress})
     }).catch(async error=>{
         if(provider!=='lyria'||action!=='separate'||!rejectedStem(error))throw error
         check()

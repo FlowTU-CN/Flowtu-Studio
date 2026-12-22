@@ -35,6 +35,12 @@ async function zip(files={'guitar.wav':wave(),'vocals.wav':wave(20,500),'secret.
     return archive.generateAsync({type:'nodebuffer'})
 }
 const job={kind:'separate',provider:'Mureka',instruments:['Vocals','Guitar','Keys'],reference}
+// Exercise the original local server independently from the Web quote client.
+const localSubmit=send=>(reference,instruments,signal)=>send('/api/flowtu/music/separate',{
+    method:'POST',signal,headers:{...localStemHeaders,'Content-Type':'application/json'},
+    body:JSON.stringify({provider:'Mureka',reference,instruments})
+})
+
 test('Vocal separation chooses the split workflow and piano, keys and flute preserve provider-specific meanings',()=>{
     assert.equal(detectLyriaAction('从这首歌提取人声'),'separate')
     assert.equal(detectLyriaAction('提取人声 MIDI'),undefined)
@@ -148,7 +154,7 @@ test('An explicit instrumental selection goes to Lyria without Mureka fallback o
 test('A missing part returns detected choices and the next selection reuses the same paid split',async t=>{
     const {send,calls}=await setup(t,await zip())
     const updates=[],signal=new AbortController().signal
-    const request=parts=>requestMurekaStems(reference,parts,signal,send,info=>updates.push(info))
+    const request=parts=>requestMurekaStems(reference,parts,signal,localSubmit(send),info=>updates.push(info))
     await assert.rejects(request(['Flute']),/未检出/)
     assert.equal(updates[0].cached,false)
     assert.deepEqual([...updates[0].available].sort(),['Guitar','Vocals'])
@@ -171,7 +177,7 @@ test('One local Mureka request delivers selected WAVs in order, omitting absent 
     assert(!JSON.stringify(status).includes(mockToken))
     assert.equal(separationOptions(status,true).configured,false)
     assert.equal(separationOptions(status,false).provider,'Mureka')
-    const files=await requestMurekaStems(reference,job.instruments,new AbortController().signal,send)
+    const files=await requestMurekaStems(reference,job.instruments,new AbortController().signal,localSubmit(send))
     assert.deepEqual([...files.keys()],['Vocals','Guitar'])
     assert.deepEqual(Buffer.from(await files.get('Guitar').arrayBuffer()),wave())
     assert.deepEqual(Buffer.from(await files.get('Vocals').arrayBuffer()),wave(20,500))
@@ -254,11 +260,11 @@ test('Timeline WAV is converted on the Mac. M4A is submitted directly without an
     const {send,calls}=await setup(t,await zip())
     const signal=new AbortController().signal
     const wav={mimeType:'audio/wav',data:wave().toString('base64')}
-    await requestMurekaStems(wav,['Guitar'],signal,send)
+    await requestMurekaStems(wav,['Guitar'],signal,localSubmit(send))
     const url=JSON.parse(calls[0].body).url
     assert(url.startsWith('data:audio/m4a;base64,'))
     const m4a={mimeType:'audio/mp4',data:url.split(',')[1]}
-    await requestMurekaStems(m4a,['Guitar'],signal,send)
+    await requestMurekaStems(m4a,['Guitar'],signal,localSubmit(send))
     assert.equal(JSON.parse(calls[2].body).url,url)
 })
 

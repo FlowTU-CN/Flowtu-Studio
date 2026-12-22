@@ -25,7 +25,7 @@ const uuid = 'flowtu-studio-independent-1.0'
 // platform gateway, ahead of the static site. Never embed a host or a token.
 function platformApi():Plugin {
   const origin = process.env.STUDIO_API_ORIGIN
-  const prefix = '/api/e/me/studio/'
+  const platform = /^\/api\/e\/(?:me\/(?:studio\/|studio-models(?:\?|$)|references(?:\/|\?|$)|songs\/[\w-]+\/audio(?:\?|$))|lyria-songs\/[\w-]+(?:\?|$))/
   if (origin) {
     const target = new URL(origin)
     const local = ['localhost','127.0.0.1','[::1]'].includes(target.hostname)
@@ -33,12 +33,13 @@ function platformApi():Plugin {
         !(target.protocol === 'https:' || local && target.protocol === 'http:')) {
       throw Error('STUDIO_API_ORIGIN must be a trusted HTTPS origin or a loopback HTTP origin')
     }
-    const proxy = {[prefix]:{target:target.origin, changeOrigin:true, followRedirects:false}}
+    const proxy = {[platform.source]:{target:target.origin, changeOrigin:true, followRedirects:false}}
     return {name:'studio-platform-api', apply:'serve', config:()=>({server:{proxy},preview:{proxy}})}
   }
   // Prevent Vite's SPA fallback from answering API requests with index.html.
   function unavailable(server: {middlewares:import('vite').Connect.Server}) {
-    server.middlewares.use(prefix, (_req,res) => {
+    server.middlewares.use((req,res,next) => {
+      if (!platform.test(req.url ?? '')) return next()
       res.writeHead(503, {'Content-Type':'application/json','Cache-Control':'no-store'})
       res.end(JSON.stringify({error:'未连接平台服务，请检查同源网关或 STUDIO_API_ORIGIN 配置。'}))
     })

@@ -278,3 +278,26 @@
     border-radius:6px;line-height:1.6;user-select:text;cursor:text;white-space:pre-wrap
 }
 .ft-gen .fg-song small:not(:empty) {display:block;color:#ffc48c;padding:0 11px 10px;font-size:11px}
+
+dialog.ft-music-quote {
+    box-sizing:border-box; width:min(410px,calc(100vw - 32px)); max-height:calc(100dvh - 32px);
+    margin:auto; padding:24px; color:#fafafa; background:#202020; border:1px solid #454545;
+    border-radius:14px; box-shadow:0 20px 65px #0009; overflow:auto; overflow-wrap:anywhere;
+    font:14px/1.6 system-ui,sans-serif; text-align:left; white-space:normal
+}
+dialog.ft-music-quote::backdrop {background:#000a}
+.ft-music-quote small {color:#f2af6d;font-size:13px}
+.ft-music-quote h2 {font-size:21px;font-weight:600;margin:5px 0 14px}
+.ft-music-quote strong {display:block;padding:12px;background:#32291f;border-radius:7px;color:#ffbd7b;font-weight:550}
+.ft-music-quote p {margin:12px 0;color:#ededed}
+.ft-music-quote p:last-of-type {color:#bcbcbc;font-size:13px}
+.ft-music-quote footer {display:flex;gap:10px;justify-content:flex-end;margin-top:24px}
+.ft-music-quote button {background:#333;color:#eee;border:0;border-radius:7px;cursor:pointer;font:inherit;padding:8px 16px}
+.ft-music-quote button:last-child {background:#efa154;color:#1a1008;font-weight:600}
+.ft-music-quote button:hover {filter:brightness(1.1)}
+.ft-music-quote button:focus-visible {outline:2px solid #fff;outline-offset:3px}
+.ft-gen .fg-orders {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin:8px 0 12px;padding-bottom:10px;border-bottom:1px solid var(--fg-line)}
+.ft-gen .fg-orders select {background:#292929;min-width:0;border-radius:5px;font-size:12px;padding:6px}
+.ft-gen .fg-orders :is(p,div) {grid-column:1/-1;margin:0}
+.ft-gen .fg-orders :is(p,div):empty {display:none}
+.ft-gen .fg-orders :is(button,a) {display:inline-block;padding:6px 8px;color:var(--fg-a);font-size:13px}

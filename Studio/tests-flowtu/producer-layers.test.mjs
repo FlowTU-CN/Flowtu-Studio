@@ -7,6 +7,7 @@ import {registerHooks} from 'node:module'
 const entry=new URL('../src/flowtu/ProducerLayers.ts',import.meta.url).href
 const calibration=new URL('../src/flowtu/LyriaCalibration.ts',import.meta.url).href
 const imports={
+    './studio-quotes.ts':'export const executeMusicQuote=(...args)=>globalThis.layerSubmit(...args)',
     './StemRecovery':new URL('../src/flowtu/StemRecovery.ts',import.meta.url).href,
     './music-separation':new URL('../src/flowtu/music-separation.ts',import.meta.url).href,
     './generation-audio':"export const readMusicReference=async file=>({mimeType:file.type,data:Buffer.from(await file.arrayBuffer()).toString('base64')})",
@@ -104,11 +105,12 @@ function session(t,duration=1){
             },
             detect:buffer=>{call.detected.push(buffer);return call.voice}
         },
-        fetch:async(path,init)=>{
-            call.requests.push({path,body:JSON.parse(init.body)})
+        layerSubmit:async(provider,body,signal,options)=>{
+            options.check()
+            call.requests.push({provider,body})
             if(call.abort)controller.abort()
             if(call.reject)return Response.json({error:'rejected'},{status:422})
-            if(path.endsWith('/separate')&&JSON.parse(init.body).provider==='Mureka'){
+            if(body.kind==='separate'&&provider==='mureka'){
                 const form=new FormData()
                 form.set('Guitar',new Blob(['wave'],{type:'audio/wav'}),'Guitar.wav')
                 return new Response(form)
@@ -154,8 +156,9 @@ test('A linked Lyria layer receives the selected range and grid, preserving its 
     assert.equal(result.role,'Guitar')
     assert.equal(notes.id,'128')
     assert.equal(call.requests.length,1)
-    const {path,body}=call.requests[0]
-    assert.equal(path,'/api/flowtu/music/stem')
+    const {provider,body}=call.requests[0]
+    assert.equal(provider,'lyria')
+    assert.equal(body.kind,'stem')
     assert.equal(body.provider,'Lyria')
     assert.equal(body.duration,1)
     assert.deepEqual(body.layerRange,{offset:0,length:1})
@@ -325,7 +328,7 @@ test('No vocal recording is sent to Lyria or Suno. Abort between submission and 
     assert.equal(call.requests.length,1)
     call.abort=true
     await assert.rejects(run({cloud}),{name:'AbortError'})
-    assert.deepEqual(call.requests.map(r=>r.path),['/api/flowtu/music/stem','/api/flowtu/music/stem'])
+    assert.deepEqual(call.requests.map(r=>r.body.kind),['stem','stem'])
     assert.ok(call.requests.every(r=>!r.body.reference))
     assert.ok(call.requests.every(r=>!r.body.layerRange))
     assert.match(call.requests[0].body.prompt,/Isolated Guitar only/)

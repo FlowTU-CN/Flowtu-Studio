@@ -465,7 +465,7 @@ test('FlowTU bar previews billing on input and respects switching models and aud
     assert.match(caption('cost'),/上传/)
     bar.target(true,true,true)
     assert.equal(caption('send'),'创建')
-    assert.match(caption('cost'),/哼唱成歌.*Mureka.*另计费/)
+    assert.match(caption('cost'),/哼唱成歌.*Mureka.*单首报价/)
     prompt('把哼唱做成一首完整歌曲 歌词：雨停了')
     assert.match(caption('cost'),/上传选区和歌词/)
     prompt('把哼唱转成 MIDI')
