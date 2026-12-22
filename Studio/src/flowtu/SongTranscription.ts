@@ -1,3 +1,4 @@
+import {studioFetch, studioRoutes, readStudioJson, StudioSessionError} from './studio-api.ts'
 import type {StudioService} from '../service/StudioService'
 import type {SimpleSelection} from './simple-types'
 import {selectedReference} from './WorkbenchAudio'
@@ -51,8 +52,8 @@ function* parts(samples: Float32Array) {
 export async function transcribeSong(service: StudioService, area: SimpleSelection, file: Blob | undefined,
                                      signal: AbortSignal): Promise<Analysis> {
     signal.throwIfAborted()
-    if (typeof location !== 'undefined' && !['127.0.0.1','localhost','[::1]'].includes(location.hostname))
-        throw Error('请在本机 Studio 中使用音频识别。')
+    if (typeof location !== 'undefined' && location.protocol !== 'https:' && !['127.0.0.1','localhost','[::1]'].includes(location.hostname))
+        throw Error('请通过 HTTPS 打开 Studio 后使用音频识别。')
     const selected = {...area}
     const source = file ?? await selectedReference(service, selected, true, signal)
     signal.throwIfAborted()
@@ -73,19 +74,20 @@ export async function transcribeSong(service: StudioService, area: SimpleSelecti
     for (const clip of parts(samples)) {
         signal.throwIfAborted()
         const timeout = AbortSignal.timeout(100000)
-        const response = await fetch('/api/flowtu/agent/song-transcription', {
-            method:'POST', mode:'same-origin', credentials:'same-origin', redirect:'error',
+        const response = await studioFetch(studioRoutes['agent/song-transcription'], {
+            method:'POST',
             headers:{'content-type':'audio/wav', 'x-flowtu-action':'transcribe-song'},
             body:wavBytes([clip], rate), signal:AbortSignal.any([signal, timeout])
-        }).catch(() => {
+        }).catch(error => {
             signal.throwIfAborted()
-            throw Error(timeout.aborted ? '模型响应超时，请检查用量后再试。' : '音频识别暂不可用，请检查本机服务。')
+            if (error instanceof StudioSessionError) throw error
+            throw Error(timeout.aborted ? '模型响应超时，请检查用量后再试。' : '音频识别暂不可用，请稍后重试。')
         })
         sent = true
-        const data = await response.json().catch(() => undefined)
+        const data = await readStudioJson(response)
         signal.throwIfAborted()
         if (!response.ok || data?.origin !== 'analysis')
-            throw Error(typeof data?.error === 'string' ? data.error : '音频识别暂不可用，请检查本机服务。')
+            throw Error(typeof data?.error === 'string' ? data.error : '音频识别暂不可用，请稍后重试。')
         if (typeof data.lyrics === 'string' && data.lyrics.trim()) lyrics.push(data.lyrics.trim())
         if (typeof data.prompt === 'string' && data.prompt.trim()) styles.add(data.prompt.trim())
     }

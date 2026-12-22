@@ -137,7 +137,8 @@ function browser(t,channels,replies){
         }
     }
     globalThis.fetch=async(path,opts)=>{
-        assert.equal(path,url)
+        assert.equal(path,'/api/e/me/studio/song-transcriptions')
+        assert.equal(opts.credentials,'same-origin')
         assert.deepEqual(opts.headers,headers)
         assert.equal(opts.redirect,'error')
         assert.equal(opts.mode,'same-origin')
@@ -185,4 +186,17 @@ test('local silence and cancellation cannot upload another part or publish parti
     await assert.rejects(transcribeSong({},selection,undefined,control.signal),{name:'AbortError'})
     assert.equal(sent.length,1)
     assert.equal(rendered.length,0)
+})
+
+test('a remote HTTPS session can transcribe, but an expired login stops before the next part',async t=>{
+    const saved=globalThis.location
+    globalThis.location=new URL('https://studio.example.test/create')
+    t.after(()=>{if(saved===undefined)delete globalThis.location;else globalThis.location=saved})
+    const signal=new AbortController().signal
+    const {sent}=browser(t,[new Float32Array(90*24000).fill(.12)],()=>new Response('login',{status:401}))
+    await assert.rejects(transcribeSong({},selection,new Blob(['clip']),signal),/登录/)
+    assert.equal(sent.length,1)
+    globalThis.location=new URL('http://studio.example.test/create')
+    await assert.rejects(transcribeSong({},selection,new Blob(['clip']),signal),/HTTPS/)
+    assert.equal(sent.length,1)
 })

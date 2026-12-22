@@ -1,3 +1,4 @@
+import {studioFetch, studioRoutes, readStudioJson, StudioApiError} from './studio-api.ts'
 import {wait} from './StudioVideoCues'
 import type {PictureSource} from './StudioFilmstrip'
 import {studioLanguage} from './studio-language'
@@ -107,14 +108,16 @@ export async function analyzeFilm(source:FilmSource,area:Span,fps:number,signal:
         const sound=await soundtrack(source.file,start,duration,signal)
         signal.throwIfAborted()
         const prior=parts.at(-1)
-        const response=await fetch('/api/flowtu/agent/video-brief',{
-            method:'POST',redirect:'error',signal,headers:{'Content-Type':'application/json','x-flowtu-action':'video-brief'},
+        const response=await studioFetch(studioRoutes['agent/video-brief'],{
+            method:'POST',signal,headers:{'Content-Type':'application/json','x-flowtu-action':'video-brief'},
             body:JSON.stringify({frames,...sound,language,duration,fps,sourceFps:source.fps?Number(source.fps):undefined,
                 variable:!!source.variable,part:i+1,total,previous:prior?[prior.arc,prior.cues.at(-1)?.music].join(' ').slice(0,900):''})
         })
-        const value=await response.json()
-        if(!response.ok)throw Error(value.error==='key'?'Check your GPT key':response.status===409?'Video analysis in progress':
-            response.status===429?'Model rate limit reached':'Video analysis failed')
+        const value=await readStudioJson(response)
+        if(!response.ok)throw new StudioApiError(value.error==='key'?'Check your GPT key':
+            typeof value.error==='string'&&value.error?value.error:
+            response.status===409?'Video analysis in progress':response.status===429?'Model rate limit reached':'Video analysis failed')
+        if(!Array.isArray(value.cues)||!Array.isArray(value.speech?.lines))throw Error('Video analysis failed')
         const result:FilmAnalysis=value
         for(const cue of [...result.cues,...result.speech.lines]){cue.start+=from;cue.end+=from}
         parts.push(result)

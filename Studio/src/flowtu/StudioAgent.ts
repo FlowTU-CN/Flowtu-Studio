@@ -1,3 +1,4 @@
+import {requestAssistant} from './studio-api.ts'
 import {freeSongPrompt} from './FreeSong'
 import type {Project} from '@opendaw/studio-core'
 import {AudioRegionBoxAdapter} from '@opendaw/studio-adapters'
@@ -444,9 +445,9 @@ export function createStudioAgent(service:StudioService,api:API){
                     models.preferForDraft('flowtu')
                 }else if(provider!=='auto')models.preferForDraft(provider)
                 guard.check()
-                release()
-                if(input===musicInput)creation.choose(kind,requestedParts(text))
-                await createAudio(p,kind,text,input)
+                // A planner suggestion can populate a draft, never submit paid audio.
+                release();dismissMenus()
+                await api.settings(kind,text,specialTask(kind)?[]:requestedParts(text))
                 return 'done'
             }
             if(intent.kind==='analysis'){
@@ -459,12 +460,12 @@ export function createStudioAgent(service:StudioService,api:API){
             }
             announce()
             if(intent.kind==='advice'){
-                const r=await fetch('/api/flowtu/agent',{method:'POST',headers:{'Content-Type':'application/json'},signal,
-                    body:JSON.stringify({provider:'gpt',mode:'chat',prompt:text,history:recent.map(({role,content})=>({role,content})),
-                        context:{channels:mixSnapshot(p,origin.trackId).map(m=>m.wire),key:api.key(),duration:origin.end-origin.start}})})
-                const answer=await r.json()
+                const answer=await requestAssistant<Plan>({
+                    provider:'gpt',mode:'chat',prompt:text,history:recent.map(({role,content})=>({role,content})),
+                    context:{channels:mixSnapshot(p,origin.trackId).map(m=>m.wire),key:api.key(),duration:origin.end-origin.start}
+                },signal,'chat')
                 guard.check()
-                if(!r.ok||answer.kind!=='chat')throw Error(answer.error||'未收到建议。')
+                if(answer.kind!=='chat')throw Error('未收到建议。')
                 say('assistant',answer.message);showReply()
                 return 'done'
             }
@@ -657,12 +658,11 @@ export function createStudioAgent(service:StudioService,api:API){
                 const limit=beats>0?'Fixed selection: '+Number(beats.toFixed(5))+
                     ' quarter beats. Beat 0 is its start. Keep both boundaries even if text or history suggests another length. ':''
                 const prompt=text+(harmony?'\n[Selection] '+limit+scoreContext(harmony,false,!!target):'')
-                const response=await fetch('/api/flowtu/agent',{method:'POST',headers:{'Content-Type':'application/json'},
-                    body:JSON.stringify({provider,prompt:prompt+(target?.guide(4000-prompt.length)??''),mode:tools?'tools':mixing?'mix':inspect?'chat':midi?'midi':wantAudio?'lyria':'auto',context,history:previous}),
-                    signal:task.signal})
-                const data=await response.json()
-                if(!response.ok)throw Error(data.error||'模型连接失败')
-                model=data as Plan
+                model=await requestAssistant<Plan>({
+                    provider,prompt:prompt+(target?.guide(4000-prompt.length)??''),
+                    mode:tools?'tools':mixing?'mix':inspect?'chat':midi?'midi':wantAudio?'lyria':'auto',
+                    context,history:previous
+                },task.signal,'chat')
                 if(p!==project || task.signal.aborted || !service.hasProfile || service.project!==p || !api.canEdit() || api.recording())return
             }
             if(!mixing)guard.check()

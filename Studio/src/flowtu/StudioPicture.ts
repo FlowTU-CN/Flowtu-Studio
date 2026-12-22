@@ -1,3 +1,4 @@
+import {StudioApiError} from './studio-api.ts'
 import {glyph} from './WorkbenchShell'
 import {caption} from './workbench-copy'
 import {formatTimelineTime,getFrameRate,FRAME_RATES,selectFrameRate} from './time-format'
@@ -259,7 +260,8 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
             input.scrollTop=0
             api.tell(caption(parts.some(p=>p.speech.status==='unavailable')?'Dialogue unavailable':'Music and SFX prompts ready'))
         }catch(error){
-            if(!job.signal.aborted)api.tell(caption(error instanceof Error&&/^(Check your GPT key|Video analysis in progress|Model rate limit reached|Cannot read video)$/.test(error.message)?error.message:'Video analysis failed'))
+            if(!job.signal.aborted)api.tell(caption(error instanceof StudioApiError||
+                error instanceof Error&&error.message==='Cannot read video'?error.message:'Video analysis failed'))
         }finally{if(task===job){task=undefined;inspecting=false;render()}}
     }
     async function submit(){

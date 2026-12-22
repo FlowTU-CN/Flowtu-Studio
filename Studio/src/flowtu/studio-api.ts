@@ -22,7 +22,8 @@ export function templatePath(id:string, file?:TemplateFile) {
 }
 
 export const sessionMessage = '请先登录 FlowTU，或在登录过期后重新登录。'
-export class StudioSessionError extends Error {
+export class StudioApiError extends Error {}
+export class StudioSessionError extends StudioApiError {
     constructor() { super(sessionMessage) }
 }
 
@@ -38,15 +39,25 @@ export async function studioFetch(path:string, init:RequestInit = {}):Promise<Re
 
 export async function readStudioJson(response:Response) {
     const invalid = '平台接口响应异常（HTTP ' + response.status + '），请检查登录状态或网关配置。'
-    if (!response.headers.get('content-type')?.toLowerCase().includes('application/json')) throw Error(invalid)
+    if (!response.headers.get('content-type')?.toLowerCase().includes('application/json')) throw new StudioApiError(invalid)
     const data = await response.json().catch(() => null)
-    if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error(invalid)
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new StudioApiError(invalid)
     return data
 }
 
 export async function studioJson<T>(path:string, init?:RequestInit):Promise<T> {
     const response = await studioFetch(path, init)
     const data = await readStudioJson(response)
-    if (!response.ok) throw Error(typeof data.error === 'string' && data.error || '平台请求失败（HTTP ' + response.status + '）。')
+    if (!response.ok) throw new StudioApiError(typeof data.error === 'string' && data.error || '平台请求失败（HTTP ' + response.status + '）。')
     return data as T
+}
+
+// Both protocols share a URL. The vendor media type selects the producer
+// (intent, plan, review and final) rather than a regular assistant response.
+export function requestAssistant<T>(data:object, signal:AbortSignal, protocol:'chat'|'producer'):Promise<T> {
+    signal.throwIfAborted()
+    const type = protocol === 'producer' ? 'application/vnd.flowtu.producer+json' : 'application/json'
+    return studioJson<T>(studioRoutes.agent, {
+        method:'POST', signal, headers:{'Content-Type':type}, body:JSON.stringify(data)
+    })
 }

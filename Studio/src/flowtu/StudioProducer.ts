@@ -1,3 +1,4 @@
+import {requestAssistant} from './studio-api.ts'
 import type {StudioService} from '../service/StudioService'
 import type {Project} from '@opendaw/studio-core'
 import type {SimpleSelection} from './simple-types'
@@ -28,12 +29,7 @@ type Options={
     binding?:Recalled,history:string,key:string,ready:(id:Music)=>boolean,music:Music
 }
 async function ask<T>(data:object,signal:AbortSignal):Promise<T>{
-    signal.throwIfAborted()
-    const r=await fetch('/api/flowtu/agent',{method:'POST',headers:{'Content-Type':'application/vnd.flowtu.producer+json'},
-        body:JSON.stringify(data),signal,mode:'same-origin',redirect:'error'})
-    const reply=await r.json().catch(()=>null)
-    if(!r.ok||!reply)throw Error(reply?.error||'没有收到制作方案。')
-    return reply
+    return requestAssistant<T>(data,signal,'producer')
 }
 const readonly=/只听|只分析|只评价|不要(?:改(?:动)?(?:任何|工程|了|[。！ ，,]|$)|操作|调整(?:任何|工程|了|[。！ ，,]|$)|动工程|执行|生成(?:任何|了|[。！ ，,]|$))|(?:先|暂时)?别(?:改(?:动)?(?:任何|工程|了|[。！ ，,]|$)|动了|操作|执行|生成(?:任何|了|[。！ ，,]|$))|仅(?:试听|分析)|先别动[。！ ，,]*$|假如|如果.*(?:会|怎样)|\b(?:don't (?:change|edit|modify) anything|listen only|just listen|what if|no edits|do not edit)\b/i
 const preserve=/不(?:要)?(?:改|动|碰).*人声|保留.*(?:人声|主唱)|\b(?:protect|preserve|untouched|do not touch)\b.*(?:voice|vox|vocal)/i
@@ -130,6 +126,11 @@ export async function runProducer(service:StudioService,origin:SimpleSelection,r
         },
         decide:async payload=>{
             const decision=await ask<Decision>(payload,signal)
+            // The assistant has no authority to confirm a paid generation.
+            if(decision.cloud&&(decision.action==='apply'||decision.action==='revise')){
+                if(!tools.includes(decision.cloud.tool))throw Error('未启用此生成工具。')
+                throw Error('制作方案包含付费音乐任务，请在音乐工作台中确认。未提交生成。')
+            }
             if(binding&&(decision.action==='apply'||decision.action==='revise')){
                 if(decision.midi||decision.cloud)throw Error('操作与授权范围不符。')
                 checkReference(binding,decision.steps)
