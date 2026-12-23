@@ -1,4 +1,5 @@
 const symbols={
+    back:'M20 12H4m7-7-7 7 7 7',
     movie:'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM2 9h20M6 4l3 5M13 4l3 5m-6 3v5l5-2.5Z',
     dialogue:'M4 4h16a1.5 1.5 0 0 1 1.5 1.5V15a1.5 1.5 0 0 1-1.5 1.5h-8L6 21v-4.5H4A1.5 1.5 0 0 1 2.5 15V5.5A1.5 1.5 0 0 1 4 4ZM7 9.5v1.4M10.3 7v6.4M13.7 8v4.4M17 9v2.4',
     gearStudio:'M10 3h4l.8 2.5 2 .9 2.5-.7 2 3.5-1.8 1.9v2l1.8 1.9-2 3.5-2.5-.7-2 .9L14 21h-4l-.8-2.5-2-.9-2.5.7-2-3.5 1.8-1.9v-2L2.7 9l2-3.5 2.5.7 2-.9ZM15.2 12a3.2 3.2 0 1 1-6.4 0 3.2 3.2 0 0 1 6.4 0',
@@ -84,6 +85,7 @@ export const workspace=`
         ${b('settings','服务与设置','gearStudio')}
     </nav>
     <div class="fs-bar">
+        ${b('portal','返回主站','back')}
         <div class="wb-project"><button class="ft-logo" data-do="mode" type="button" aria-label="FlowTU Studio · 菜单" title="FlowTU Studio · 菜单"><img src="${(import.meta.env?.BASE_URL ?? '/')}flowtu-wordmark.png?v=26f" alt="FlowTU" draggable="false"></button>${b('project','工程菜单','down')}<div><input class="fs-name" maxlength="100" aria-label="工程名称" title="点击重命名工程"><div class="wb-length"></div></div></div>
         <div class="fs-transport">${b('start','回到开头','prev')}${b('play','播放或暂停 · 空格','play')}${b('rec','麦克风录音')}${b('loop','循环选区或全曲','loop')}</div>
         <div class="wb-time"><output class="wb-bars">001 01</output><i></i><output class="fs-clock">00:00:00.00</output></div>

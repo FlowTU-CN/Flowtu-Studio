@@ -1,6 +1,9 @@
 /* Keep the marks at their intrinsic aspect ratios. Animate translucent layers, never the waveform. */
 .ft-simple .wb-nav {grid-row:2/3;padding-top:9px}
-.ft-simple .fs-bar {grid-column:1/-1;padding-left:15px}
+.ft-simple .fs-bar {grid-column:1/-1;padding-left:8px}
+.ft-simple .fs-bar [data-do=portal] {width:32px;height:32px;padding:0;margin-right:6px;color:#c7c7c9}
+.ft-simple .fs-bar [data-do=portal] .wb-back {width:19px;height:19px;stroke-width:1.8}
+.ft-simple .fs-bar [data-do=portal]:focus-visible {outline:2px solid var(--a);outline-offset:-2px}
 .ft-simple .fs-bar .wb-project {width:257px;min-width:195px;gap:0}
 .ft-simple .fs-bar .ft-logo {padding:0 1px;border-radius:5px}
 .ft-simple .fs-bar .ft-logo img {width:106px;height:auto;display:block}
@@ -9,16 +12,6 @@
 .ft-simple .fs-bar .wb-project [data-do=project] svg {display:block}
 .ft-simple .wb-rail [data-do=agent] img {width:20px;height:auto;display:block;opacity:.87}
 .ft-simple .wb-rail [data-do=agent]:hover img {opacity:1;filter:drop-shadow(0 0 5px #ffb86180)}
-@media (max-width:1169px) {
-  .ft-simple .fs-bar .wb-project {width:225px;min-width:178px}
-  .ft-simple .fs-bar .ft-logo img {width:88px}
-}
-@media(max-width:610px) {
-  .ft-simple .fs-bar {padding-left:8px}
-  .ft-simple .fs-bar .wb-project {min-width:88px;width:88px}
-  .ft-simple .fs-bar .ft-logo img {width:64px}
-  .ft-simple .fs-bar .wb-project [data-do=project] {margin:0;padding-inline:2px 4px;border:none}
-}
 .ft-simple .ft-st-pulse span::before {
   content:"";position:absolute;z-index:-1;inset:-8px;border-radius:50%;pointer-events:none;
   background:radial-gradient(closest-side,#fff5da 2%,#ffa35a86 52%,#fd8a381c 80%,transparent);opacity:.65
@@ -50,7 +43,51 @@
 .ft-simple .ft-settings-brand,.ft-simple .fa-top strong {display:flex;align-items:center;gap:9px}
 .ft-simple .ft-inline-logo {height:16px;width:auto;display:block}
 .ft-simple .ft-settings-brand .ft-inline-logo {height:19px}
-@media(min-width:1170px) and (max-width:1240px) {
-    .ft-simple .fs-bar .ft-logo img {width:93px}
-    .ft-simple .fs-bar .wb-project [data-do=project] {margin-right:8px}
+/* Leave room for the portal button without moving transport actions off screen. */
+@media (max-width:1660px) {
+  .ft-simple .fs-bar .wb-actions button:is([data-do=picture],[data-do=mix]) {width:34px;padding-inline:0}
+  .ft-simple .fs-bar .wb-actions button:is([data-do=picture],[data-do=mix]) span {display:none}
+}
+@media (max-width:1460px) {
+  .ft-simple .fs-bar .wb-actions button:is([data-do=share],[data-do=collaborate]) {width:34px;padding-inline:0}
+  .ft-simple .fs-bar .wb-actions button:is([data-do=share],[data-do=collaborate]) span {display:none}
+  .ft-simple .fs-bar .wb-actions {padding-left:0}
+  .ft-simple .fs-bar .fs-transport {margin-right:3px}
+  .ft-simple .fs-bar .wb-time {padding-inline:6px}
+}
+@media (max-width:1300px) {
+  .ft-simple .fs-bar .wb-project {min-width:158px}
+  .ft-simple .fs-bar .ft-logo img {width:80px}
+  .ft-simple .fs-bar .wb-project [data-do=project] {margin-right:5px}
+  .ft-simple .fs-bar .wb-center {padding-left:5px;gap:4px}
+  .ft-simple .fs-bar .fs-transport button {width:32px}
+  .ft-simple .fs-bar .wb-actions button[data-do] {margin-inline:1px}
+}
+@media (max-width:1169px) {
+  .ft-simple .fs-bar [data-do=portal] {margin-right:3px}
+  .ft-simple .fs-bar .wb-project {width:225px}
+  .ft-simple .fs-bar .wb-actions button[data-do] {width:28px;min-width:28px;padding-inline:0;margin:0}
+  .ft-simple .fs-bar .wb-project {min-width:142px}
+  .ft-simple .fs-bar .ft-logo img {width:70px}
+  .ft-simple .fs-bar .wb-time {font-size:14px;padding-inline:2px}
+  .ft-simple .fs-bar .fs-transport button {width:29px}
+}
+@media (min-width:846px) and (max-width:990px) {
+  .ft-simple .fs-bar .wb-center [data-do=song-settings] {min-width:120px;padding-inline:4px}
+}
+@media (max-width:650px) {
+  .ft-simple .fs-bar {padding-left:4px}
+  .ft-simple .fs-bar [data-do=portal] {width:30px;margin-right:1px}
+  .ft-simple .fs-bar .wb-project {width:88px;min-width:88px}
+  .ft-simple .fs-bar .wb-project>div {display:none}
+  .ft-simple .fs-bar .ft-logo img {width:64px}
+  .ft-simple .fs-bar .wb-project [data-do=project] {margin:0;padding-inline:2px 4px;border:none}
+}
+@media (max-width:475px) {
+  .ft-simple .fs-bar .wb-time {display:none}
+}
+@media (max-width:360px) {
+  .ft-simple .fs-bar {gap:1px;padding-inline:2px}
+  .ft-simple .fs-bar .ft-logo img {width:50px}
+  .ft-simple .fs-bar .wb-project {width:74px;min-width:74px}
 }

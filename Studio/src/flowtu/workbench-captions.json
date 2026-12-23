@@ -1,4 +1,5 @@
 {
+    "返回主站": ["Back to FlowTU","返回主站","Volver a FlowTU","Voltar ao FlowTU","FlowTU に戻る","FlowTU로 돌아가기"],
     "时长 %1": ["Duration %1","时长 %1","Duración %1","Duração %1","長さ %1","길이 %1"],
     "范围内有 %1 条音频轨和 %2 条 MIDI 轨，共 %3 个片段。": ["In range · %1 audio tracks, %2 MIDI tracks, %3 clips","范围内有 %1 条音频轨和 %2 条 MIDI 轨，共 %3 个片段。","En el intervalo · %1 pistas de audio, %2 pistas MIDI y %3 clips","No intervalo · %1 faixas de áudio, %2 faixas MIDI e %3 clipes","範囲内のオーディオトラック %1、MIDI トラック %2、クリップ合計 %3","범위 내 오디오 트랙 %1개, MIDI 트랙 %2개, 클립 총 %3개"],
     "模型窗口进度": ["Model window progress","模型窗口进度","Progreso de las ventanas del modelo","Progresso das janelas do modelo","モデルウィンドウの進捗","모델 윈도 진행률"],
