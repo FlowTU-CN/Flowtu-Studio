@@ -797,5 +797,6 @@ export function createStudioAgent(service:StudioService,api:API){
     }
     window.addEventListener('pointerdown',e=>{if(!element.contains(e.target as Node)&&!box.contains(e.target as Node))dismissMenus()},{capture:true,signal:controller.signal})
     return {element,box,setChat,get needsMusicChoice(){return models.needsChoice},chooseMusic:models.chooseMusic,openModels:()=>models.open(),abort:()=>{job?.abort()},show,preset,refresh,transcribe,
+        get working(){return !!job},
         dispose(){clearAudition();controller.abort();job?.abort();box.remove();element.remove()}}
 }

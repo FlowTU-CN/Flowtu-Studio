@@ -348,6 +348,6 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
     }
     const unsubscribe=subscribeTimeSettings(()=>{if(source)render()})
     signal.addEventListener('abort',()=>{unsubscribe();task?.abort();dialog.remove();panel.remove()},{once:true})
-    return {refresh,tick,toggle,reset,analyze,cancel:()=>task?.abort(),get open(){return visible},
+    return {refresh,tick,toggle,reset,analyze,cancel:()=>task?.abort(),get open(){return visible},get working(){return !!task},
         detached(on:boolean){visible=on||!!api.picture();render();api.changed()}}
 }

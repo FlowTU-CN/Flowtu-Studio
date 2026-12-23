@@ -1,4 +1,5 @@
 import {createProjectAutosave, type AutosaveState} from './flowtu/ProjectAutosave'
+import {portalTarget,returnToPortal} from './flowtu/portal-navigation'
 import {Files} from '@opendaw/lib-dom'
 import {chooseFileDestination, saveCancelled, saveNativeFile} from './flowtu/file-destination'
 import {seekTimeline, timelinePosition} from './flowtu/timeline-seek'
@@ -29,7 +30,7 @@ import {Option, Progress, UUID} from '@opendaw/lib-std'
 import {PPQN} from '@opendaw/lib-dsp'
 import {AnimationFrame, Browser} from '@opendaw/lib-dom'
 import {Surface} from './ui/surface/Surface'
-import {chooseSavedProject, chooseProjectLocation, type SaveLocation, chooseConflictCopy, rememberOpenedProject, type LibraryChoice} from './flowtu/ProjectLibraryDialog'
+import {chooseSavedProject, chooseProjectLocation, type SaveLocation, chooseConflictCopy, choosePortalReturn, rememberOpenedProject, type LibraryChoice} from './flowtu/ProjectLibraryDialog'
 import {decodeProjectArchive, encodeProjectArchive, type SavedProjectTitle} from './flowtu/project-archive'
 import {installLyriaAssets} from './flowtu/lyria-portable'
 import {restoreCalibrationLinks} from './flowtu/LyriaCalibration'
@@ -53,7 +54,10 @@ export function installFlowtu(service: StudioService) {
     const settings=document.createElement('div')
     const disposeSettings=installStudioSettings(settings)
     const gestures=installTrackpadZoom(service)
-    let videoFile: File | undefined, videoUrl = '', offset = 0, busy = false
+    let videoFile: File | undefined, videoUrl = '', offset = 0
+    type FileTask='project'|'save'|'export'
+    let busy:{kind:FileTask,done:Promise<void>}|undefined
+    let returning=false
     let videoSource: VideoSourceInfo | undefined
     let videoRevision = 0, cancelVideoLoad: (() => void) | undefined
     let pendingPlay: HTMLVideoElement | undefined
@@ -107,15 +111,16 @@ export function installFlowtu(service: StudioService) {
         if (!videoFile || video.readyState < 1) {tell('Import a reference video first.'); return}
         if (videoWindow.open()) tell('Video opened in a separate window · Drag it to your other display.')
     }
-    const run = async (action: () => Promise<void>, flush = false) => {
-        if (busy) return
+    const run = (action: () => Promise<void>, flush = false, kind:FileTask='project') => {
+        if (busy) return Promise.resolve()
         if (flush) autosave.poll(true)
-        busy = true
-        try {
+        const done=Promise.resolve().then(async()=>{
             if (autosave.active) await autosave.active
             await action()
-        } catch (error) {console.error(error); tell(`Unable to complete: ${error instanceof Error ? error.message : String(error)}`)}
-        finally {busy = false}
+        }).catch(error=>{console.error(error); tell(`Unable to complete: ${error instanceof Error ? error.message : String(error)}`)})
+            .finally(()=>{busy=undefined})
+        busy={kind,done}
+        return done
     }
     const chooseFiles = (accept: string, multiple: boolean, submit: (files: File[]) => void) => {
         const input = document.createElement('input')
@@ -338,12 +343,13 @@ export function installFlowtu(service: StudioService) {
         editSubscription = service.project.editing.subscribe(touch)
         coverSubscription = service.profile.subscribeCover(touch)
     }
+    const draftRevision = () => service.hasProfile && (drafted || dirty()) ?
+        editRevision + '/' + videoRevision + '/' + stateStamp() : undefined
     const autosave = createProjectAutosave({
         // Keep the manual undo checkpoint intact. Even undoing to it after a draft was
         // written must replace that draft with the user's latest arrangement.
-        revision: () => service.hasProfile && (drafted || dirty()) ?
-            editRevision + '/' + videoRevision + '/' + stateStamp() : undefined,
-        available: () => !busy && service.hasProfile && !!workbench?.canAutosave(),
+        revision: draftRevision,
+        available: () => (!busy || returning && busy.kind==='export') && service.hasProfile && !!workbench?.canAutosave(),
         status: showAutosave,
         failed: error => {
             console.warn('Device autosave failed', error)
@@ -367,7 +373,54 @@ export function installFlowtu(service: StudioService) {
             return true
         }
     })
-    const atRisk = () => (drafted || dirty()) && !autosave.covered()
+    let approvedExit:{profile:ProjectProfile,revision:string|undefined}|undefined
+    const atRisk = () => (drafted || dirty()) && !autosave.covered() &&
+        !(approvedExit && service.hasProfile && approvedExit.profile===service.profile && approvedExit.revision===draftRevision())
+    async function backToPortal(){
+        const studio=workbench
+        if(returning||!studio||!service.hasProfile)return
+        const destination=portalTarget(location.origin,import.meta.env.DEV,import.meta.env.VITE_FLOWTU_PORTAL_URL)
+        if(!destination){tell(caption('请先配置本地主站地址 VITE_FLOWTU_PORTAL_URL。'));return}
+        const profile=service.profile
+        returning=true
+        studio.portalPending(true)
+        try{
+            await returnToPortal({
+                state(){
+                    if(!service.hasProfile||service.profile!==profile||studio!==workbench)
+                        throw Error('工程已变化，请重新确认。')
+                    const state=studio.portalState()
+                    return {...state,blocked:state.blocked||busy?.kind==='project',working:state.working||busy?.kind==='export'}
+                },
+                saving:()=>busy?.kind==='save'?busy.done:undefined,
+                revisionAtRisk:()=>atRisk()?draftRevision():undefined,
+                async saveDraft(){
+                    // A previous snapshot may still be encoding an older edit.
+                    if(autosave.active){
+                        await autosave.active
+                        if(indicator==='error'||!service.hasProfile||service.profile!==profile)return
+                    }
+                    autosave.poll(true)
+                    await autosave.active
+                },
+                ask:choosePortalReturn,
+                navigate(allowUnsaved){
+                    // Scope explicit discard / viewer approval to this exact
+                    // revision and navigation. Other unloads retain the guard.
+                    if(allowUnsaved){
+                        approvedExit={profile,revision:draftRevision()}
+                        window.setTimeout(()=>{approvedExit=undefined},0)
+                    }
+                    location.assign(destination)
+                }
+            })
+        }catch(error){
+            tell(caption(error instanceof Error?error.message:'请等待当前操作完成后再返回主站。'))
+        }finally{
+            returning=false
+            studio.portalPending(false)
+        }
+    }
     async function saveProject(copy = false) {
         if (!service.hasProfile) throw new Error('Create a project first.')
         if (!workbench?.canSave()) return
@@ -538,8 +591,8 @@ export function installFlowtu(service: StudioService) {
         projectStatus(tr('Project copy exported.'))
     }
     service.projectProfileService.workspaceFiles = {
-        save: copy => run(() => saveProject(copy)), open: () => run(browseProjects, true),
-        importFile: importProjectFile, exportFile: () => run(exportProjectCopy), dirty: atRisk
+        save: copy => run(() => saveProject(copy),false,'save'), open: () => run(browseProjects, true),
+        importFile: importProjectFile, exportFile: () => run(exportProjectCopy,false,'export'), dirty: atRisk
     }
     const importSelectedVideo = async (file: File) => {
         const options = await chooseVideoImportOptions(file)
@@ -608,12 +661,14 @@ export function installFlowtu(service: StudioService) {
     })
     function trigger(action:string){
         switch(action){
-            case 'save':void run(saveProject);break
-            case 'save-copy':void run(()=>saveProject(true));break
+            case 'portal':void backToPortal();break
+            case 'save':void run(saveProject,false,'save');break
+            case 'save-copy':void run(()=>saveProject(true),false,'save');break
             case 'open':void run(browseProjects, true);break
             case 'import-project':importProjectFile();break
-            case 'export-project':void run(exportProjectCopy);break
-            case 'wav':void run(()=>service.exportMixdown());break
+            case 'export-project':void run(exportProjectCopy,false,'export');break
+            case 'wav':void run(()=>service.exportMixdown(),false,'export');break
+            case 'stems':void run(()=>service.exportStems(),false,'export');break
             case 'keyboard-settings':settings.querySelector('button')?.click();break
             default:tell('当前操作不可用。')
         }

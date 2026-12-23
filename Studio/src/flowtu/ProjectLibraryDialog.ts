@@ -3,6 +3,7 @@ import {chooseFileDestination, type FileDestination} from './file-destination'
 import {ProjectStorage} from '@opendaw/studio-core'
 import {tr} from './studio-language'
 import {caption} from './workbench-copy'
+import type {PortalChoice,PortalPrompt} from './portal-navigation'
 import {accountOwner, cloudLibrary, guestOwner, listDeviceProjects, type CloudProject, type LibraryStatus, type ProjectEntry} from './project-library'
 
 export type LibraryChoice = {kind: 'local'; entry: ProjectEntry} |
@@ -22,6 +23,38 @@ function modal(title: string) {
     header.append(heading,close); dialog.append(header); document.body.append(dialog)
     dialog.addEventListener('keydown', event => event.stopPropagation())
     return dialog
+}
+const portalMessages:Record<PortalPrompt,string>={
+    tasks:'生成或导出任务尚未完成。返回主站可能中断任务，服务端任务可能继续计费。',
+    owner:'你是主持人。返回主站将结束所有成员的协作。',
+    member:'返回主站将退出当前协作。',
+    failed:'无法将最新修改保存到本机。放弃修改后，未保存的内容将丢失。'
+}
+export function choosePortalReturn(prompt:PortalPrompt):Promise<PortalChoice>{
+    const dialog=modal(caption('返回主站'))
+    dialog.dataset.portal=prompt
+    const footer=el('footer')
+    const action=(label:string,value:PortalChoice)=>{
+        const button=el('button',label)
+        button.type='button'
+        button.onclick=()=>dialog.close(value)
+        footer.append(button)
+        return button
+    }
+    const cancel=action(tr('Cancel'),'cancel')
+    if(prompt==='failed'){
+        action(caption('放弃修改并返回'),'discard')
+        action(caption('重试保存'),'retry')
+    }else action(caption(prompt==='owner'?'结束协作并返回':prompt==='member'?'退出协作并返回':'继续返回'),'continue')
+    dialog.append(el('p',caption(portalMessages[prompt])),footer)
+    return new Promise(resolve=>{
+        dialog.onclose=()=>{
+            dialog.remove()
+            resolve((dialog.returnValue||'cancel') as PortalChoice)
+        }
+        dialog.showModal()
+        cancel.focus()
+    })
 }
 export type SaveLocation = 'device' | 'cloud' | 'file'
 type SaveChoice = {name:string; location:'device'} | {name:string; location:'cloud'; account:string} | {name:string; location:'file'; destination:FileDestination}

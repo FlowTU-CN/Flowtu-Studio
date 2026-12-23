@@ -13,7 +13,7 @@ type Hooks={
     timeline:ReturnType<typeof createSimpleTimeline>
 }
 const roles={viewer:'只读',editor:'可编辑',owner:'主持人'}
-const playback='[data-do=collaborate],[data-do=play],[data-do=start],[data-do=zoom],[data-do=shrink],[data-do=fit]'
+const playback='[data-do=collaborate],[data-do=portal],[data-do=play],[data-do=start],[data-do=zoom],[data-do=shrink],[data-do=fit]'
 const failure=(e:unknown)=>e instanceof Error?e.message:'协作服务连接失败，请重试。'
 
 export function createStudioCollaboration(root:HTMLElement,service:StudioService,api:Hooks){
@@ -305,13 +305,15 @@ export function createStudioCollaboration(root:HTMLElement,service:StudioService
     btn('revoke').onclick=()=>void guard(async()=>{
         await room?.revokeInvites();clearInvite();out.textContent='待使用的邀请已作废。'
     })
-    btn('leave').onclick=()=>void guard(async()=>{
-        const r=room
-        if(!r)return
-        if(recording){out.textContent='请先停止录音，等待音频同步后再退出。';return}
+    async function leave(r:StudioRoom,role=r.role){
+        if(recording)throw Error('请先停止录音，等待音频同步后再退出。')
         await sync?.flush()
+        if(recording||r!==room||r.role!==role||signal.aborted)throw Error('协作状态已变化，请重新确认。')
         if(r.role==='owner')await r.end()
         else end('你已退出协作。')
+    }
+    btn('leave').onclick=()=>void guard(async()=>{
+        if(room)await leave(room)
     })
     btn('close').onclick=()=>{if(!joining)dialog.close()}
     dialog.oncancel=e=>{if(joining)e.preventDefault()}
@@ -334,6 +336,18 @@ export function createStudioCollaboration(root:HTMLElement,service:StudioService
     },{signal})
     window.addEventListener('pagehide',reset,{signal})
     return {show,canEdit,canAutosave:()=>canEdit() && service.hasProfile && !viewed.has(service.project),get active(){return !!room||joining},
+        portalState(){
+            const session=room,role=session?.role
+            return {
+                blocked:busy||joining||!!session&&!session.connected,
+                readOnly:role==='viewer'||service.hasProfile&&viewed.has(service.project),
+                room:session&&role?{session,role,leave:async()=>{
+                    if(busy||session!==room||role!==session.role)throw Error('协作状态已变化，请重新确认。')
+                    busy=true
+                    try{await leave(session,role)}finally{busy=false;render()}
+                }}:undefined
+            }
+        },
         projectChanged(){
             if(readyProject&&(!service.hasProfile||service.project!==readyProject))end('工程已切换。')
             if(token&&service.hasProfile&&!dialog.open)show()

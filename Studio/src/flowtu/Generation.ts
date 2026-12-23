@@ -2420,7 +2420,7 @@ export function createGeneration(service: StudioService, options: Options) {
     refresh(selection)
     return {
         element, open, refresh, cancel, musicChanged, get operation(){return intent}, hide:stop,prepareAction,acceptAudio,refreshStatus:check,
-        getSeparationOptions,scoreLock,
+        getSeparationOptions,scoreLock,get working(){return !!active||importing||reading},
         history(){displayHistory(true);if(!takes.length)get('.fg-takes').textContent='还没有生成记录。'},
         settings(){expanded=true;layout()},
         fromSelection(){

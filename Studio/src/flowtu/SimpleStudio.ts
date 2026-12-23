@@ -491,6 +491,7 @@ export function installSimpleStudio(service:StudioService,api:API){
     master.ondblclick=resetMaster
     function run(action:string,anchor?:HTMLElement,targetTrack?:string){
         if(!project || !service.hasProfile)return
+        if(action==='portal'){popup.close();api.trigger(action);return}
         if(action==='audit'){popup.close();audit.toggle();return}
         if(action==='collaborate'&&(!recorder.active||collab?.active)){popup.close();collab?.show();return}
         if(!canEdit()&&!['play','start','zoom','shrink','fit'].includes(action))return
@@ -626,7 +627,6 @@ export function installSimpleStudio(service:StudioService,api:API){
                 picture.toggle();return
             case 'video':api.importVideo();return
             case 'popout':api.openVideoWindow();return
-            case 'stems':void service.exportStems().catch(e=>tell(String(e)));return
             case 'fit':case 'zoom':case 'shrink':timeline.zoom(action==='fit'?0:action==='zoom'?1.4:1/1.4);return
             default:api.trigger(action);return
         }
@@ -662,6 +662,17 @@ export function installSimpleStudio(service:StudioService,api:API){
     installWorkbenchLanguage(root,controller.signal,schedule)
     bind();playback()
     return {example,recording,
+        portalState(){
+            const session=collab!.portalState()
+            return {...session,blocked:session.blocked||disposed||loading,
+                recording:recorder.active||service.project.engine.isRecording.getValue(),
+                working:generation.working||agent.working||picture.working}
+        },
+        portalPending(pending:boolean){
+            const button=ctrl('portal')
+            button.disabled=pending
+            button.setAttribute('aria-busy',String(pending))
+        },
         canSave:()=>!disposed&&!loading&&!recorder.active&&canEdit(),
         canImportTemplate:()=>!disposed&&!loading&&!recorder.active&&!collab?.active&&canEdit(),
         canAutosave:()=>!disposed&&!loading&&!recorder.active&&!!collab?.canAutosave(),
