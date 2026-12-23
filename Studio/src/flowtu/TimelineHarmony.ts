@@ -49,6 +49,13 @@ export function originLabel(origin:HarmonyOrigin){
     return origin.scope+' · '+engine
 }
 
+// An empty primary result has no evidence to retain. Do not replace the
+// selected performance with unrelated chords from a wider mix.
+export function missingHarmony(result:HarmonyResult){
+    if(result.detected.length)return result.key?undefined:'调号'
+    return result.key?'和弦':undefined
+}
+
 export function fillMissing(primary:HarmonyResult,extra:HarmonyResult):HarmonyResult{
     return {
         detected:primary.detected.length?primary.detected:extra.detected,

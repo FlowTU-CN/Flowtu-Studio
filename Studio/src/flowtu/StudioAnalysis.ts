@@ -5,7 +5,7 @@ import {AudioRegionBoxAdapter,MetaData,TrackType} from '@opendaw/studio-adapters
 import type {Project} from '@opendaw/studio-core'
 import type {StudioService} from '../service/StudioService'
 import {analyzeStudioHarmony} from './StudioHarmony'
-import {fillMissing,originLabel,platformHarmony,type HarmonyResult,type HarmonyScope} from './TimelineHarmony'
+import {fillMissing,missingHarmony,originLabel,platformHarmony,type HarmonyResult,type HarmonyScope} from './TimelineHarmony'
 import {type ChordPoint,chordTrackKey,mergeChords,readChordTrack} from './StudioChordTrack'
 import {keyName,songKeyId} from './StudioConductor'
 import {collabRevision} from './CollabProject'
@@ -298,12 +298,30 @@ export function createStudioAnalysis(service:StudioService,options:Options){
                     throw Error('本次分析未取得有效结果，已保留原和弦轨。'+reason)
                 }
                 check()
-                if((!result.detected.length||!keyName(result.key))&&rows.length===1){
-                    const mix=source(p,{start:area.start,end:area.end},false)
-                    if(mix.rows.length>1&&!(engine==='local-midi'&&hasAudio(mix))){
-                        trace.step('chords','同段合奏')
-                        const ensemble=await detect(mix,'同段合奏')
-                        result=fillMissing(result,ensemble)
+                const missing=missingHarmony(result)
+                if(missing&&rows.length===1){
+                    let warning=''
+                    try{
+                        const mix=source(p,{start:area.start,end:area.end},false)
+                        const includesLead=mix.rows.some(r=>r.id===rows[0].id)
+                        if(includesLead&&mix.rows.length>1&&!(engine==='local-midi'&&hasAudio(mix))){
+                            check()
+                            trace.step('正在分析同段合奏')
+                            const ensemble=await detect(mix,'同段合奏')
+                            check()
+                            result=fillMissing(result,ensemble)
+                            if(missingHarmony(result))warning='同段合奏未识别出有效的'+missing+'。'
+                        }
+                    }catch(e){
+                        check()
+                        checkHarmonyAccess(e,limit)
+                        warning='同段合奏分析失败，缺少'+missing+'。'
+                    }
+                    if(warning){
+                        check()
+                        pulse()
+                        await ask(warning,[[missing==='调号'?'仅应用已识别的和弦':'仅应用已识别的调号','keep']])
+                        check()
                     }
                 }
                 const {detected,key,chordOrigin,keyOrigin}=result

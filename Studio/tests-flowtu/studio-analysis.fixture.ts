@@ -27,7 +27,7 @@ assert.equal(keyName('F#m'),'F♯m')
 assert.equal(keyName('Bb'),'B♭')
 assert.equal(keyName('not a key'),'')
 {
-    const {platformHarmony,originLabel}=await import('../src/flowtu/TimelineHarmony')
+    const {platformHarmony,originLabel,fillMissing,missingHarmony}=await import('../src/flowtu/TimelineHarmony')
     const range={start:100,end:400,area:{start:1,end:3}}
     const tick=(t:number)=>t<=2?t*100:200+(t-2)*200
     const parse=(data:unknown)=>platformHarmony(data,range,tick,'选区')
@@ -48,6 +48,21 @@ assert.equal(keyName('not a key'),'')
         assert.equal(empty.keyOrigin,undefined)
     }
     for(const data of [null,{}, {chords:'G7'},{chords:[null]}])assert.throws(()=>parse(data),/格式异常/)
+    const extra=platformHarmony({detector:'Mix',keyDetector:'Mix key',tonality:{root:'D',mode:'major'},
+        chords:[{label:'D',start:0,end:2}]},range,tick,'同段合奏')
+    const onlyChords=parse({detector:'Lead',tonality:{root:'invalid'},chords:[{label:'G7',start:0,end:2}]})
+    const onlyKey=parse({keyDetector:'Lead key',tonality:{root:'B',mode:'minor'},chords:[]})
+    assert.equal(missingHarmony(result),undefined)
+    assert.equal(missingHarmony(parse({chords:[]})),undefined)
+    assert.equal(missingHarmony(onlyKey),'和弦')
+    assert.equal(missingHarmony(onlyChords),'调号')
+    assert.deepEqual(fillMissing(onlyChords,extra),{
+        ...onlyChords,key:'D',keyOrigin:{scope:'同段合奏',engine:'platform',detector:'Mix key'}
+    })
+    assert.deepEqual(fillMissing(onlyKey,extra),{
+        ...onlyKey,detected:[{name:'D',at:100,end:400}],chordOrigin:{scope:'同段合奏',engine:'platform',detector:'Mix'}
+    })
+    assert.deepEqual(fillMissing(onlyKey,parse({chords:[]})),onlyKey)
 }
 const service={hasProfile:true, project:p} as never
 
