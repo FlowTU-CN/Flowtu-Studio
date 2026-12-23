@@ -318,6 +318,9 @@ export class Surface implements TerminableOwner {
             Events.subscribe(this.#owner, "contextmenu", (event) => {
                 if (event.target instanceof Element && event.target.closest("[data-cue-rename]")) return
                 event.preventDefault()
+                // These timeline controls own their menus. Let their handlers
+                // receive the event after the surface suppresses the browser menu.
+                if (event.target instanceof Element && event.target.closest(".ft-st-scroll :is(.ft-st-lane,.ft-st-head,.ft-st-guide-label)")) return
                 event.stopPropagation()
                 AnimationFrame.once(() => CssUtils.setCursor("auto"))
             }, {capture: true}),

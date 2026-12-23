@@ -90,6 +90,86 @@ p.editing.modify(()=>{
     MetaData.store(p.rootBox,[{name:'Cm7',at:960,end:2880}],chordTrackKey)
 },true)
 assert.equal(canSeedReference(p,liteTracks(p)[0].clips[0].id),false)
+// Pause a real analysis session at the capability check. No rendering or DOM
+// engine is needed to exercise invalidation before any audio can be uploaded.
+{
+    const {createStudioAnalysis}=await import('../src/flowtu/StudioAnalysis')
+    const pending:{signal:AbortSignal,finish:(ready?:boolean)=>void}[]=[]
+    const notices:string[]=[]
+    let editable=true,recording=false,pulses=0
+    let onRecording:()=>void
+    const isRecording={getValue:()=>recording,subscribe(fn:(value:{getValue:()=>boolean})=>void){
+        onRecording=()=>fn(isRecording)
+        return {terminate(){}}
+    }}
+    const project={rootBoxAdapter:p.rootBoxAdapter,tempoMap:p.tempoMap,editing:p.editing,engine:{isRecording}}
+    const host={project,hasProfile:true}
+    const dialogs=new Set(),controls:{textContent:string}[]=[]
+    const element=()=>({
+        open:false,classList:{add(){}},setAttribute(){},replaceChildren(){},
+        append(button:{textContent:string}){controls.push(button)},
+        querySelector:()=>element(),showModal(){this.open=true;dialogs.add(this)},
+        close(){this.open=false},remove(){dialogs.delete(this)}
+    })
+    const saved=['document','location','fetch'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)] as const)
+    const api=createStudioAnalysis(host as never,{
+        selection:()=>({start:0,end:4}),canEdit:()=>editable,tell:(s:string)=>notices.push(s),
+        begin:()=>{pulses++;return ()=>{pulses--}}
+    } as never)
+    try{
+        Object.defineProperty(globalThis,'location',{configurable:true,value:{hostname:'localhost'}})
+        Object.defineProperty(globalThis,'document',{configurable:true,value:{body:element(),createElement:element}})
+        globalThis.fetch=(url,options)=>new Promise(resolve=>{
+            assert.equal(url,'/api/e/me/studio/analysis/status')
+            pending.push({signal:options!.signal!,finish:(ready=true)=>resolve(Response.json({'chord-analysis':ready}))})
+        })
+        const start=()=>api.run('analyze-chords')
+        const flush=()=>new Promise(resolve=>setTimeout(resolve,0))
+        for(const invalidate of [
+            ()=>api.dispose(),
+            ()=>{editable=false;api.validateHarmony()},
+            ()=>{host.project={...project};api.validateHarmony()},
+            ()=>{recording=true;onRecording()},
+            ()=>api.cancelHarmony(),
+            ()=>{p.editing.modify(()=>p.api.setBpm(123),true);p.editing.undo()}
+        ]){
+            start();start()
+            assert.equal(pending.length,1)
+            const old=pending.shift()!
+            invalidate()
+            assert.ok(old.signal.aborted)
+            assert.equal(pulses,0)
+            assert.equal(dialogs.size,0)
+            host.project=project;editable=true;recording=false
+            start()
+            const next=pending.shift()!
+            old.finish()
+            await flush()
+            assert.equal(next.signal.aborted,false)
+            assert.equal(dialogs.size,1)
+            api.dispose()
+            next.finish()
+            await flush()
+            assert.equal(pulses,0)
+        }
+        assert.equal(notices.length,5)
+        for(const [end,canProbe,canUseLocal] of [[300,true,true],[301,true,false],[600,true,false],[601,false,false]] as const){
+            controls.length=0
+            api.run('analyze-chords',{start:0,end})
+            assert.equal(pending.length,Number(canProbe))
+            if(canProbe){
+                pending.shift()!.finish(false)
+                await flush()
+            }
+            assert.equal(controls.some(c=>c.textContent?.startsWith('本地基础分析')),canUseLocal)
+            api.dispose()
+        }
+    }finally{
+        api.dispose()
+        for(const [key,descriptor] of saved)if(descriptor)Object.defineProperty(globalThis,key,descriptor)
+        else Reflect.deleteProperty(globalThis,key)
+    }
+}
 {
     const single=Project.fromSkeleton(env,ProjectSkeleton.empty({createDefaultUser:true,createOutputMaximizer:false}))
     const svc={project:single,hasProfile:true,sampleService:{

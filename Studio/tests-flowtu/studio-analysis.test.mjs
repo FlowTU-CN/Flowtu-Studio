@@ -60,6 +60,38 @@ test('timeline harmony probes only for audio, never falls back implicitly or ret
     assert.equal(calls.filter(path=>path===endpoint).length,1)
 })
 
+test('analysis streams wait for the final result and preserve cancellation and errors',async t=>{
+    const path='/api/e/me/studio/analysis/chord-analysis'
+    const steps=[],controller=new AbortController()
+    let stream
+    const result={chords:[{label:'G7',start:0,end:1}],detector:'平台'}
+    t.mock.method(globalThis,'fetch',async(_,init)=>{
+        assert.equal(init.headers['Content-Type'],'audio/wav')
+        return new Response(new ReadableStream({start(c){stream=c}}),{headers:{'Content-Type':'application/x-ndjson'}})
+    })
+    const request=()=>requestAnalysis(path,new ArrayBuffer(8),controller.signal,{step:key=>steps.push(key)})
+    const send=text=>stream.enqueue(new TextEncoder().encode(text))
+    const progress='{"type":"stage","stage":"starting"}\n'
+    const pending=request()
+    send(progress)
+    await new Promise(resolve=>setImmediate(resolve))
+    assert.deepEqual(steps,['request','starting'])
+    const bytes=new TextEncoder().encode(JSON.stringify({type:'result',result}))
+    for(const byte of bytes)stream.enqueue(Uint8Array.of(byte))
+    stream.close()
+    assert.deepEqual(await pending,result)
+    for(const [body,error] of [[progress,/连接中断/],['{',SyntaxError],['{"type":"error","error":{"message":"busy"}}',/busy/]]){
+        const task=request()
+        send(body)
+        stream.close()
+        await assert.rejects(task,error)
+    }
+    const late=request()
+    controller.abort()
+    send(JSON.stringify({type:'result',result}))
+    await assert.rejects(late,{name:'AbortError'})
+})
+
 test('Standalone analysis preserves manual edits, applies tempo maps and imports multi-part MIDI with GM instruments and undo',()=>{
     const require=createRequire(realpathSync(fileURLToPath(new URL('../node_modules/vite/package.json',import.meta.url))))
     const {buildSync}=require('esbuild'),dir=mkdtempSync(join(tmpdir(),'studio-analysis-'))
