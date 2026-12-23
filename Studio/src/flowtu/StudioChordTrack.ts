@@ -15,12 +15,18 @@ export function readChordTrack(p:Project,key=chordTrackKey):ChordPoint[]{
     }).sort((a,b)=>a.at-b.at):[]
 }
 
+function chordEnd(p:ChordPoint,next?:ChordPoint){
+    return Math.min(next?.at??Infinity,p.end??next?.at??(p.at+3840))
+}
+
 // Retain hand-edited intervals and both tails of a machine chord that crosses the selection.
 // Only re-analyse the requested range, including when the range starts halfway into a bar.
 export function mergeChords(previous:ChordPoint[],detected:ChordPoint[],start:number,end:number,replaceManual=false){
     const kept:ChordPoint[]=[],protectedSpans:{from:number,to:number}[]=[]
+    const manualEnds=new Map<ChordPoint,number>()
     previous.forEach((p,i)=>{
-        const until=Math.min(previous[i+1]?.at??Infinity,p.end??previous[i+1]?.at??(p.at+3840))
+        const until=chordEnd(p,previous[i+1])
+        if(!p.analysis&&until>p.at)manualEnds.set(p,until)
         if(p.at>=end||until<=start){kept.push(p);return}
         if(!p.analysis&&!replaceManual){
             kept.push(p)
@@ -45,7 +51,14 @@ export function mergeChords(previous:ChordPoint[],detected:ChordPoint[],start:nu
         }
         emit(until)
     }
-    return {points:kept.sort((a,b)=>a.at-b.at),written,protectedCount:protectedSpans.length}
+    kept.sort((a,b)=>a.at-b.at)
+    // Replacing the next marker can change the displayed length of a manual
+    // chord, even immediately before the selection. Pin only affected ends.
+    const points=kept.map((p,i)=>{
+        const until=manualEnds.get(p)
+        return until!==undefined&&until!==chordEnd(p,kept[i+1])?{...p,end:until}:p
+    })
+    return {points,written,protectedCount:protectedSpans.length}
 }
 
 // Chords that came from audio remain attached to the performance when the grid

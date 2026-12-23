@@ -19,13 +19,34 @@ const record=(value:unknown):value is Record<string,unknown>=>
     typeof value==='object'&&value!==null&&!Array.isArray(value)
 const name=(value:unknown)=>typeof value==='string'?value.replace(/\s+/g,' ').trim()||undefined:undefined
 
+// Resolve collisions *after* rounding to musical ticks. At an identical onset
+// prefer the longest span, then the first response. Never bridge silent gaps.
+export function normalizeHarmony(points:ChordPoint[],start:number,end:number){
+    const sorted=points.map(p=>({name:p.name,at:Math.max(start,p.at),end:Math.min(end,p.end??end)}))
+        .filter(p=>p.end>p.at).sort((a,b)=>a.at-b.at||b.end-a.end)
+    const result:typeof sorted=[]
+    for(const [i,point] of sorted.entries()){
+        if(i&&point.at===sorted[i-1].at)continue
+        const last=result.at(-1)
+        if(last&&last.end>=point.at){
+            if(last.name===point.name){
+                last.end=Math.max(last.end,point.end)
+                continue
+            }
+            last.end=point.at
+        }
+        result.push(point)
+    }
+    return result
+}
+
 export function platformHarmony(value:unknown,range:Range,secondsToTick:(s:number)=>number,scope:HarmonyScope):HarmonyResult{
     if(!record(value)||!Array.isArray(value.chords))throw Error('平台返回的和弦数据格式异常。')
     const {start,end,area}=range
     // Backend times are relative to the rendered clip. Convert each boundary
     // independently so tempo changes inside a chord preserve its duration.
     const at=(seconds:number)=>Math.max(start,Math.min(end,Math.round(secondsToTick(area.start+seconds))))
-    const detected:ChordPoint[]=[]
+    const segments:ChordPoint[]=[]
     for(const segment of value.chords){
         if(!record(segment)||typeof segment.label!=='string'||typeof segment.start!=='number'||typeof segment.end!=='number')
             throw Error('平台返回的和弦片段格式异常。')
@@ -34,8 +55,9 @@ export function platformHarmony(value:unknown,range:Range,secondsToTick:(s:numbe
         const from=Math.max(0,segment.start),until=Math.min(area.end-area.start,segment.end)
         if(until<=from)continue
         const left=at(from),right=at(until)
-        if(right>left)detected.push({name:label,at:left,end:right})
+        if(right>left)segments.push({name:label,at:left,end:right})
     }
+    const detected=normalizeHarmony(segments,start,end)
     const t=value.tonality
     const key=record(t)&&typeof t.root==='string'&&/^[A-G][#♯b♭]?$/.test(t.root)&&
         (t.mode==='minor'||t.mode==='major'||t.mode===undefined)?keyName(t.root+(t.mode==='minor'?'m':'')):''

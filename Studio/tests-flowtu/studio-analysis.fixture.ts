@@ -37,6 +37,15 @@ assert.equal(keyName('not a key'),'')
         ...[[0,0],[.5,.5001],[2,1],[NaN,1],[1,Infinity],[3,4]].map(([start,end])=>({label:'F',start,end}))
     ]})
     assert.deepEqual(result.detected,[{name:'Cmaj7',at:100,end:150},{name:'G7',at:150,end:300},{name:'G/B',at:300,end:400}])
+    const collisions=parse({chords:[
+        {label:'G/B',start:1.5,end:2},{label:'C',start:.001,end:.2},{label:'F',start:0,end:1},
+        {label:'F',start:.5,end:1.1},{label:'G7',start:1,end:1.2},{label:'G7',start:1,end:1.2},
+        {label:'G7',start:1.2,end:1.3},{label:'G7',start:1.4,end:1.6}
+    ]})
+    assert.deepEqual(collisions.detected,[
+        {name:'F',at:100,end:200},{name:'G7',at:200,end:260},
+        {name:'G7',at:280,end:300},{name:'G/B',at:300,end:400}
+    ])
     assert.equal(result.key,'B♭m')
     assert.equal(originLabel(result.chordOrigin!),'选区 · Full')
     assert.equal(originLabel(result.keyOrigin!),'选区 · Scan')
@@ -125,6 +134,16 @@ assert.equal(canSeedReference(p,liteTracks(p)[0].clips[0].id),false)
         })
         const start=()=>api.run('analyze-chords')
         const flush=()=>new Promise(resolve=>setTimeout(resolve,0))
+        p.editing.modify(()=>{p.api.createInstrument(InstrumentFactories.Tape,{name:'空轨'})},true)
+        const empty=liteTracks(p).find(row=>!row.clips.length)!
+        for(const trackId of [empty.id,'removed']){
+            api.run('analyze-chords',{trackId,start:1,end:3})
+            await flush()
+            assert.equal(pending.length,0,'empty lane must not probe or upload the audible reference')
+            assert.equal(pulses,0)
+            api.dispose()
+        }
+        p.editing.undo()
         for(const invalidate of [
             ()=>api.dispose(),
             ()=>{editable=false;api.validateHarmony()},
@@ -191,6 +210,20 @@ assert.equal(canSeedReference(p,liteTracks(p)[0].clips[0].id),false)
 }
 const prev=readChordTrack(p),detected=[{name:'D',at:0,end:3840}]
 const merged=mergeChords(prev,detected,0,3840)
+{
+    const auto={name:'D',at:1920,end:7680,analysis:true}
+    const later=[{name:'B',at:3840,end:7680}]
+    for(const manual of [{name:'Fm',at:0},{name:'Fm',at:0,end:5760}]){
+        for(const start of [0,1920]){
+            const result=mergeChords([manual,auto],later,start,7680)
+            assert.deepEqual(result.points,[{name:'Fm',at:0,end:1920},{...later[0],analysis:true}])
+            assert.equal(result.protectedCount,start===0?1:0)
+        }
+        assert.deepEqual(mergeChords([manual,auto],[auto],0,7680).points,[manual,auto])
+    }
+    assert.deepEqual(mergeChords([{name:'F',at:0}],[{name:'A',at:4800,end:5760}],4800,5760).points[0],
+        {name:'F',at:0,end:3840})
+}
 assert.deepEqual(merged.points.map(x=>x.name),['D','Cm7','D'])
 assert.equal(merged.protectedCount,1)
 assert.deepEqual(mergeChords(prev,detected,0,3840,true).points.map(x=>x.name),['D'])

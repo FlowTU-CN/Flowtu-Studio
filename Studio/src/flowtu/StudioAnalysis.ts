@@ -5,7 +5,7 @@ import {AudioRegionBoxAdapter,MetaData,TrackType} from '@opendaw/studio-adapters
 import type {Project} from '@opendaw/studio-core'
 import type {StudioService} from '../service/StudioService'
 import {analyzeStudioHarmony} from './StudioHarmony'
-import {fillMissing,harmonyOutcome,harmonySources,missingHarmony,platformHarmony,type HarmonyResult,type HarmonyScope} from './TimelineHarmony'
+import {fillMissing,harmonyOutcome,harmonySources,missingHarmony,normalizeHarmony,platformHarmony,type HarmonyResult,type HarmonyScope} from './TimelineHarmony'
 import {type ChordPoint,chordTrackKey,mergeChords,readChordTrack} from './StudioChordTrack'
 import {keyName,songKeyId} from './StudioConductor'
 import {collabRevision} from './CollabProject'
@@ -57,9 +57,7 @@ function source(p:Project,selection:SimpleSelection,oneTrack:boolean):Source{
         rows=rows.filter(r=>r.track.type===TrackType.Audio)
         if(selection.placement||rows.length!==1)throw Error('请先选中一段音频，或选择一条音频轨。')
     }
-    // An empty work area still has a time range. Chords can be measured from
-    // the arrangement, whereas stem and transcription commands need a source.
-    if(!oneTrack&&!rows.length&&trackId&&!clipId&&selected)return source(p,{start:selection.start,end:selection.end},false)
+    // A lane selection is a hard boundary, even when only other lanes contain music.
     const clips=rows.flatMap(r=>r.clips)
     if(!clips.length)throw Error(oneTrack?'请先选中一段音频，或选择一条音频轨。':'此范围内没有可分析的音乐，请选择音频或 MIDI 片段。')
     const start=selected?Math.round(p.tempoMap.secondsToPPQN(selection.start)):Math.round(Math.min(...clips.map(c=>c.region.position)))
@@ -106,7 +104,9 @@ async function detectChords(service:StudioService,p:Project,input:Source,signal:
         const result=await analyzeStudioHarmony(service,area,signal,true)
         check()
         const at=(beat:number)=>start+Math.round(beat*PPQN.Quarter)
-        const detected=result.chords.map(({name,beat},i)=>({name,at:at(beat),end:i+1<result.chords.length?at(result.chords[i+1].beat):end}))
+        const detected=normalizeHarmony(result.chords.map(({name,beat},i)=>({
+            name,at:at(beat),end:i+1<result.chords.length?at(result.chords[i+1].beat):end
+        })),start,end)
         const key=result.confidence.key?keyName(result.key):''
         const origin={engine:rows.some(r=>r.track.type===TrackType.Audio)?'local-audio':'local-midi',scope} as const
         return {detected,key,chordOrigin:detected.length?origin:undefined,keyOrigin:key?origin:undefined}
