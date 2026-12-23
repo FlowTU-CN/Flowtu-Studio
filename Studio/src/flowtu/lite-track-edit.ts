@@ -5,14 +5,13 @@ import {AudioRegionBoxAdapter, AudioUnitBoxAdapter, NoteRegionBoxAdapter, TrackB
 import type {Project} from '@opendaw/studio-core'
 import {settleAudioOverlap} from './crossfades'
 import {assertAudioEditorRegion} from './editor-audio-actions'
-import {copyAssetTo, displayTrack, isAssetLane, playbackLanes} from './playback-lanes'
+import {copyAssetTo, displayTrack, isAssetLane, playbackLanes, preserveTransferTint, visibleTracks} from './playback-lanes'
 import {takeRegion} from './scoring-model'
 import {studioTrackName} from './track-name'
 
 export function liteTracks(project: Project) {
     return project.rootBoxAdapter.audioUnits.adapters().flatMap(unit => {
-        const visible = unit.tracks.values().filter(track =>
-            (track.type === TrackType.Audio || track.type === TrackType.Notes) && !isAssetLane(track) && displayTrack(track) === track)
+        const visible = visibleTracks(unit)
         return visible.map((track,index) => ({
             id: UUID.toString(track.uuid), track, unit, label: studioTrackName(unit,track.type)+(visible.length>1?' · '+(index+1):''),
             clips: playbackLanes(track).flatMap(lane => lane.regions.collection.asArray().flatMap(region =>
@@ -104,6 +103,7 @@ export function transferLiteClip(project: Project, id: string, target: TrackBoxA
             lane = project.boxAdapters.adapterFor(box,TrackBoxAdapter)
         }
         const placed = copy ? copyAssetTo(region,lane,start) : region
+        preserveTransferTint(project,region,target,placed)
         if (copy) placed.box.mute.setValue(region.mute)
         else {region.box.regions.refer(lane.box.regions); region.position = start}
         if (placed instanceof AudioRegionBoxAdapter) settleAudioOverlap(project,placed,target)

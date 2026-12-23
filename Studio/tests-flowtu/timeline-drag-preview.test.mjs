@@ -43,7 +43,7 @@ test('Drag paints real channel windows, follows track display, reuses the canvas
     const a=lane('A'),b=lane('B')
     const context={draws:[],globalAlpha:1,clearRect(){},fillRect(){}}
     class Element {
-        dataset={};style={};children=[];clientWidth=10000;clientHeight=52;left=-2000
+        dataset={};style={setProperty(key,value){this[key]=value}};children=[];clientWidth=10000;clientHeight=52;left=-2000
         classList=Object.assign(new Set(),{
             toggle(name,value){if(value)this.add(name);else this.delete(name)},remove(name){this.delete(name)}
         })
@@ -59,7 +59,7 @@ test('Drag paints real channel windows, follows track display, reuses the canvas
     const win=new EventTarget()
     const globals={
         devicePixelRatio:2,document:{createElement:()=>new Element()},window:win,
-        getComputedStyle:()=>({color:'#fc8'}),
+        getComputedStyle:element=>({color:'#fc8',getPropertyValue:key=>element.style[key]}),
         ResizeObserver:class{unobserve(){}disconnect(){}},
         IntersectionObserver:class{observe(){}unobserve(){}disconnect(){}}
     }
@@ -71,6 +71,7 @@ test('Drag paints real channel windows, follows track display, reuses the canvas
     const source=new Element()
     a.append(source)
     source.style.top='84px'
+    source.style['--tint']='#478bd6'
     const tempoMap={ppqnToSeconds:t=>t,secondsToPPQN:t=>t,intervalToSeconds:(a,b)=>b-a}
     let released=0
     const file={startInSeconds:0,endInSeconds:100,peaks:{unwrapOrNull:()=>({numChannels:2,numFrames:10000})},
@@ -97,6 +98,7 @@ test('Drag paints real channel windows, follows track display, reuses the canvas
     assert.equal(context.draws.length,4)
     assert.ok(context.draws[2].u0>context.draws[0].u0,'revealed audio is painted at high zoom')
     drag.show(b,true)
+    assert.equal(drag.node.style['--tint'],'#478bd6')
     assert.equal(wave.dataset.channels,'1')
     assert.equal(drag.node.style.top,'')
     assert.equal(source.classList.size,0)

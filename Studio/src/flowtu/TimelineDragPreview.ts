@@ -1,4 +1,5 @@
 import {Terminator} from '@opendaw/lib-std'
+import {AudioRegionBoxAdapter} from '@opendaw/studio-adapters'
 import type {Project} from '@opendaw/studio-core'
 import {paintMovingClip} from './lite-clip-paint'
 
@@ -8,6 +9,8 @@ export function timelineDragPreview(project:Project,region:Parameters<typeof pai
     const life=new Terminator()
     const node=document.createElement('div'),wave=document.createElement('canvas'),title=document.createElement('span')
     node.className='ft-st-preview is-edit is-moving'
+    if(region instanceof AudioRegionBoxAdapter)
+        node.style.setProperty('--tint',getComputedStyle(source).getPropertyValue('--tint'))
     node.setAttribute('aria-hidden','true')
     wave.className='ft-st-wave'
     title.textContent=source.querySelector('.ft-st-handle')?.textContent??''

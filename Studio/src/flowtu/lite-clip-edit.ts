@@ -3,6 +3,7 @@ import type {Project} from '@opendaw/studio-core'
 import {mod, UUID} from '@opendaw/lib-std'
 import {cutWithCrossfade, syncCrossfades} from './crossfades'
 import {changeAudioEditorRegion} from './editor-audio-actions'
+import {copyClipTint} from './clip-tint'
 import {deleteScoringRegion, focusScoringTake, takeRegion} from './scoring-model'
 
 export type LiteClipAction = 'split' | 'trim-start' | 'trim-end' | 'delete' | 'duplicate'
@@ -27,6 +28,7 @@ export function editLiteClip(project: Project, id: string, action: LiteClipActio
         }
         if (action === 'duplicate') {
             const copy = project.api.duplicateRegion(region,{findFreeSpace:true}).unwrap('Unable to duplicate this clip.')
+            copyClipTint(region,copy)
             copy.box.mute.setValue(region.mute)
             if (region instanceof AudioRegionBoxAdapter && copy instanceof AudioRegionBoxAdapter) {
                 copy.box.fading.inEqualPower.setValue(region.box.fading.inEqualPower.getValue())

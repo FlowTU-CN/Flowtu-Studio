@@ -1,5 +1,6 @@
 import {Color, DefaultObservableValue, type Option, Terminable, UUID} from "@opendaw/lib-std"
-import {MetaData, type TrackBoxAdapter} from "@opendaw/studio-adapters"
+import {AudioRegionBoxAdapter, MetaData, type TrackBoxAdapter} from "@opendaw/studio-adapters"
+import {clipTint,watchClipTint} from './clip-tint'
 import {Project} from "@opendaw/studio-core"
 import {changeFolders, folderOrigin, readFolders} from "./folder-tree"
 
@@ -16,7 +17,7 @@ type Tint = ReturnType<typeof Color.hexToHsl>
 type Content = {hue: number; trackBoxAdapter: Option<TrackBoxAdapter>}
 const indices = new WeakMap<Project, DefaultObservableValue<Map<string, Tint>>>()
 
-// Derive the display tint from the current owner. Moving or copying a region needs no color edit.
+// Unpinned regions follow the current owner.
 export function trackColors(project: Project) {
     const existing = indices.get(project)
     if (existing) {return existing}
@@ -41,10 +42,14 @@ export function trackTint(track?: TrackBoxAdapter | null) {
 }
 
 export function contentHue(content: Content): number {
+    const pinned=content instanceof AudioRegionBoxAdapter?clipTint(content):undefined
+    if(pinned)return Color.hexToHsl(pinned).h
     return trackTint(content.trackBoxAdapter.unwrapOrNull())?.h ?? content.hue
 }
 
 export function watchContentColor(content: Content, update: () => void) {
     const project = content.trackBoxAdapter.unwrapOrNull()?.context
-    return project instanceof Project ? trackColors(project).subscribe(update) : Terminable.Empty
+    if(!(project instanceof Project))return Terminable.Empty
+    const tracks=trackColors(project).subscribe(update)
+    return content instanceof AudioRegionBoxAdapter?Terminable.many(tracks,watchClipTint(content,update)):tracks
 }

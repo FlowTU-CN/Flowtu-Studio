@@ -143,4 +143,52 @@ transferLiteClip(lite,identity,session.track,15*Q,false)
 const copyId=transferLiteClip(lite,identity,session.track,21*Q,true)
 assert.notEqual(copyId,identity);assert.equal(crossfades(lite).length,1)
 assert.equal(crossfades(lite)[0].a,left);assert.equal(left.fading.out,2*Q)
+{
+    const {clipTint}=await import('../src/flowtu/clip-tint')
+    const {automaticTint}=await import('../src/flowtu/StudioPalette')
+    const {editLiteClip}=await import('../src/flowtu/lite-clip-edit')
+    const byId=(p:typeof lite,id:string)=>{
+        const clip=liteTracks(p).flatMap(row=>row.clips).find(clip=>clip.id===id)!
+        assert.ok(clip.region instanceof AudioRegionBoxAdapter)
+        return clip.region
+    }
+    const addTrack=()=>lite.editing.modify(()=>{
+        const instrument=lite.api.createInstrument(InstrumentFactories.Tape)
+        return lite.boxAdapters.adapterFor(instrument.trackBox,TrackBoxAdapter)
+    },true).unwrap()
+    const target=addTrack(),third=addTrack()
+    const recolor=(lane:typeof target,color:string)=>setTrackColor(lite,UUID.toString(lane.audioUnit.address.uuid),color)
+    assert.equal(clipTint(left),undefined,'internal overlap lanes do not pin the clip')
+    assert.equal(clipTint(byId(lite,copyId)),undefined,'same-track copy still follows the track')
+    recolor(target,trackPalette.Coral)
+    const autoId=transferLiteClip(lite,copyId,target,0,true)
+    assert.equal(clipTint(byId(lite,autoId)),automaticTint(0))
+    assert.equal(clipTint(byId(lite,copyId)),undefined,'copy never changes the original')
+    recolor(session.track,trackPalette.Blue)
+    const moved=transferLiteClip(lite,identity,target,10*Q,false)
+    assert.equal(moved,identity)
+    assert.equal(clipTint(left),trackPalette.Blue)
+    lite.editing.undo()
+    assert.equal(clipTint(left),undefined)
+    assert.equal(displayTrack(left.trackBoxAdapter.unwrap()),session.track)
+    lite.editing.redo()
+    assert.equal(clipTint(left),trackPalette.Blue)
+    recolor(target,trackPalette.Amber)
+    recolor(session.track,trackPalette.Teal)
+    assert.equal(contentHue(left),Color.hexToHsl(trackPalette.Blue).h)
+    assert.equal(contentHue(byId(lite,copyId)),Color.hexToHsl(trackPalette.Teal).h)
+    const pinnedCopy=transferLiteClip(lite,identity,third,0,true)
+    transferLiteClip(lite,identity,third,12*Q,false)
+    const cut=editLiteClip(lite,identity,'split',15*Q)!
+    const clone=editLiteClip(lite,cut,'duplicate',0)!
+    trimLiteClip(lite,left,'trim-start',13*Q)
+    const saved=Project.load(env,lite.toArrayBuffer() as ArrayBuffer)
+    for(const id of [identity,pinnedCopy,cut,clone]){
+        assert.equal(clipTint(byId(lite,id)),trackPalette.Blue)
+        assert.equal(clipTint(byId(saved,id)),trackPalette.Blue)
+    }
+    assert.equal(clipTint(byId(saved,autoId)),automaticTint(0))
+    assert.equal(clipTint(byId(saved,copyId)),undefined)
+    saved.terminate()
+}
 console.log("CROSSFADE_GRAPH_OK")

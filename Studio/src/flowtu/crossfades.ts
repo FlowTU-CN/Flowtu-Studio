@@ -1,4 +1,5 @@
-import {copyAssetTo, displayTrack, playbackLanes, overlapLaneOrigin} from "./playback-lanes"
+import {copyAssetTo, displayTrack, playbackLanes, overlapLaneOrigin, preserveTransferTint} from "./playback-lanes"
+import {copyClipTint} from './clip-tint'
 import {updateTakeMembership} from './scoring-model'
 import {Curve, UUID} from "@opendaw/lib-std"
 import {type AnyRegionBoxAdapter, AudioRegionBoxAdapter, AudioUnitBoxAdapter, MetaData, RegionEditing, TrackBoxAdapter, TrackType} from "@opendaw/studio-adapters"
@@ -133,6 +134,7 @@ export function moveIntoCrossfade(project: Project, r: AudioRegionBoxAdapter, ta
     project.editing.modify(() => {
         const lane = freeAudioLane(project, occupiedLane, start, end, copy ? undefined : r)
         const clip = copy ? copyAssetTo(r, project.boxAdapters.adapterFor(lane, TrackBoxAdapter), start) : r
+        preserveTransferTint(project,r,target,clip)
         if (!copy) {r.box.regions.refer(lane.regions); r.position = start}
         else {project.regionSelection.deselectAll(); project.regionSelection.select(clip)}
         syncCrossfades(project)
@@ -196,6 +198,7 @@ export function cutWithCrossfade<R extends AnyRegionBoxAdapter>(project: Project
     } : undefined
     const right = RegionEditing.cut(region, pulse, consolidate)
     right.ifSome(fragment => {
+        copyClipTint(region,fragment)
         fragment.box.mute.setValue(region.mute)
         updateTakeMembership(project,UUID.toString(region.uuid),UUID.toString(fragment.uuid))
         if (!fade || !(region instanceof AudioRegionBoxAdapter) || !(fragment instanceof AudioRegionBoxAdapter)) return

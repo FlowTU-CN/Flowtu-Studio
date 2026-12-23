@@ -1,6 +1,7 @@
 import {clipDragSnap} from "@/ui/timeline/AudioClipSnap"
 import {AudioRegionBoxAdapter} from "@opendaw/studio-adapters"
 import {moveIntoCrossfade, syncCrossfades} from "@/flowtu/crossfades"
+import {preserveTransferTint} from "@/flowtu/playback-lanes"
 import {Arrays, clamp, int, Option, RuntimeNotifier, Selection} from "@opendaw/lib-std"
 import {AnyLoopableRegionBoxAdapter, AnyRegionBoxAdapter, TrackBoxAdapter} from "@opendaw/studio-adapters"
 import {ppqn, RegionCollection} from "@opendaw/lib-dsp"
@@ -166,11 +167,13 @@ export class RegionMoveModifier implements RegionModifier {
                         .getByIndex(original.trackBoxAdapter.unwrap().listIndex + this.#deltaIndex)
                         .unwrap("track@idx").trackBoxAdapter
                     const targetTrack = trackResolver(original, defaultTrack)
-                    return original.copyTo({
+                    const copy=original.copyTo({
                         position: original.position + this.#deltaPosition,
                         target: targetTrack.box.regions,
                         consolidate: original.isMirrowed === this.#mirroredCopy
                     })
+                    preserveTransferTint(this.#project,original,targetTrack,copy)
+                    return copy
                 })
                 this.#selection.deselectAll()
                 this.#selection.select(...copies)
@@ -181,6 +184,7 @@ export class RegionMoveModifier implements RegionModifier {
                             .getByIndex(adapter.trackBoxAdapter.unwrap().listIndex + this.#deltaIndex)
                             .unwrap("track@idx").trackBoxAdapter
                         const targetTrack = trackResolver(adapter, defaultTrack)
+                        preserveTransferTint(this.#project,adapter,targetTrack)
                         adapter.box.regions.refer(targetTrack.box.regions)
                     })
                 }

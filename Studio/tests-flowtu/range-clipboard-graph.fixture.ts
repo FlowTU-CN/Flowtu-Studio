@@ -19,6 +19,7 @@ const env = {
     soundfontManager: undefined, sampleService: undefined, soundfontService: undefined
 } as never
 const project = Project.fromSkeleton(env, ProjectSkeleton.empty({createDefaultUser: true, createOutputMaximizer: false}))
+const {clipTint,pinClipTint}=await import('../src/flowtu/clip-tint')
 const Q = PPQN.Quarter
 const {track, target, a, b, file} = project.editing.modify(() => {
     const {trackBox} = project.api.createInstrument(InstrumentFactories.Tape)
@@ -31,6 +32,7 @@ const {track, target, a, b, file} = project.editing.modify(() => {
         sample: {name: 'Imported audio', duration: 4, bpm: 0} as never, position, waveformOffset: 1
     }), AudioRegionBoxAdapter)
     const a = create(2 * Q), b = create(12 * Q)
+    pinClipTint(a,'#609cc7')
     a.loopOffset = Q
     return {track: project.boxAdapters.adapterFor(trackBox, TrackBoxAdapter),
         target: project.boxAdapters.adapterFor(targetBox, TrackBoxAdapter), a, b, file}
@@ -58,6 +60,8 @@ handler.paste(cropped)
 assert.deepEqual(spans(), [[30, 36], [38, 42]])
 assert.equal(cursor, 42 * Q)
 const [first, second] = targetRegions()
+assert.equal(clipTint(first),'#609cc7')
+assert.equal(clipTint(second),undefined)
 assert.equal(first.timeBase, TimeBase.Seconds)
 assert.equal(first.box.duration.getValue(), 3)
 assert.equal(second.box.duration.getValue(), 2)
