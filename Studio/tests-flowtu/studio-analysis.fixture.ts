@@ -26,6 +26,29 @@ const {projectClicks}=await import('../src/flowtu/analysis/tempo-calibration-cli
 assert.equal(keyName('F#m'),'F♯m')
 assert.equal(keyName('Bb'),'B♭')
 assert.equal(keyName('not a key'),'')
+{
+    const {platformHarmony,originLabel}=await import('../src/flowtu/TimelineHarmony')
+    const range={start:100,end:400,area:{start:1,end:3}}
+    const tick=(t:number)=>t<=2?t*100:200+(t-2)*200
+    const parse=(data:unknown)=>platformHarmony(data,range,tick,'选区')
+    const result=parse({detector:'Full',keyDetector:'Scan',tonality:{root:'Bb',mode:'minor'},chords:[
+        {label:' Cmaj7 ',start:-1,end:.5},{label:'G7',start:.5,end:1.5},{label:'G/B',start:1.5,end:6},
+        ...[' ','N','X'].map(label=>({label,start:0,end:1})),
+        ...[[0,0],[.5,.5001],[2,1],[NaN,1],[1,Infinity],[3,4]].map(([start,end])=>({label:'F',start,end}))
+    ]})
+    assert.deepEqual(result.detected,[{name:'Cmaj7',at:100,end:150},{name:'G7',at:150,end:300},{name:'G/B',at:300,end:400}])
+    assert.equal(result.key,'B♭m')
+    assert.equal(originLabel(result.chordOrigin!),'选区 · Full')
+    assert.equal(originLabel(result.keyOrigin!),'选区 · Scan')
+    assert.equal(originLabel(parse({chords:[],tonality:{root:'F'}}).keyOrigin!),'选区 · 平台分析')
+    for(const tonality of [null,{root:'not a key'},{root:'C',mode:'unknown'}]){
+        const empty=parse({chords:[],tonality})
+        assert.equal(empty.key,'')
+        assert.equal(empty.chordOrigin,undefined)
+        assert.equal(empty.keyOrigin,undefined)
+    }
+    for(const data of [null,{}, {chords:'G7'},{chords:[null]}])assert.throws(()=>parse(data),/格式异常/)
+}
 const service={hasProfile:true, project:p} as never
 
 p.editing.modify(()=>{

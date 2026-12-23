@@ -4,6 +4,7 @@ import {AudioRegionBoxAdapter,MetaData,TrackType} from '@opendaw/studio-adapters
 import type {Project} from '@opendaw/studio-core'
 import type {StudioService} from '../service/StudioService'
 import {analyzeStudioHarmony} from './StudioHarmony'
+import {fillMissing,originLabel,platformHarmony,type HarmonyResult,type HarmonyScope} from './TimelineHarmony'
 import {type ChordPoint,chordTrackKey,mergeChords,readChordTrack} from './StudioChordTrack'
 import {keyName,songKeyId} from './StudioConductor'
 import {collabRevision} from './CollabProject'
@@ -21,7 +22,6 @@ const actions=new Map([
 ])
 type Options={selection:()=>SimpleSelection;select:(area:SimpleSelection)=>void;canEdit?:()=>boolean;tell:(msg:string)=>void;begin:BeginGeneration;
     action?:(action:string)=>void;refresh:()=>void;onTempoApplied:()=>void;onChordsApplied:()=>void}
-type ChordResult={tonality?:{root?:string,mode?:string};chords:{label:string,start:number,end:number}[]}
 type Row=ReturnType<typeof liteTracks>[number]
 type Trace=Parameters<typeof requestAnalysis>[3]
 type Source={area:SimpleSelection,rows:Row[],start:number,end:number}
@@ -88,7 +88,7 @@ async function renderReference(p:Project,input:Source,signal:AbortSignal,trace:T
     return WavFile.encodeInts16({sampleRate:44100,length:samples,numberOfChannels:2,getChannelData:index=>mix[index]})
 }
 
-async function detectChords(service:StudioService,p:Project,input:Source,signal:AbortSignal,trace:Trace){
+async function detectChords(service:StudioService,p:Project,input:Source,signal:AbortSignal,trace:Trace,scope:HarmonyScope):Promise<HarmonyResult>{
     const {start,end,area,rows}=input
     let native=false
     if(hasAnalysisHost()&&rows.some(r=>r.track.type===TrackType.Audio)){
@@ -101,16 +101,13 @@ async function detectChords(service:StudioService,p:Project,input:Source,signal:
         const result=await analyzeStudioHarmony(service,area,signal,true)
         const at=(beat:number)=>start+Math.round(beat*PPQN.Quarter)
         const detected=result.chords.map(({name,beat},i)=>({name,at:at(beat),end:i+1<result.chords.length?at(result.chords[i+1].beat):end}))
-        return {detected,key:result.confidence.key?result.key:'',model:'Studio'}
+        const key=result.confidence.key?keyName(result.key):''
+        const origin={engine:rows.some(r=>r.track.type===TrackType.Audio)?'local-audio':'local-midi',scope} as const
+        return {detected,key,chordOrigin:detected.length?origin:undefined,keyOrigin:key?origin:undefined}
     }
     const wav=await renderReference(p,input,signal,trace)
-    const result=await requestAnalysis<ChordResult>(analysisEndpoint+'chord-analysis',wav,signal,trace)
-    const at=(t:number)=>Math.round(p.tempoMap.secondsToPPQN(area.start+t))
-    const detected:ChordPoint[]=result.chords.flatMap(c=>c.label&&c.label!=='N'&&c.label!=='X'&&Number.isFinite(c.start)&&Number.isFinite(c.end)
-        ?[{name:c.label,at:at(c.start),end:at(c.end)}]:[])
-    const t=result.tonality
-    const key=t?.root?t.root+(t.mode==='minor'?'m':''):''
-    return {detected,key,model:'ChordFormer'}
+    const result=await requestAnalysis<unknown>(analysisEndpoint+'chord-analysis',wav,signal,trace)
+    return platformHarmony(result,input,t=>p.tempoMap.secondsToPPQN(t),scope)
 }
 
 export function createStudioAnalysis(service:StudioService,options:Options){
@@ -246,21 +243,18 @@ export function createStudioAnalysis(service:StudioService,options:Options){
             const pulse=options.begin(area,title)
             cleanup.push(pulse)
             if(chords){
-                let result=await detectChords(service,p,input,signal,trace)
+                let result=await detectChords(service,p,input,signal,trace,action==='analyze-all-chords'?'全曲':'选区')
                 check()
                 if((!result.detected.length||!keyName(result.key))&&rows.length===1){
                     const mix=source(p,{start:area.start,end:area.end},false)
                     if(mix.rows.length>1){
                         trace.step('chords','同段合奏')
-                        const ensemble=await detectChords(service,p,mix,signal,trace)
-                        if(ensemble.detected.length||ensemble.key)result={
-                            detected:result.detected.length?result.detected:ensemble.detected,
-                            key:result.key||ensemble.key,model:ensemble.model+' · 参考合奏'
-                        }
+                        const ensemble=await detectChords(service,p,mix,signal,trace,'同段合奏')
+                        result=fillMissing(result,ensemble)
                     }
                 }
-                const {detected,key:rawKey,model}=result
-                const key=keyName(rawKey)
+                const {detected,key,chordOrigin,keyOrigin}=result
+                const model=[chordOrigin&&'和弦来自'+originLabel(chordOrigin),keyOrigin&&'调号来自'+originLabel(keyOrigin)].filter(Boolean).join('\n')
                 check()
                 if(!detected.length&&!key)throw Error('未检测到稳定和弦或调号，原和弦轨已保留。')
                 const previous=readChordTrack(p)
