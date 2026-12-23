@@ -89,6 +89,29 @@ assert.equal(keyName('not a key'),'')
 }
 const service={hasProfile:true, project:p} as never
 
+{
+    const {referenceWav}=await import('../src/flowtu/analysis/reference-wav')
+    const encode=async(tracks:number[][][])=>{
+        const wav=await referenceWav(tracks.length,new AbortController().signal,
+            async i=>tracks[i].map(values=>Float32Array.from(values)))
+        const view=new DataView(wav)
+        assert.equal(view.getUint16(22,true),2)
+        assert.equal(view.getUint32(24,true),44100)
+        return [...new Int16Array(wav,44)]
+    }
+    assert.deepEqual(await encode([[[1,-1],[-1,1]]]),[32767,-32767,-32767,32767])
+    assert.deepEqual(await encode([[[1,0]]]),[32767,32767,0,0])
+    assert.deepEqual(await encode([[[1,0]],[[1,1],[-1,0]]]),[32767,0,16384,0])
+    const abort=new AbortController()
+    let calls=0
+    await assert.rejects(referenceWav(2,abort.signal,async()=>{
+        calls++
+        abort.abort()
+        return [new Float32Array(4)]
+    }),{name:'AbortError'})
+    assert.equal(calls,1)
+}
+
 p.editing.modify(()=>{
     p.api.setBpm(120)
     const unit=p.api.createInstrument(InstrumentFactories.Tape,{name:'参考轨'})

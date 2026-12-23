@@ -1,4 +1,7 @@
 {
+    "平台和声服务检查超时。": ["Harmony service check timed out.","平台和声服务检查超时。","Se agotó el tiempo de comprobación del servicio de armonía.","Tempo esgotado ao verificar o serviço de harmonia.","和声解析サービスの確認がタイムアウトしました。","화성 분석 서비스 확인 시간이 초과되었습니다."],
+    "平台和声分析长时间未返回数据。": ["The harmony service stopped sending data.","平台和声分析长时间未返回数据。","El servicio de armonía dejó de enviar datos.","O serviço de harmonia parou de enviar dados.","和声解析サービスからのデータ受信が途絶えました。","화성 분석 서비스의 데이터 전송이 중단되었습니다."],
+    "音频渲染长度不一致。": ["Rendered audio lengths do not match.","音频渲染长度不一致。","Las duraciones del audio renderizado no coinciden.","As durações dos áudios renderizados são diferentes.","レンダリングした音声の長さが一致しません。","렌더링된 오디오 길이가 일치하지 않습니다."],
     "平台分析": ["Platform analysis","平台分析","Análisis de la plataforma","Análise da plataforma","プラットフォーム解析","플랫폼 분석"],
     "和弦来自%1": ["Chords from %1","和弦来自%1","Acordes de %1","Acordes de %1","コードの取得元 %1","코드 출처 %1"],
     "调号 %1 来自%2": ["Key %1 from %2","调号 %1 来自%2","Tonalidad %1 de %2","Tonalidade %1 de %2","調号 %1 の取得元 %2","조표 %1 출처 %2"],

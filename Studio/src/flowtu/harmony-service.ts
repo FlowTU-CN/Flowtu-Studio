@@ -3,6 +3,38 @@ import {analysisEndpoint,platformFetch} from './studio-transport.mjs'
 export type HarmonyEngine='platform'|'local-audio'|'local-midi'
 type Unavailable=(reason:string,retry:boolean)=>Promise<'local'|'retry'>
 
+// Each upload has its own total budget. Only NDJSON starts the inactivity
+// clock, since a JSON response can legitimately be silent during inference.
+const deadlines={status:15_000,analysis:600_000,idle:90_000}
+export async function withHarmonyDeadline<T>(parent:AbortSignal,kind:'status'|'analysis',
+    run:(signal:AbortSignal,onData:()=>void)=>Promise<T>):Promise<T>{
+    parent.throwIfAborted()
+    const controller=new AbortController(),{signal}=controller
+    const cancel=()=>controller.abort(parent.reason)
+    const timeout=(message:string)=>controller.abort(new DOMException(message,'TimeoutError'))
+    const total=setTimeout(()=>timeout(kind==='status'?'平台和声服务检查超时。':'平台和声分析超时。'),deadlines[kind])
+    let idle:ReturnType<typeof setTimeout>|undefined
+    const onData=()=>{
+        if(signal.aborted)return
+        clearTimeout(idle)
+        idle=setTimeout(()=>timeout('平台和声分析长时间未返回数据。'),deadlines.idle)
+    }
+    parent.addEventListener('abort',cancel,{once:true})
+    let rejectAbort:()=>void
+    const aborted=new Promise<never>((_,reject)=>{
+        rejectAbort=()=>reject(signal.reason)
+        signal.addEventListener('abort',rejectAbort,{once:true})
+    })
+    try{
+        return await Promise.race([run(signal,onData),aborted])
+    }finally{
+        clearTimeout(total)
+        clearTimeout(idle)
+        signal.removeEventListener('abort',rejectAbort!)
+        parent.removeEventListener('abort',cancel)
+    }
+}
+
 export function retryDeadline(header:string|null){
     if(!header)return 0
     const time=/^\d+$/.test(header)?Date.now()+Number(header)*1000:Date.parse(header)
@@ -36,10 +68,12 @@ async function probe(signal:AbortSignal,limit:(until:number)=>void){
         return '无法连接平台和声服务，请检查网络。'
     }
     signal.throwIfAborted()
-    checkHarmonyAccess({status:response.status,retryAfter:response.headers.get('Retry-After')},limit)
-    if(!response.ok)return '平台和声服务异常（HTTP '+response.status+'）。'
     const invalid='平台和声服务状态响应异常。'
-    if(response.headers.get('content-type')?.includes('text/html'))return invalid
+    if(!response.ok||response.headers.get('content-type')?.includes('text/html')){
+        void response.body?.cancel().catch(()=>{})
+        checkHarmonyAccess({status:response.status,retryAfter:response.headers.get('Retry-After')},limit)
+        return response.ok?invalid:'平台和声服务异常（HTTP '+response.status+'）。'
+    }
     let status
     try{status=await response.json()}catch{
         signal.throwIfAborted()
@@ -64,7 +98,11 @@ export async function chooseHarmonyEngine(options:{
     }
     for(;;){
         checking()
-        const reason=await probe(signal,limit)
+        const reason=await withHarmonyDeadline(signal,'status',s=>probe(s,limit)).catch(e=>{
+            signal.throwIfAborted()
+            if(e?.name==='TimeoutError')return e.message as string
+            throw e
+        })
         check()
         if(!reason)return 'platform'
         const decision=await unavailable(reason,true)

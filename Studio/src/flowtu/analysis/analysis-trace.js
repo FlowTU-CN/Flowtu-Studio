@@ -6,13 +6,20 @@ export const labels = {
   transcribing: '转录乐器与音符', notes: '整理音符', unpack: '解包 MIDI 声部', result: '分析结果',
   cache: '检查模型缓存', download: '下载速度模型', bpm: '检测速度', material: '分析音频素材',
 }
-export async function requestAnalysis(path, wav, signal, trace) {
+export async function requestAnalysis(path, wav, signal, trace, onData) {
   const bytes = wav.byteLength ?? wav.size
   trace.step('request', Number.isFinite(bytes) ? 'WAV · ' + (bytes / 1024 / 1024).toFixed(2) + ' MiB' : '发送选区音频至本机分析器。')
-  const response = await platformFetch(path, {
+  const pending = platformFetch(path, {
     method: 'POST', headers: { 'Content-Type': 'audio/wav', Accept: 'application/x-ndjson' }, body: wav, signal,
   })
+  wav = undefined
+  const response = await pending
+  signal.throwIfAborted()
   if (!response.ok) {
+    if (onData && [401, 403, 429].includes(response.status)) {
+      void response.body?.cancel().catch(() => {})
+      throw Object.assign(new Error('HTTP ' + response.status), {status:response.status, retryAfter:response.headers.get('Retry-After')})
+    }
     const data = await response.json().catch(() => ({}))
     const message = data?.error?.message || data?.error || '分析服务不可用（HTTP ' + response.status + '）'
     throw Object.assign(new Error(message), {status:response.status, retryAfter:response.headers.get('Retry-After')})
@@ -21,10 +28,14 @@ export async function requestAnalysis(path, wav, signal, trace) {
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   const fragments = []
+  const cancel = () => { void reader.cancel().catch(() => {}) }
+  signal.addEventListener('abort', cancel, {once:true})
   try {
+    onData?.()
     while (true) {
       const { done, value } = await reader.read()
       signal.throwIfAborted()
+      if (value?.byteLength) onData?.()
       const lines = (done ? decoder.decode() : decoder.decode(value, { stream: true })).split('\n')
       for (const [i, piece] of lines.entries()) {
         if (piece) fragments.push(piece)
@@ -44,7 +55,8 @@ export async function requestAnalysis(path, wav, signal, trace) {
       if (done) throw new Error('分析连接中断，尚未收到结果。')
     }
   } finally {
-    await reader.cancel().catch(() => {})
+    signal.removeEventListener('abort', cancel)
+    if (!signal.aborted) cancel()
     reader.releaseLock()
   }
 }

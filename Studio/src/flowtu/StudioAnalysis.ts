@@ -1,6 +1,7 @@
 import {analysisEndpoint} from './studio-transport.mjs'
-import {chooseHarmonyEngine,checkHarmonyAccess,rateLimitMessage,type HarmonyEngine} from './harmony-service'
-import {PPQN,WavFile} from '@opendaw/lib-dsp'
+import {chooseHarmonyEngine,checkHarmonyAccess,rateLimitMessage,withHarmonyDeadline,type HarmonyEngine} from './harmony-service'
+import {PPQN} from '@opendaw/lib-dsp'
+import {referenceRate,referenceWav} from './analysis/reference-wav'
 import {AudioRegionBoxAdapter,MetaData,TrackType} from '@opendaw/studio-adapters'
 import type {Project} from '@opendaw/studio-core'
 import type {StudioService} from '../service/StudioService'
@@ -69,22 +70,11 @@ function source(p:Project,selection:SimpleSelection,oneTrack:boolean):Source{
 
 async function renderReference(p:Project,input:Source,signal:AbortSignal,trace:Trace){
     const {start,end,rows}=input
-    const samples=Math.ceil(p.tempoMap.intervalToSeconds(start,end)*44100)
-    // Preserve the two channels for the models' anti-phase fallback. Folding to mono
-    // here could erase the entire selected performance before the model sees it.
-    const mix=[new Float32Array(samples),new Float32Array(samples)]
-    for(const [i,row] of rows.entries()){
-        signal.throwIfAborted()
+    return referenceWav(rows.length,signal,async i=>{
         trace.step('render',rows.length>1?(i+1)+' / '+rows.length+' 轨':'')
-        const ids=row.clips.map(c=>c.id)
-        const audio=await renderAsset(p,ids[0],44100,signal,ids,{start,end},true)
-        for(let index=0;index<mix.length;index++){
-            const channel=audio.frames[index]??audio.frames[0],out=mix[index]
-            const n=Math.min(channel.length,out.length)
-            for(let k=0;k<n;k++)out[k]+=channel[k]/rows.length
-        }
-    }
-    return WavFile.encodeInts16({sampleRate:44100,length:samples,numberOfChannels:2,getChannelData:index=>mix[index]})
+        const ids=rows[i].clips.map(c=>c.id)
+        return (await renderAsset(p,ids[0],referenceRate,signal,ids,{start,end},true)).frames
+    })
 }
 
 const hasAudio=(input:Source)=>input.rows.some(r=>r.track.type===TrackType.Audio)
@@ -111,9 +101,13 @@ async function detectChords(service:StudioService,p:Project,input:Source,signal:
         const origin={engine:rows.some(r=>r.track.type===TrackType.Audio)?'local-audio':'local-midi',scope} as const
         return {detected,key,chordOrigin:detected.length?origin:undefined,keyOrigin:key?origin:undefined}
     }
-    const wav=await renderReference(p,input,signal,trace)
+    let wav:ArrayBuffer|undefined=await renderReference(p,input,signal,trace)
     check()
-    const result=await requestAnalysis<unknown>(analysisEndpoint+'chord-analysis',wav,signal,trace)
+    const result=await withHarmonyDeadline(signal,'analysis',(child,onData)=>{
+        const response=requestAnalysis<unknown>(analysisEndpoint+'chord-analysis',wav!,child,trace,onData)
+        wav=undefined
+        return response
+    })
     check()
     return platformHarmony(result,input,t=>p.tempoMap.secondsToPPQN(t),scope)
 }
@@ -331,7 +325,6 @@ export function createStudioAnalysis(service:StudioService,options:Options){
                     checkHarmonyAccess(e,limit)
                     const reason=e instanceof SyntaxError?'平台返回的数据格式异常。':
                         e instanceof TypeError?'网络连接或数据传输中断。':
-                        e instanceof Error&&e.name==='TimeoutError'?'平台和声分析超时。':
                         e instanceof Error?e.message:'平台和声分析失败。'
                     throw Error('本次分析未取得有效结果，已保留原和弦轨。'+reason)
                 }
@@ -354,6 +347,7 @@ export function createStudioAnalysis(service:StudioService,options:Options){
                         check()
                         checkHarmonyAccess(e,limit)
                         warning='同段合奏分析失败，缺少'+missing+'。'
+                        if(e instanceof Error&&e.name==='TimeoutError')warning+='\n'+e.message
                     }
                     if(warning){
                         check()

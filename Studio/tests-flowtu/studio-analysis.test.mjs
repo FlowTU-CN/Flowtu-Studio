@@ -6,7 +6,7 @@ import {mkdtempSync,realpathSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {execFileSync} from 'node:child_process'
-import {chooseHarmonyEngine,checkHarmonyAccess,retryDeadline} from '../src/flowtu/harmony-service.ts'
+import {chooseHarmonyEngine,checkHarmonyAccess,retryDeadline,withHarmonyDeadline} from '../src/flowtu/harmony-service.ts'
 import {requestAnalysis} from '../src/flowtu/analysis/analysis-trace.js'
 
 test('timeline harmony probes only for audio, never falls back implicitly or retries an upload',async t=>{
@@ -16,7 +16,7 @@ test('timeline harmony probes only for audio, never falls back implicitly or ret
         unavailable:async(reason,retry)=>{choices.push({reason,retry});return 'local'}}
     t.mock.method(globalThis,'fetch',async(path,options)=>{
         calls.push(path)
-        assert.equal(options.signal,signal)
+        assert.equal(options.signal.aborted,false)
         assert.equal(options.cache,'no-store')
         if(!queue.length)throw Error('unexpected request')
         const next=queue.shift()
@@ -58,6 +58,61 @@ test('timeline harmony probes only for audio, never falls back implicitly or ret
         return true
     })
     assert.equal(calls.filter(path=>path===endpoint).length,1)
+})
+
+test('harmony deadlines handle a hung probe, silent uploads, stream activity, user cancellation and cleanup',async t=>{
+    t.mock.timers.enable({apis:['setTimeout']})
+    const timers=t.mock.timers
+    const parent=new AbortController()
+    let child,stream,cancelled=0,requests=0
+    t.mock.method(globalThis,'fetch',async(path,{signal})=>{
+        requests++
+        child=signal
+        if(path.endsWith('/status'))return new Promise(()=>{})
+        return new Response(new ReadableStream({start(c){stream=c},cancel(){cancelled++}}),
+            {headers:{'Content-Type':'application/x-ndjson'}})
+    })
+    const config={audio:true,host:true,signal:parent.signal,check(){},checking(){},limit(){},
+        unavailable:async(reason,retry)=>{
+            assert.match(reason,/检查超时/)
+            assert.equal(retry,true)
+            return 'local'
+        }}
+    const probe=chooseHarmonyEngine(config)
+    timers.tick(15_000)
+    assert.equal(await probe,'local-audio')
+    assert.ok(child.aborted)
+    const run=fn=>withHarmonyDeadline(parent.signal,'analysis',fn)
+    const hung=run(()=>new Promise(()=>{}))
+    timers.tick(600_000)
+    await assert.rejects(hung,/分析超时/)
+    const listen=()=>run((signal,data)=>requestAnalysis('/api/e/me/studio/analysis/chord-analysis',
+        new ArrayBuffer(2),signal,{step(){}},data))
+    const flush=()=>new Promise(resolve=>setImmediate(resolve))
+    const idle=listen()
+    await flush()
+    timers.tick(89_000)
+    stream.enqueue(new TextEncoder().encode('{"type":"stage","stage":"chords"}\n'))
+    await flush()
+    timers.tick(89_000)
+    assert.equal(child.aborted,false)
+    timers.tick(1_000)
+    await assert.rejects(idle,/未返回数据/)
+    assert.equal(cancelled,1)
+    assert.equal(parent.signal.aborted,false)
+    const good=listen()
+    stream.enqueue(new TextEncoder().encode('{"type":"result","result":42}\n'))
+    assert.equal(await good,42)
+    timers.tick(610_000)
+    assert.equal(child.aborted,false)
+    assert.equal(cancelled,2)
+    const stop=listen()
+    await flush()
+    parent.abort()
+    await assert.rejects(stop,{name:'AbortError'})
+    assert.ok(child.aborted)
+    assert.equal(cancelled,3)
+    assert.equal(requests,4)
 })
 
 test('analysis streams wait for the final result and preserve cancellation and errors',async t=>{
