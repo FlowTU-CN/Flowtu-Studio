@@ -115,6 +115,27 @@ test('harmony deadlines handle a hung probe, silent uploads, stream activity, us
     assert.equal(requests,4)
 })
 
+test('harmony access errors stop immediately even when the HTTP error body stalls',async t=>{
+    const controller=new AbortController()
+    let code,cancelled=0
+    t.mock.method(globalThis,'fetch',async()=>new Response(new ReadableStream({cancel(){cancelled++}}),
+        {status:code,headers:{'Retry-After':'60'}}))
+    const path='/api/e/me/studio/analysis/chord-analysis'
+    for(const [status,reason] of [[401,/登录/],[403,/无权/],[429,/请求过于频繁/]]){
+        code=status
+        const request=withHarmonyDeadline(controller.signal,'analysis',(signal,onData)=>
+            requestAnalysis(path,new ArrayBuffer(8),signal,{step(){}},onData))
+        await assert.rejects(request,error=>{
+            let deadline=0
+            assert.equal(error.status,status)
+            assert.throws(()=>checkHarmonyAccess(error,until=>{deadline=until}),reason)
+            assert.equal(deadline>Date.now(),status===429)
+            return true
+        })
+    }
+    assert.equal(cancelled,3)
+})
+
 test('analysis streams wait for the final result and preserve cancellation and errors',async t=>{
     const path='/api/e/me/studio/analysis/chord-analysis'
     const steps=[],windows=[],controller=new AbortController()
