@@ -1,9 +1,10 @@
 /* The rail carries identity, the clip carries material, and the outline carries focus. */
 .ft-simple .ft-st-scroll {--st-top:46px}
 /* Keep the waveform legible even if a custom near-black colour is used. */
-.ft-simple .ft-st-row {--base-ink:color-mix(in srgb,var(--tint) 76%,#fff);--ink:var(--base-ink);--st-color:var(--tint)}
+/* Resolve ink where the tint is applied, including clips with an independent colour. */
+.ft-simple :is(.ft-st-row,.ft-st-clip,.ft-st-preview.is-moving) {--base-ink:color-mix(in srgb,var(--tint) 76%,#fff);--ink:var(--base-ink);--st-color:var(--tint)}
 @supports (color:oklch(from #fff max(l,.76) c h)) {
-    .ft-simple .ft-st-row {--ink:oklch(from var(--base-ink) max(l,.76) c h)}
+    .ft-simple :is(.ft-st-row,.ft-st-clip,.ft-st-preview.is-moving) {--ink:oklch(from var(--base-ink) max(l,.76) c h)}
 }
 .ft-simple .ft-st-row .ft-st-head {
     background:linear-gradient(108deg,color-mix(in srgb,var(--tint) 4%,#1d1d1d),#1e1e1e 72%);

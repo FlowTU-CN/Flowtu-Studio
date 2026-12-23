@@ -4,6 +4,7 @@ import {AudioRegionBoxAdapter} from '@opendaw/studio-adapters'
 import type {Project} from '@opendaw/studio-core'
 import type {liteTracks} from './lite-track-edit'
 import {paintLiteClip} from './lite-clip-paint'
+import {watchClipTint} from './clip-tint'
 
 type Row = ReturnType<typeof liteTracks>[number]
 type Clip = Row['clips'][number]
@@ -38,7 +39,7 @@ function mountClip(p:Project,clip:Clip,activate:(clip:Clip)=>void,more:(clip:Cli
     handle.className='ft-st-handle'
     node.append(canvas,handle,menu)
     const repaint=paintLiteClip(node,canvas,p,region,owner)
-    const state={node,handle,menu,clip,repaint,caption:'',level:-1,extent:0,rebind:false,
+    const state={node,handle,menu,clip,repaint,caption:'',level:-1,extent:0,rebind:false,tint:undefined as string|undefined,
         setHint(hint?:string){
             const tip=region instanceof AudioRegionBoxAdapter?hint:undefined
             node.title=handle.getAttribute('aria-label')+' · '+(tip??'单击选中片段，拖选自定范围，双击编辑')
@@ -54,6 +55,13 @@ function mountClip(p:Project,clip:Clip,activate:(clip:Clip)=>void,more:(clip:Cli
             repaint()
     }))
     if(region instanceof AudioRegionBoxAdapter){
+        owner.own(watchClipTint(region,tint=>{
+            if(state.tint===tint)return
+            state.tint=tint
+            if(tint)node.style.setProperty('--tint',tint)
+            else node.style.removeProperty('--tint')
+            repaint()
+        }))
         owner.ownAll(region.box.file.subscribe(rebind),region.box.playMode.subscribe(rebind))
         region.optFile.ifSome(file=>owner.ownAll(file.box.startInSeconds.subscribe(repaint),file.box.endInSeconds.subscribe(repaint)))
         region.observableOptPlayMode.ifSome(mode=>owner.own(mode.subscribe(repaint)))
@@ -143,7 +151,7 @@ function createRow(row:Row,p:Project,render:Renderers) {
                 handle.setAttribute('aria-pressed',pressed)
                 node.dataset.selected=pressed
             }
-            if(recolor)view.repaint()
+            if(recolor&&!view.tint)view.repaint()
             node.classList.toggle('is-muted',muted || region.mute)
             view.clip=clip
         }

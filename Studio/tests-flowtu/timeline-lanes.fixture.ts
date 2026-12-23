@@ -6,6 +6,7 @@ const {Project}=await import('@opendaw/studio-core')
 const {importMedia}=await import('../src/flowtu/media-import')
 const {liteTracks}=await import('../src/flowtu/lite-track-edit')
 const {timelineLanes}=await import('../src/flowtu/TimelineLanes')
+const {clipTint,pinClipTint}=await import('../src/flowtu/clip-tint')
 const env={
     audioContext:{currentTime:0,sampleRate:48000,createGain:()=>({connect(){},disconnect(){},gain:{value:1}}),
         createStereoPanner:()=>({connect(){},disconnect(){},pan:{value:0}})},
@@ -33,7 +34,11 @@ class Node {
     className=''
     dataset:Record<string,string>={}
     attrs=new Map<string,string>()
-    style:Record<string,string>={}
+    style={
+        left:'',properties:new Map<string,string>(),
+        setProperty(name:string,value:string){this.properties.set(name,value)},
+        removeProperty(name:string){this.properties.delete(name)}
+    }
     children:Node[]=[]
     parent?:Node
     clientWidth=100
@@ -122,6 +127,23 @@ project.editing.modify(()=>region.position+=24,true)
 refresh()
 assert.notEqual(button.style.left,'0%')
 assert.equal(lane.children[0],button)
+assert.equal(canvases,96)
+assert.equal(clipTint(region),undefined)
+project.editing.modify(()=>{
+    pinClipTint(region,'invalid')
+    pinClipTint(region,'#4380ec')
+},true)
+refresh()
+assert.equal(clipTint(region),'#4380ec')
+assert.equal(button.style.properties.get('--tint'),'#4380ec')
+assert.ok(!lane.children[1].style.properties.has('--tint'))
+project.editing.undo()
+refresh()
+assert.equal(clipTint(region),undefined)
+assert.ok(!button.style.properties.has('--tint'))
+project.editing.redo()
+refresh()
+assert.equal(button.style.properties.get('--tint'),'#4380ec')
 assert.equal(canvases,96)
 refresh([...rows].reverse())
 assert.equal(container.children[7].children[1],lane)
