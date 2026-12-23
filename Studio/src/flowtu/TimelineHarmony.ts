@@ -17,7 +17,7 @@ export type HarmonyResult={
 type Range={start:number,end:number,area:{start:number,end:number}}
 const record=(value:unknown):value is Record<string,unknown>=>
     typeof value==='object'&&value!==null&&!Array.isArray(value)
-const name=(value:unknown)=>typeof value==='string'?value.trim()||undefined:undefined
+const name=(value:unknown)=>typeof value==='string'?value.replace(/\s+/g,' ').trim()||undefined:undefined
 
 export function platformHarmony(value:unknown,range:Range,secondsToTick:(s:number)=>number,scope:HarmonyScope):HarmonyResult{
     if(!record(value)||!Array.isArray(value.chords))throw Error('平台返回的和弦数据格式异常。')
@@ -47,6 +47,27 @@ export function originLabel(origin:HarmonyOrigin){
     const engine=origin.engine==='platform'?origin.detector??'平台分析':
         origin.engine==='local-midi'?'StudioHarmony · 本地 MIDI 分析':'StudioHarmony · 本地基础分析'
     return origin.scope+' · '+engine
+}
+
+export function harmonySources({chordOrigin,keyOrigin,key}:HarmonyResult){
+    return [chordOrigin&&'和弦来自'+originLabel(chordOrigin),
+        keyOrigin&&'调号 '+key+' 来自'+originLabel(keyOrigin)].filter(Boolean).join('\n')
+}
+
+export function harmonyOutcome(result:HarmonyResult,previous:ChordPoint[],next:ChordPoint[]|undefined,
+                               count:number,protectedCount:number,previousKey:string,replace=false){
+    const writeChords=!!next&&(next.length!==previous.length||next.some((point,i)=>{
+        const old=previous[i]
+        return old.at!==point.at||old.name!==point.name||old.end!==point.end||old.analysis!==point.analysis
+    }))
+    const writeKey=!!result.key&&result.key!==previousKey
+    const summary=[
+        writeChords?(replace?'已替换 ':'已写入 ')+count+' 段和弦':next?'和弦未变化':'原和弦轨已保留',
+        protectedCount&&'保留 '+protectedCount+' 段手改和弦',
+        writeKey?'已更新调号 '+result.key:result.key?'调号未变化':'原调号已保留',
+        (writeChords||writeKey)&&'可撤销'
+    ].filter(Boolean).join(' · ')
+    return {writeChords,writeKey,message:summary+'\n'+harmonySources(next?result:{...result,chordOrigin:undefined})}
 }
 
 // An empty primary result has no evidence to retain. Do not replace the

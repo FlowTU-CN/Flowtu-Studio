@@ -8,6 +8,18 @@ const src=fileURLToPath(new URL('../src/flowtu',import.meta.url))
 const {outputFiles}=buildSync({stdin:{resolveDir:src,contents:"export * from './workbench-copy';export * from './studio-language';export * from './NightFerryDemo'"},bundle:true,write:false,format:'esm',platform:'node',logLevel:'silent'})
 const {caption,studioLanguages,languageCode,nightCopy,nightLabel}=await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'))
 const languages=Object.keys(studioLanguages)
+test('timeline harmony shows the actual detectors and scopes in all workbench locales',()=>{
+    const text='和弦来自选区 · ChordFormer Full · 5-model ensemble\n调号 D 来自同段合奏 · OpenKeyScan 3'
+    for(const lang of languages){
+        const translated=caption(text,lang)
+        assert.match(translated,/ChordFormer Full · 5-model ensemble/)
+        assert.match(translated,/OpenKeyScan 3/)
+        if(lang!=='zh-CN'){
+            assert.notEqual(caption('本地基础分析（仅识别大小三和弦）',lang),'本地基础分析（仅识别大小三和弦）')
+            assert.doesNotMatch(translated,/来自|同段合奏|选区/)
+        }
+    }
+})
 test('Every caption keeps the six locale slots and exact substitution fields',()=>{
     const rows=JSON.parse(readFileSync(src+'/workbench-captions.json','utf8'))
     assert.deepEqual(languages,['en','zh-CN','es','pt','ja','ko'])

@@ -42,3 +42,6 @@
 .ft-tempo-dialog .ft-analysis-choices {display:flex;gap:8px;flex-wrap:wrap;}
 .ft-tempo-dialog .ft-analysis-content {font-size:13px}
 .ft-tempo-dialog .ft-analysis-content p {white-space:pre-line;line-height:1.6}
+.ft-harmony-dialog :is(.ft-analysis-content,.ft-stages) {white-space:pre-line;overflow-wrap:anywhere;line-height:1.6}
+.ft-harmony-dialog .ft-analysis-content:not(:empty) {margin-bottom:12px}
+.ft-harmony-dialog .ft-analysis-choices button {max-width:100%;white-space:normal}

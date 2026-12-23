@@ -27,7 +27,7 @@ assert.equal(keyName('F#m'),'F♯m')
 assert.equal(keyName('Bb'),'B♭')
 assert.equal(keyName('not a key'),'')
 {
-    const {platformHarmony,originLabel,fillMissing,missingHarmony}=await import('../src/flowtu/TimelineHarmony')
+    const {platformHarmony,originLabel,fillMissing,missingHarmony,harmonyOutcome}=await import('../src/flowtu/TimelineHarmony')
     const range={start:100,end:400,area:{start:1,end:3}}
     const tick=(t:number)=>t<=2?t*100:200+(t-2)*200
     const parse=(data:unknown)=>platformHarmony(data,range,tick,'选区')
@@ -63,6 +63,20 @@ assert.equal(keyName('not a key'),'')
         ...onlyKey,detected:[{name:'D',at:100,end:400}],chordOrigin:{scope:'同段合奏',engine:'platform',detector:'Mix'}
     })
     assert.deepEqual(fillMissing(onlyKey,parse({chords:[]})),onlyKey)
+    const both=fillMissing(onlyChords,extra)
+    const first=harmonyOutcome(both,[],both.detected,1,0,'C')
+    assert.equal(first.writeChords,true)
+    assert.equal(first.writeKey,true)
+    assert.match(first.message,/和弦来自选区 · Lead\n调号 D 来自同段合奏 · Mix key/)
+    const same=harmonyOutcome(both,both.detected,[...both.detected],1,0,'D')
+    assert.equal(same.writeChords||same.writeKey,false)
+    assert.doesNotMatch(same.message,/可撤销/)
+    const kept=harmonyOutcome(both,both.detected,undefined,0,1,'')
+    assert.equal(kept.writeChords,false)
+    assert.equal(kept.writeKey,true)
+    assert.match(kept.message,/保留 1 段手改和弦/)
+    assert.doesNotMatch(kept.message,/和弦来自/)
+    assert.match(harmonyOutcome(onlyChords,[],onlyChords.detected,1,0,'D').message,/原调号已保留/)
 }
 const service={hasProfile:true, project:p} as never
 

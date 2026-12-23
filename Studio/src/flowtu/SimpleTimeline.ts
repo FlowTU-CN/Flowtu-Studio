@@ -1119,6 +1119,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         if (disposed) return
         selection = next
         const p = source()
+        if(p===project)analysis.validateHarmony()
         if (p === project && (gesture || gainDrag || ordering?.moved)) {pending = true; return}
         if (project !== p) {
             cancelOrder()
@@ -1868,8 +1869,9 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
     observer.observe(corner)
     refresh(selection)
     return {
-        element, refresh, tick, zoom, adjustArea, beginGeneration:pulseLayer.begin, analysisAction:runAnalysis,
+        element, refresh, tick, zoom, adjustArea, beginGeneration:pulseLayer.begin, analysisAction:runAnalysis,cancelHarmony:analysis.cancelHarmony,
         setRecording(take:RecordingPreview|undefined,on:boolean,range?:{start:number,end:number}){
+            if(on)analysis.cancelHarmony()
             punch=on?range:undefined
             element.classList.toggle('is-taking',on)
             punchGuide.hidden=!punch

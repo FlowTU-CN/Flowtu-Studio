@@ -244,6 +244,7 @@ export function installSimpleStudio(service:StudioService,api:API){
         }
     },controller.signal)
     collab=createStudioCollaboration(root,service,{timeline,tell,refresh:schedule,lock:()=>{
+        timeline.cancelHarmony()
         picture.cancel();agent.abort();generation.cancel();recorder.interrupt();popup.close()
         drawer('');mix(false);hideComposer()
         for(const dialog of root.querySelectorAll<HTMLDialogElement>('dialog[open]:not(.ft-room)'))dialog.close()

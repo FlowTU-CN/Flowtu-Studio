@@ -5,7 +5,7 @@ import {AudioRegionBoxAdapter,MetaData,TrackType} from '@opendaw/studio-adapters
 import type {Project} from '@opendaw/studio-core'
 import type {StudioService} from '../service/StudioService'
 import {analyzeStudioHarmony} from './StudioHarmony'
-import {fillMissing,missingHarmony,originLabel,platformHarmony,type HarmonyResult,type HarmonyScope} from './TimelineHarmony'
+import {fillMissing,harmonyOutcome,harmonySources,missingHarmony,platformHarmony,type HarmonyResult,type HarmonyScope} from './TimelineHarmony'
 import {type ChordPoint,chordTrackKey,mergeChords,readChordTrack} from './StudioChordTrack'
 import {keyName,songKeyId} from './StudioConductor'
 import {collabRevision} from './CollabProject'
@@ -120,6 +120,7 @@ async function detectChords(service:StudioService,p:Project,input:Source,signal:
 
 export function createStudioAnalysis(service:StudioService,options:Options){
     let closeCurrent:(()=>void)|undefined
+    let harmony:{project:Project,action:string,validate:()=>void,interrupt:()=>void}|undefined
     let retryAt=0
     const limit=(until:number)=>{retryAt=until}
     const dispose=()=>closeCurrent?.()
@@ -128,20 +129,25 @@ export function createStudioAnalysis(service:StudioService,options:Options){
         if(!title)return false
         const chords=action.endsWith('chords')
         if(!service.hasProfile||options.canEdit?.()===false){options.tell('请在可编辑且未录音时打开分析工具。');return true}
+        if(chords&&harmony?.project===service.project&&harmony.action===action)return true
+        if(chords&&service.project.engine.isRecording.getValue()){options.tell('请在可编辑且未录音时打开分析工具。');return true}
         dispose()
         const p=service.project
+        sel={...sel}
         const revision=collabRevision(p)
         const canEdit=()=>service.hasProfile&&service.project===p&&options.canEdit?.()!==false&&!p.engine.isRecording.getValue()&&revision===collabRevision(p)
         const controller=new AbortController(),{signal}=controller
-        let changed=false,locked=false
-        const watch=p.editing.subscribe(()=>{changed=true})
-        const cleanup=[()=>watch.terminate()]
+        let changed=false,locked=false,writing=false
+        const cleanup:Array<()=>void>=[]
+        const invalidated='工程、录音状态或权限已变化，请重新分析。'
         const check=()=>{
             signal.throwIfAborted()
-            if(!canEdit()||changed)throw Error('工程、录音状态或权限已变化，请重新分析。')
+            if(chords&&!dialog.open){close();signal.throwIfAborted()}
+            if(!canEdit()||changed)throw Error(invalidated)
         }
         const dialog=document.createElement('dialog')
         dialog.className='ft-tempo-dialog'
+        if(chords)dialog.classList.add('ft-harmony-dialog')
         dialog.setAttribute('aria-label',title)
         dialog.innerHTML='<header><h2></h2><button type="button" aria-label="关闭" title="关闭">×</button></header><p class="ft-stages" role="status"></p><div class="ft-analysis-content"></div><div class="ft-analysis-choices"></div>'
         dialog.querySelector('h2')!.textContent=title
@@ -149,33 +155,62 @@ export function createStudioAnalysis(service:StudioService,options:Options){
         const panel=dialog.querySelector<HTMLElement>('.ft-analysis-content')!,choices=dialog.querySelector<HTMLElement>('.ft-analysis-choices')!
         const close=()=>{
             if(signal.aborted)return
+            if(closeCurrent===close){closeCurrent=undefined;harmony=undefined}
             controller.abort()
             for(const fn of cleanup)fn()
             dialog.close()
             dialog.remove()
-            closeCurrent=undefined
         }
         closeCurrent=close
         button.onclick=close
+        if(chords)dialog.onclose=close
         dialog.oncancel=e=>{e.preventDefault();if(!locked)close()}
         document.body.append(dialog)
         dialog.showModal()
+        const interrupt=()=>{
+            if(signal.aborted||writing)return
+            close()
+            options.tell(invalidated)
+        }
+        const watch=p.editing.subscribe(()=>{
+            changed=true
+            if(chords)interrupt()
+        })
+        cleanup.push(()=>watch.terminate())
+        if(chords){
+            harmony={project:p,action,interrupt,validate:()=>{if(!canEdit()||changed)interrupt()}}
+            const recording=p.engine.isRecording.subscribe(v=>{if(v.getValue())interrupt()})
+            cleanup.push(()=>recording.terminate())
+        }
+        let stopPulse:(()=>void)|undefined
         const finish=()=>{stage.textContent='';stage.setAttribute('aria-busy','false')}
         const trace:Trace={step(key,detail){
+            if(signal.aborted)return
             stage.setAttribute('aria-busy','true')
             stage.textContent=[(chords?harmonyStages[key]:undefined)??labels[key]??key,detail].filter(Boolean).join(' · ')
         },finish,stop:finish}
         const error=(e:unknown)=>{
             if(signal.aborted)return
+            if(chords){
+                stopPulse?.()
+                stopPulse=undefined
+                panel.replaceChildren()
+                if(!canEdit()||changed){interrupt();return}
+            }
             finish()
             choices.replaceChildren()
             stage.textContent=e instanceof Error?e.message:'分析失败，请重试。'
         }
-        const done=(msg:string)=>{close();options.refresh();options.tell(msg)}
+        const done=(msg:string)=>{if(!signal.aborted){close();options.refresh();options.tell(msg)}}
         const choice=(label:string,fn:()=>void|Promise<void>)=>{
             const b=document.createElement('button')
             b.type='button';b.textContent=label
-            b.onclick=()=>{b.disabled=true;void Promise.resolve().then(fn).catch(error)}
+            b.onclick=()=>{
+                if(signal.aborted||b.disabled)return
+                if(chords)for(const control of choices.querySelectorAll('button'))control.disabled=true
+                else b.disabled=true
+                void Promise.resolve().then(()=>{if(!signal.aborted)return fn()}).catch(error)
+            }
             choices.append(b)
             return b
         }
@@ -267,8 +302,10 @@ export function createStudioAnalysis(service:StudioService,options:Options){
                 return
             }
             const pulse=options.begin(area,title)
-            cleanup.push(pulse)
+            stopPulse=pulse
+            cleanup.push(()=>stopPulse?.())
             if(chords){
+                const stop=()=>{stopPulse?.();stopPulse=undefined}
                 const engine=await chooseHarmonyEngine({
                     audio:hasAudio(input),host:hasAnalysisHost(),signal,check,limit,
                     checking(){
@@ -286,7 +323,8 @@ export function createStudioAnalysis(service:StudioService,options:Options){
                 const detect=(target:Source,scope:HarmonyScope)=>detectChords(service,p,target,signal,trace,scope,engine,check)
                 let result:HarmonyResult
                 try{
-                    result=await detect(input,action==='analyze-all-chords'?'全曲':'选区')
+                    const whole=action==='analyze-all-chords'||!sel.trackId&&!sel.clipId&&sel.end<=sel.start
+                    result=await detect(input,whole?'全曲':'选区')
                 }catch(e){
                     check()
                     if(engine!=='platform')throw e
@@ -319,38 +357,45 @@ export function createStudioAnalysis(service:StudioService,options:Options){
                     }
                     if(warning){
                         check()
-                        pulse()
+                        stop()
+                        panel.textContent=harmonySources(result)
                         await ask(warning,[[missing==='调号'?'仅应用已识别的和弦':'仅应用已识别的调号','keep']])
                         check()
                     }
                 }
-                const {detected,key,chordOrigin,keyOrigin}=result
-                const model=[chordOrigin&&'和弦来自'+originLabel(chordOrigin),keyOrigin&&'调号来自'+originLabel(keyOrigin)].filter(Boolean).join('\n')
+                const {detected,key}=result
                 check()
                 if(!detected.length&&!key)throw Error('未检测到稳定和弦或调号，原和弦轨已保留。')
                 const previous=readChordTrack(p)
                 const {points,written,protectedCount}=mergeChords(previous,detected,start,end)
-                const write=(next?:ChordPoint[])=>{
+                const write=(next:ChordPoint[]|undefined,count:number,replace=false)=>{
                     check()
-                    p.editing.modify(()=>{
-                        if(next)MetaData.store(p.rootBox,next,chordTrackKey)
-                        if(key)MetaData.store(p.rootBox,key,songKeyId)
-                    },true)
-                    options.onChordsApplied()
+                    const outcome=harmonyOutcome(result,previous,next,count,replace?0:protectedCount,
+                        keyName(MetaData.read(p.rootBox,songKeyId)),replace)
+                    if(outcome.writeChords||outcome.writeKey){
+                        writing=true
+                        try{
+                            p.editing.modify(()=>{
+                                if(outcome.writeChords)MetaData.store(p.rootBox,next!,chordTrackKey)
+                                if(outcome.writeKey)MetaData.store(p.rootBox,key,songKeyId)
+                            },true)
+                            options.onChordsApplied()
+                        }finally{writing=false}
+                    }
+                    done(outcome.message)
                 }
-                if(!detected.length){write();done('估计调性 '+key+' · 未检测到稳定和弦，原和弦轨已保留。');return}
-                const msg=[model,key&&'估计调性 '+key,'已写入 '+written+' 段和弦',protectedCount&&'保留 '+protectedCount+' 段手改和弦','可撤销'].filter(Boolean).join(' · ')
-                if(written){write(points);done(msg);return}
-                finish();pulse()
+                if(!detected.length){write(undefined,0);return}
+                if(written){write(points,written);return}
+                finish();stop()
                 stage.textContent='当前范围已有手动和弦，已保留。'
-                panel.textContent=detected.map(c=>c.name).join(' → ')
-                if(key)choice('保留和弦，仅应用调号 '+key,()=>{write();done('已更新调号 '+key+' · 可撤销')})
+                panel.textContent=detected.map(c=>c.name).join(' → ')+'\n'+harmonySources(result)
+                if(key)choice('保留和弦，仅应用调号 '+key,()=>write(undefined,0))
                 choice('使用分析结果替换此范围',()=>{
                     const result=mergeChords(previous,detected,start,end,true)
                     if(!result.written)throw Error('没有可用的和弦结果。')
-                    write(result.points)
-                    done('已替换 '+result.written+' 段和弦 · 可撤销')
+                    write(result.points,result.written,true)
                 })
+                choice('取消',close)
                 return
             }
             const wav=await renderReference(p,input,signal,trace)
@@ -364,5 +409,5 @@ export function createStudioAnalysis(service:StudioService,options:Options){
         void start().catch(error)
         return true
     }
-    return {run,dispose}
+    return {run,dispose,validateHarmony:()=>harmony?.validate(),cancelHarmony:()=>harmony?.interrupt()}
 }
