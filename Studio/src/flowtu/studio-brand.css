@@ -44,11 +44,11 @@
 .ft-simple .ft-inline-logo {height:16px;width:auto;display:block}
 .ft-simple .ft-settings-brand .ft-inline-logo {height:19px}
 /* Leave room for the portal button without moving transport actions off screen. */
-@media (max-width:1660px) {
+@media (max-width:1820px) {
   .ft-simple .fs-bar .wb-actions button:is([data-do=picture],[data-do=mix]) {width:34px;padding-inline:0}
   .ft-simple .fs-bar .wb-actions button:is([data-do=picture],[data-do=mix]) span {display:none}
 }
-@media (max-width:1460px) {
+@media (max-width:1520px) {
   .ft-simple .fs-bar .wb-actions button:is([data-do=share],[data-do=collaborate]) {width:34px;padding-inline:0}
   .ft-simple .fs-bar .wb-actions button:is([data-do=share],[data-do=collaborate]) span {display:none}
   .ft-simple .fs-bar .wb-actions {padding-left:0}

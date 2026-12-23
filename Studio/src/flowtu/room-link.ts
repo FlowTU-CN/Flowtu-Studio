@@ -10,11 +10,12 @@ export function consumeRoomLink(){
     pending=undefined
     return value
 }
+export const readOnlyDialogs='.ft-room,dialog.ft-project-library[data-portal]'
 // Surface registers global shortcuts at boot, before the Studio UI mounts.
 window.addEventListener('keydown',event=>{
     if(!document.querySelector('.ft-simple[data-readonly]')||event.isComposing)return
     const target=event.target instanceof Element?event.target:null
-    if(target?.closest('.ft-room')){event.stopImmediatePropagation();return}
+    if(target?.closest(readOnlyDialogs+',button[data-do=portal]')){event.stopImmediatePropagation();return}
     if(event.metaKey||event.ctrlKey){
         if(['r','w','t','l','+','-','0'].includes(event.key.toLowerCase()))return
     }

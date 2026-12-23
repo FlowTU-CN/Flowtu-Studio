@@ -1,6 +1,6 @@
 import type {StudioService} from '../service/StudioService'
 import {createStudioRoom,joinStudioRoom,roomInvitationLink,type StudioRoom,type RoomCursor,type GuestRole} from './StudioRoomTransport'
-import {consumeRoomLink} from './room-link'
+import {consumeRoomLink,readOnlyDialogs} from './room-link'
 import {drawInvitationQR} from './StudioInvitationQR'
 import {caption} from './workbench-copy'
 import {watchStudioLanguage} from './studio-language'
@@ -219,7 +219,7 @@ export function createStudioCollaboration(root:HTMLElement,service:StudioService
     window.addEventListener('resize',paint,{signal})
     root.addEventListener('scroll',paint,{signal,capture:true,passive:true})
     const block=(e:Event)=>{
-        if(canEdit()||!(e.target instanceof Element)||e.target.closest('.ft-room,'+playback))return
+        if(canEdit()||!(e.target instanceof Element)||e.target.closest(readOnlyDialogs+','+playback))return
         e.preventDefault();e.stopImmediatePropagation()
     }
     for(const name of ['pointerdown','mousedown','touchstart','click','dblclick','contextmenu','drop','paste','cut','beforeinput','dragover','dragstart','input','change'])
