@@ -14,6 +14,10 @@ test('timeline harmony shows the actual detectors and scopes in all workbench lo
         const translated=caption(text,lang)
         assert.match(translated,/ChordFormer Full · 5-model ensemble/)
         assert.match(translated,/OpenKeyScan 3/)
+        const report=caption('查看上次和声分析\n选区 · 00:00.00 – 00:04.00 · 时长 00:04.00\n范围内有 1 条音频轨和 2 条 MIDI 轨，共 3 个片段。\n分析用时 0:08',lang)
+        assert.match(report,/00:04\.00/)
+        assert.match(report,/0:08/)
+        if(['en','es','pt','ko'].includes(lang))assert.doesNotMatch(report,/[一-鿿]/)
         if(lang!=='zh-CN'){
             assert.notEqual(caption('本地基础分析（仅识别大小三和弦）',lang),'本地基础分析（仅识别大小三和弦）')
             assert.doesNotMatch(translated,/来自|同段合奏|选区/)

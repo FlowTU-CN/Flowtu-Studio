@@ -117,24 +117,30 @@ test('harmony deadlines handle a hung probe, silent uploads, stream activity, us
 
 test('analysis streams wait for the final result and preserve cancellation and errors',async t=>{
     const path='/api/e/me/studio/analysis/chord-analysis'
-    const steps=[],controller=new AbortController()
+    const steps=[],windows=[],controller=new AbortController()
     let stream
     const result={chords:[{label:'G7',start:0,end:1}],detector:'平台'}
     t.mock.method(globalThis,'fetch',async(_,init)=>{
         assert.equal(init.headers['Content-Type'],'audio/wav')
         return new Response(new ReadableStream({start(c){stream=c}}),{headers:{'Content-Type':'application/x-ndjson'}})
     })
-    const request=()=>requestAnalysis(path,new ArrayBuffer(8),controller.signal,{step:key=>steps.push(key)})
+    const request=()=>requestAnalysis(path,new ArrayBuffer(8),controller.signal,{
+        step(key,detail,counts){steps.push(key);if(counts)windows.push(counts)}
+    })
     const send=text=>stream.enqueue(new TextEncoder().encode(text))
     const progress='{"type":"stage","stage":"starting"}\n'
     const pending=request()
     send(progress)
     await new Promise(resolve=>setImmediate(resolve))
     assert.deepEqual(steps,['request','starting'])
+    for(const [completed,total] of [[0,4],[1,4],[4,4],[2,1],[-1,4],[0,0],[1.1,4],[2,'4']]){
+        send(JSON.stringify({type:'stage',stage:'chords',completed,total})+'\n')
+    }
     const bytes=new TextEncoder().encode(JSON.stringify({type:'result',result}))
     for(const byte of bytes)stream.enqueue(Uint8Array.of(byte))
     stream.close()
     assert.deepEqual(await pending,result)
+    assert.deepEqual(windows,[{completed:0,total:4},{completed:1,total:4},{completed:4,total:4}])
     for(const [body,error] of [[progress,/连接中断/],['{',SyntaxError],['{"type":"error","error":{"message":"busy"}}',/busy/]]){
         const task=request()
         send(body)

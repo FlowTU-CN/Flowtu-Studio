@@ -47,9 +47,11 @@ export async function requestAnalysis(path, wav, signal, trace, onData) {
         if (event.type === 'error') throw new Error(event.error?.message || event.error || '分析失败。')
         if (event.type === 'result') return event.result
         if (event.type === 'stage') {
-          const detail = Number.isInteger(event.completed) && Number.isInteger(event.total)
-            ? '已处理 ' + event.completed + ' / ' + event.total + ' 个模型窗口' : undefined
-          trace.step(event.stage, detail)
+          const {completed, total} = event
+          const valid = Number.isSafeInteger(completed) && Number.isSafeInteger(total) &&
+            total > 0 && completed >= 0 && completed <= total
+          const detail = valid ? '已处理 ' + completed + ' / ' + total + ' 个模型窗口' : undefined
+          trace.step(event.stage, detail, valid ? {completed, total} : undefined)
         }
       }
       if (done) throw new Error('分析连接中断，尚未收到结果。')

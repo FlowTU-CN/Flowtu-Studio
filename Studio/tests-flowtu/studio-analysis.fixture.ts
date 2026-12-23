@@ -138,7 +138,7 @@ assert.equal(canSeedReference(p,liteTracks(p)[0].clips[0].id),false)
     const host={project,hasProfile:true}
     const dialogs=new Set(),controls:{textContent:string}[]=[]
     const element=()=>({
-        open:false,classList:{add(){}},setAttribute(){},replaceChildren(){},
+        open:false,classList:{add(){}},setAttribute(){},replaceChildren(){},before(){},after(){},
         append(button:{textContent:string}){controls.push(button)},
         querySelector:()=>element(),showModal(){this.open=true;dialogs.add(this)},
         close(){this.open=false},remove(){dialogs.delete(this)}

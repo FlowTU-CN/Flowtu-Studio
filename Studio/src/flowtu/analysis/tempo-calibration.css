@@ -45,3 +45,9 @@
 .ft-harmony-dialog :is(.ft-analysis-content,.ft-stages) {white-space:pre-line;overflow-wrap:anywhere;line-height:1.6}
 .ft-harmony-dialog .ft-analysis-content:not(:empty) {margin-bottom:12px}
 .ft-harmony-dialog .ft-analysis-choices button {max-width:100%;white-space:normal}
+.ft-harmony-dialog .ft-harmony-scope {margin:14px 0 8px;padding:10px 12px;background:#2d2d2f;border:1px solid #414144;border-radius:9px;line-height:1.65;font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ft-harmony-dialog .ft-harmony-scope strong {font-weight:600;color:#f6f6f7}
+.ft-harmony-dialog .ft-harmony-tracks {color:#bcbcc3;max-height:5em;overflow:auto}
+.ft-harmony-dialog .ft-harmony-notice:not(:empty) {margin:8px 0;color:#e2d6c8;font-size:13px}
+.ft-harmony-dialog progress {display:block;width:100%;height:7px;accent-color:#ffad5b}
+.ft-harmony-dialog .ft-harmony-elapsed:not(:empty) {font-size:12px;margin:7px 0 12px;color:#bcbcc3;font-variant-numeric:tabular-nums}

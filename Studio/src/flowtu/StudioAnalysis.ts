@@ -2,6 +2,7 @@ import {analysisEndpoint} from './studio-transport.mjs'
 import {chooseHarmonyEngine,checkHarmonyAccess,rateLimitMessage,withHarmonyDeadline,type HarmonyEngine} from './harmony-service'
 import {PPQN} from '@opendaw/lib-dsp'
 import {referenceRate,referenceWav} from './analysis/reference-wav'
+import {harmonyDisplay,showHarmonyReport,type HarmonyReport} from './analysis/harmony-display'
 import {AudioRegionBoxAdapter,MetaData,TrackType} from '@opendaw/studio-adapters'
 import type {Project} from '@opendaw/studio-core'
 import type {StudioService} from '../service/StudioService'
@@ -46,14 +47,19 @@ export function separationTarget(sel:SimpleSelection,audio:AudioClip[]):SimpleSe
 const hasAnalysisHost=()=>['127.0.0.1','localhost','[::1]'].includes(location.hostname)||
     (location.origin==='https://test0629.flowtu.cn'||import.meta.env.VITE_STUDIO_PRIVATE_ANALYSIS==='1'&&location.protocol==='https:')
 
-function source(p:Project,selection:SimpleSelection,oneTrack:boolean):Source{
+function selectedRows(p:Project,selection:SimpleSelection){
     const {trackId,clipId}=selection
     const selected=selection.end>selection.start
     const all=liteTracks(p)
     const solo=all.some(r=>r.unit.box.solo.getValue())
-    let rows=all.filter(r=>trackId?r.id===trackId:r.track.enabled.getValue()&&!r.unit.box.mute.getValue()&&(!solo||r.unit.box.solo.getValue()))
+    return all.filter(r=>trackId?r.id===trackId:r.track.enabled.getValue()&&!r.unit.box.mute.getValue()&&(!solo||r.unit.box.solo.getValue()))
         .map(r=>({...r,clips:r.clips.filter(c=>(clipId?c.id===clipId:!c.region.mute)&&
             (!selected||c.end>selection.start&&c.start<selection.end))})).filter(r=>r.clips.length)
+}
+function source(p:Project,selection:SimpleSelection,oneTrack:boolean):Source{
+    const {clipId}=selection
+    const selected=selection.end>selection.start
+    let rows=selectedRows(p,selection)
     if(oneTrack){
         rows=rows.filter(r=>r.track.type===TrackType.Audio)
         if(selection.placement||rows.length!==1)throw Error('请先选中一段音频，或选择一条音频轨。')
@@ -64,7 +70,8 @@ function source(p:Project,selection:SimpleSelection,oneTrack:boolean):Source{
     const start=selected?Math.round(p.tempoMap.secondsToPPQN(selection.start)):Math.round(Math.min(...clips.map(c=>c.region.position)))
     const end=selected?Math.round(p.tempoMap.secondsToPPQN(selection.end)):Math.round(Math.max(...clips.map(c=>c.region.complete)))
     const area={trackId:rows.length===1?rows[0].id:undefined,clipId,start:p.tempoMap.ppqnToSeconds(start),end:p.tempoMap.ppqnToSeconds(end)}
-    if(end<=start||area.end-area.start>600)throw Error('请选择一段不超过 10 分钟的音乐。')
+    if(!Number.isFinite(area.end-area.start)||start<0||end<=start||oneTrack&&area.end-area.start>600)
+        throw Error('请选择一段不超过 10 分钟的音乐。')
     return {area,start,end,rows}
 }
 
@@ -78,6 +85,21 @@ async function renderReference(p:Project,input:Source,signal:AbortSignal,trace:T
 }
 
 const hasAudio=(input:Source)=>input.rows.some(r=>r.track.type===TrackType.Audio)
+function scopeInfo({area,rows}:Source,scope:HarmonyScope){
+    const audio=rows.filter(row=>row.track.type===TrackType.Audio).length
+    return {scope,start:area.start,end:area.end,audio,midi:rows.length-audio,
+        clips:rows.reduce((total,row)=>total+row.clips.length,0),tracks:rows.map(row=>row.label)}
+}
+function ensembleSource(p:Project,{area,rows,start,end}:Source):Source|undefined{
+    if(rows.length!==1)return
+    // A muted or non-soloed lead cannot be supplemented by an unrelated mix.
+    const range={start:area.start,end:area.end}
+    const mix=selectedRows(p,range)
+    const lead=mix.find(row=>row.id===rows[0].id)
+    if(mix.length>1&&lead&&(!area.clipId||lead.clips.some(c=>c.id===area.clipId)))
+        return {area:range,rows:mix,start,end}
+    return undefined
+}
 const tooLongForLocal=(input:Source)=>input.area.end-input.area.start>300.001
 const localLimit='本地分析最长支持 5 分钟，请缩短选区。'
 const harmonyStages:Record<string,string>={
@@ -114,10 +136,16 @@ async function detectChords(service:StudioService,p:Project,input:Source,signal:
 
 export function createStudioAnalysis(service:StudioService,options:Options){
     let closeCurrent:(()=>void)|undefined
+    let lastReport:{project:Project,report:HarmonyReport}|undefined
     let harmony:{project:Project,action:string,validate:()=>void,interrupt:()=>void}|undefined
     let retryAt=0
     const limit=(until:number)=>{retryAt=until}
-    const dispose=()=>closeCurrent?.()
+    const dispose=()=>{closeCurrent?.();lastReport=undefined}
+    const hasReport=()=>!!lastReport&&service.hasProfile&&lastReport.project===service.project
+    const showReport=()=>{
+        if(closeCurrent||!lastReport||!hasReport())return
+        closeCurrent=showHarmonyReport(lastReport.report,()=>{closeCurrent=undefined})
+    }
     function run(action:string,sel=options.selection()){
         const title=actions.get(action)
         if(!title)return false
@@ -125,7 +153,7 @@ export function createStudioAnalysis(service:StudioService,options:Options){
         if(!service.hasProfile||options.canEdit?.()===false){options.tell('请在可编辑且未录音时打开分析工具。');return true}
         if(chords&&harmony?.project===service.project&&harmony.action===action)return true
         if(chords&&service.project.engine.isRecording.getValue()){options.tell('请在可编辑且未录音时打开分析工具。');return true}
-        dispose()
+        closeCurrent?.()
         const p=service.project
         sel={...sel}
         const revision=collabRevision(p)
@@ -147,6 +175,8 @@ export function createStudioAnalysis(service:StudioService,options:Options){
         dialog.querySelector('h2')!.textContent=title
         const button=dialog.querySelector('button')!,stage=dialog.querySelector<HTMLElement>('.ft-stages')!
         const panel=dialog.querySelector<HTMLElement>('.ft-analysis-content')!,choices=dialog.querySelector<HTMLElement>('.ft-analysis-choices')!
+        const display=chords?harmonyDisplay(stage):undefined
+        if(display)cleanup.push(display.pause)
         const close=()=>{
             if(signal.aborted)return
             if(closeCurrent===close){closeCurrent=undefined;harmony=undefined}
@@ -177,15 +207,18 @@ export function createStudioAnalysis(service:StudioService,options:Options){
             cleanup.push(()=>recording.terminate())
         }
         let stopPulse:(()=>void)|undefined
-        const finish=()=>{stage.textContent='';stage.setAttribute('aria-busy','false')}
-        const trace:Trace={step(key,detail){
+        const finish=()=>{display?.pause();stage.textContent='';stage.setAttribute('aria-busy','false')}
+        const trace:Trace={step(key,detail,windows){
             if(signal.aborted)return
+            display?.step(windows)
             stage.setAttribute('aria-busy','true')
-            stage.textContent=[(chords?harmonyStages[key]:undefined)??labels[key]??key,detail].filter(Boolean).join(' · ')
+            const percent=display&&windows?Math.floor(100*windows.completed/windows.total)+'%':undefined
+            stage.textContent=[(chords?harmonyStages[key]:undefined)??labels[key]??key,detail,percent].filter(Boolean).join(' · ')
         },finish,stop:finish}
         const error=(e:unknown)=>{
             if(signal.aborted)return
             if(chords){
+                display?.note('')
                 stopPulse?.()
                 stopPulse=undefined
                 panel.replaceChildren()
@@ -295,10 +328,20 @@ export function createStudioAnalysis(service:StudioService,options:Options){
                 })
                 return
             }
+            const whole=action==='analyze-all-chords'||!sel.trackId&&!sel.clipId&&sel.end<=sel.start
+            const scope=whole?'全曲':'选区'
+            if(display){
+                display.show(scopeInfo(input,scope))
+                if(area.end-area.start>600)throw Error('请选择一段不超过 10 分钟的音乐。')
+                if(tooLongForLocal(input)){
+                    if(!hasAudio(input)||!hasAnalysisHost())throw Error(localLimit)
+                    display.note('超过本地 5 分钟上限，仅支持平台分析。')
+                }
+            }
             const pulse=options.begin(area,title)
             stopPulse=pulse
             cleanup.push(()=>stopPulse?.())
-            if(chords){
+            if(display){
                 const stop=()=>{stopPulse?.();stopPulse=undefined}
                 const engine=await chooseHarmonyEngine({
                     audio:hasAudio(input),host:hasAnalysisHost(),signal,check,limit,
@@ -307,6 +350,7 @@ export function createStudioAnalysis(service:StudioService,options:Options){
                         trace.step('正在检查平台和声服务')
                     },
                     unavailable(reason,retry){
+                        display.note('')
                         const buttons:[string,'retry'|'local'][]=[]
                         if(retry)buttons.push(['重新检查','retry'])
                         if(tooLongForLocal(input))panel.textContent=localLimit
@@ -315,10 +359,13 @@ export function createStudioAnalysis(service:StudioService,options:Options){
                     }
                 })
                 const detect=(target:Source,scope:HarmonyScope)=>detectChords(service,p,target,signal,trace,scope,engine,check)
+                const mix=ensembleSource(p,input)
+                const supplement=mix&&!(engine==='local-midi'&&hasAudio(mix))?mix:undefined
+                display.note(engine!=='platform'?'仅在本机分析，不上传音频。':supplement?
+                    '若缺少和弦或调号，将额外上传同一时段的合奏音频。':'将上传此范围的音频进行平台分析。')
                 let result:HarmonyResult
                 try{
-                    const whole=action==='analyze-all-chords'||!sel.trackId&&!sel.clipId&&sel.end<=sel.start
-                    result=await detect(input,whole?'全曲':'选区')
+                    result=await detect(input,scope)
                 }catch(e){
                     check()
                     if(engine!=='platform')throw e
@@ -330,19 +377,17 @@ export function createStudioAnalysis(service:StudioService,options:Options){
                 }
                 check()
                 const missing=missingHarmony(result)
-                if(missing&&rows.length===1){
-                    let warning=''
+                let warning=''
+                if(missing&&supplement){
+                    display.show(scopeInfo(supplement,'同段合奏'))
+                    display.note(engine==='platform'?'正在使用同段合奏补充'+missing+'，将额外上传一次混音。':
+                        '正在本机使用同段合奏补充'+missing+'。')
                     try{
-                        const mix=source(p,{start:area.start,end:area.end},false)
-                        const includesLead=mix.rows.some(r=>r.id===rows[0].id)
-                        if(includesLead&&mix.rows.length>1&&!(engine==='local-midi'&&hasAudio(mix))){
-                            check()
-                            trace.step('正在分析同段合奏')
-                            const ensemble=await detect(mix,'同段合奏')
-                            check()
-                            result=fillMissing(result,ensemble)
-                            if(missingHarmony(result))warning='同段合奏未识别出有效的'+missing+'。'
-                        }
+                        trace.step('正在分析同段合奏')
+                        const ensemble=await detect(supplement,'同段合奏')
+                        check()
+                        result=fillMissing(result,ensemble)
+                        if(missingHarmony(result))warning='同段合奏未识别出有效的'+missing+'。'
                     }catch(e){
                         check()
                         checkHarmonyAccess(e,limit)
@@ -352,6 +397,7 @@ export function createStudioAnalysis(service:StudioService,options:Options){
                     if(warning){
                         check()
                         stop()
+                        display.note('')
                         panel.textContent=harmonySources(result)
                         await ask(warning,[[missing==='调号'?'仅应用已识别的和弦':'仅应用已识别的调号','keep']])
                         check()
@@ -359,6 +405,8 @@ export function createStudioAnalysis(service:StudioService,options:Options){
                 }
                 const {detected,key}=result
                 check()
+                display.note('')
+                const summary=display.summary()
                 if(!detected.length&&!key)throw Error('未检测到稳定和弦或调号，原和弦轨已保留。')
                 const previous=readChordTrack(p)
                 const {points,written,protectedCount}=mergeChords(previous,detected,start,end)
@@ -376,6 +424,8 @@ export function createStudioAnalysis(service:StudioService,options:Options){
                             options.onChordsApplied()
                         }finally{writing=false}
                     }
+                    lastReport={project:p,report:{...summary,message:outcome.message,
+                        detected:detected.map(c=>c.name).join(' → '),warning}}
                     done(outcome.message)
                 }
                 if(!detected.length){write(undefined,0);return}
@@ -403,5 +453,5 @@ export function createStudioAnalysis(service:StudioService,options:Options){
         void start().catch(error)
         return true
     }
-    return {run,dispose,validateHarmony:()=>harmony?.validate(),cancelHarmony:()=>harmony?.interrupt()}
+    return {run,dispose,hasReport,showReport,validateHarmony:()=>harmony?.validate(),cancelHarmony:()=>harmony?.interrupt()}
 }

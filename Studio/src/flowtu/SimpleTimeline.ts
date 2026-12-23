@@ -758,6 +758,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             popup.menu(r.right-12,r.bottom,[
                 ['分析选区和声',()=>analysis.run('analyze-chords')],
                 ['分析全曲和声',()=>analysis.run('analyze-all-chords')],
+                ['查看上次和声分析',analysis.hasReport()?analysis.showReport:undefined],
                 ['校准速度…',()=>analysis.run('calibrate-tempo')],[],
                 ['在播放头添加和弦',()=>edit(r.right,r.bottom,latest)]
             ])
