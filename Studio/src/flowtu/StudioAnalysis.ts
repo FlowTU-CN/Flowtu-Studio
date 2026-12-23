@@ -1,4 +1,5 @@
-import {analysisEndpoint, platformFetch} from './studio-transport.mjs'
+import {analysisEndpoint} from './studio-transport.mjs'
+import {chooseHarmonyEngine,checkHarmonyAccess,rateLimitMessage,type HarmonyEngine} from './harmony-service'
 import {PPQN,WavFile} from '@opendaw/lib-dsp'
 import {AudioRegionBoxAdapter,MetaData,TrackType} from '@opendaw/studio-adapters'
 import type {Project} from '@opendaw/studio-core'
@@ -88,17 +89,22 @@ async function renderReference(p:Project,input:Source,signal:AbortSignal,trace:T
     return WavFile.encodeInts16({sampleRate:44100,length:samples,numberOfChannels:2,getChannelData:index=>mix[index]})
 }
 
-async function detectChords(service:StudioService,p:Project,input:Source,signal:AbortSignal,trace:Trace,scope:HarmonyScope):Promise<HarmonyResult>{
+const hasAudio=(input:Source)=>input.rows.some(r=>r.track.type===TrackType.Audio)
+const tooLongForLocal=(input:Source)=>input.area.end-input.area.start>300.001
+const localLimit='本地分析最长支持 5 分钟，请缩短选区。'
+const harmonyStages:Record<string,string>={
+    render:'正在读取选区音频',request:'正在请求平台和声分析',starting:'正在启动平台和声分析',chords:'正在识别和弦'
+}
+
+async function detectChords(service:StudioService,p:Project,input:Source,signal:AbortSignal,trace:Trace,
+                            scope:HarmonyScope,engine:HarmonyEngine,check:()=>void):Promise<HarmonyResult>{
     const {start,end,area,rows}=input
-    let native=false
-    if(hasAnalysisHost()&&rows.some(r=>r.track.type===TrackType.Audio)){
-        const status=await platformFetch(analysisEndpoint+'status',{signal,cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)
-        signal.throwIfAborted()
-        native=status?.['chord-analysis']===true
-    }
-    if(!native){
-        trace.step('chords','Studio · 本地分析')
+    check()
+    if(engine!=='platform'){
+        if(tooLongForLocal(input))throw Error(localLimit)
+        trace.step(engine==='local-midi'?'本地 MIDI 分析':'本地基础分析','StudioHarmony')
         const result=await analyzeStudioHarmony(service,area,signal,true)
+        check()
         const at=(beat:number)=>start+Math.round(beat*PPQN.Quarter)
         const detected=result.chords.map(({name,beat},i)=>({name,at:at(beat),end:i+1<result.chords.length?at(result.chords[i+1].beat):end}))
         const key=result.confidence.key?keyName(result.key):''
@@ -106,16 +112,21 @@ async function detectChords(service:StudioService,p:Project,input:Source,signal:
         return {detected,key,chordOrigin:detected.length?origin:undefined,keyOrigin:key?origin:undefined}
     }
     const wav=await renderReference(p,input,signal,trace)
+    check()
     const result=await requestAnalysis<unknown>(analysisEndpoint+'chord-analysis',wav,signal,trace)
+    check()
     return platformHarmony(result,input,t=>p.tempoMap.secondsToPPQN(t),scope)
 }
 
 export function createStudioAnalysis(service:StudioService,options:Options){
     let closeCurrent:(()=>void)|undefined
+    let retryAt=0
+    const limit=(until:number)=>{retryAt=until}
     const dispose=()=>closeCurrent?.()
     function run(action:string,sel=options.selection()){
         const title=actions.get(action)
         if(!title)return false
+        const chords=action.endsWith('chords')
         if(!service.hasProfile||options.canEdit?.()===false){options.tell('请在可编辑且未录音时打开分析工具。');return true}
         dispose()
         const p=service.project
@@ -152,7 +163,7 @@ export function createStudioAnalysis(service:StudioService,options:Options){
         const finish=()=>{stage.textContent='';stage.setAttribute('aria-busy','false')}
         const trace:Trace={step(key,detail){
             stage.setAttribute('aria-busy','true')
-            stage.textContent=[labels[key]??key,detail].filter(Boolean).join(' · ')
+            stage.textContent=[(chords?harmonyStages[key]:undefined)??labels[key]??key,detail].filter(Boolean).join(' · ')
         },finish,stop:finish}
         const error=(e:unknown)=>{
             if(signal.aborted)return
@@ -167,6 +178,22 @@ export function createStudioAnalysis(service:StudioService,options:Options){
             b.onclick=()=>{b.disabled=true;void Promise.resolve().then(fn).catch(error)}
             choices.append(b)
             return b
+        }
+        function ask<T extends string>(message:string,buttons:[string,T][]){
+            check()
+            finish()
+            stage.textContent=message
+            return new Promise<T>((resolve,reject)=>{
+                const abort=()=>reject(signal.reason)
+                signal.addEventListener('abort',abort,{once:true})
+                for(const [label,value] of buttons)choice(label,()=>{
+                    signal.removeEventListener('abort',abort)
+                    choices.replaceChildren()
+                    panel.replaceChildren()
+                    resolve(value)
+                })
+                choice('取消',close)
+            })
         }
         const start=async()=>{
             if(action==='match-instruments'){
@@ -218,7 +245,6 @@ export function createStudioAnalysis(service:StudioService,options:Options){
                 }
                 return
             }
-            const chords=action.endsWith('chords')
             const input=source(p,action==='analyze-all-chords'?{start:0,end:0}:sel,!chords)
             const {rows,start,end,area}=input
             if(action==='dettato'&&!hasAnalysisHost())throw Error('此功能需要本机 Studio 分析引擎。请在安装了分析组件的电脑上打开本机版本。')
@@ -243,13 +269,40 @@ export function createStudioAnalysis(service:StudioService,options:Options){
             const pulse=options.begin(area,title)
             cleanup.push(pulse)
             if(chords){
-                let result=await detectChords(service,p,input,signal,trace,action==='analyze-all-chords'?'全曲':'选区')
+                const engine=await chooseHarmonyEngine({
+                    audio:hasAudio(input),host:hasAnalysisHost(),signal,check,limit,
+                    checking(){
+                        if(retryAt>Date.now())throw Error(rateLimitMessage(retryAt))
+                        trace.step('正在检查平台和声服务')
+                    },
+                    unavailable(reason,retry){
+                        const buttons:[string,'retry'|'local'][]=[]
+                        if(retry)buttons.push(['重新检查','retry'])
+                        if(tooLongForLocal(input))panel.textContent=localLimit
+                        else buttons.push(['本地基础分析（仅识别大小三和弦）','local'])
+                        return ask(reason,buttons)
+                    }
+                })
+                const detect=(target:Source,scope:HarmonyScope)=>detectChords(service,p,target,signal,trace,scope,engine,check)
+                let result:HarmonyResult
+                try{
+                    result=await detect(input,action==='analyze-all-chords'?'全曲':'选区')
+                }catch(e){
+                    check()
+                    if(engine!=='platform')throw e
+                    checkHarmonyAccess(e,limit)
+                    const reason=e instanceof SyntaxError?'平台返回的数据格式异常。':
+                        e instanceof TypeError?'网络连接或数据传输中断。':
+                        e instanceof Error&&e.name==='TimeoutError'?'平台和声分析超时。':
+                        e instanceof Error?e.message:'平台和声分析失败。'
+                    throw Error('本次分析未取得有效结果，已保留原和弦轨。'+reason)
+                }
                 check()
                 if((!result.detected.length||!keyName(result.key))&&rows.length===1){
                     const mix=source(p,{start:area.start,end:area.end},false)
-                    if(mix.rows.length>1){
+                    if(mix.rows.length>1&&!(engine==='local-midi'&&hasAudio(mix))){
                         trace.step('chords','同段合奏')
-                        const ensemble=await detectChords(service,p,mix,signal,trace,'同段合奏')
+                        const ensemble=await detect(mix,'同段合奏')
                         result=fillMissing(result,ensemble)
                     }
                 }

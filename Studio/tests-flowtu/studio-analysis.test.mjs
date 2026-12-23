@@ -6,6 +6,59 @@ import {mkdtempSync,realpathSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {execFileSync} from 'node:child_process'
+import {chooseHarmonyEngine,checkHarmonyAccess,retryDeadline} from '../src/flowtu/harmony-service.ts'
+import {requestAnalysis} from '../src/flowtu/analysis/analysis-trace.js'
+
+test('timeline harmony probes only for audio, never falls back implicitly or retries an upload',async t=>{
+    const queue=[],choices=[],calls=[]
+    const {signal}=new AbortController()
+    const config={audio:true,host:true,signal,check:()=>signal.throwIfAborted(),checking(){},limit(){},
+        unavailable:async(reason,retry)=>{choices.push({reason,retry});return 'local'}}
+    t.mock.method(globalThis,'fetch',async(path,options)=>{
+        calls.push(path)
+        assert.equal(options.signal,signal)
+        assert.equal(options.cache,'no-store')
+        if(!queue.length)throw Error('unexpected request')
+        const next=queue.shift()
+        if(next instanceof Error)throw next
+        return next
+    })
+    assert.equal(await chooseHarmonyEngine({...config,audio:false}),'local-midi')
+    assert.equal(choices.length,0)
+    assert.equal(await chooseHarmonyEngine({...config,host:false}),'local-audio')
+    assert.equal(choices.pop().retry,false)
+    assert.equal(calls.length,0)
+    for(const [response,message] of [
+        [Response.json({'chord-analysis':false}),/尚未就绪/],[new TypeError('offline'),/无法连接/],
+        [new Response('',{status:503}),/503/],[new Response('<html>'),/响应异常/],
+        [Response.json({'chord-analysis':'true'}),/响应异常/],[Response.json({}),/响应异常/]
+    ]){
+        queue.push(response)
+        assert.equal(await chooseHarmonyEngine(config),'local-audio')
+        const choice=choices.pop()
+        assert.equal(choice.retry,true)
+        assert.match(choice.reason,message)
+    }
+    for(const [status,message] of [[401,/登录/],[403,/无权/],[429,/30 秒/]]){
+        queue.push(new Response(null,{status,headers:{'Retry-After':'30'}}))
+        await assert.rejects(chooseHarmonyEngine(config),message)
+        assert.equal(choices.length,0)
+    }
+    assert.equal(retryDeadline('Wed, 21 Oct 2037 07:28:00 GMT'),Date.parse('2037-10-21T07:28:00Z'))
+    const before=calls.length
+    queue.push(Response.json({'chord-analysis':false}),Response.json({'chord-analysis':true}))
+    assert.equal(await chooseHarmonyEngine({...config,unavailable:async()=>'retry'}),'platform')
+    assert.equal(calls.length,before+2)
+    assert.ok(calls.every(path=>path==='/api/e/me/studio/analysis/status'))
+    const endpoint='/api/e/me/studio/analysis/chord-analysis'
+    queue.push(new Response('not JSON',{status:429,headers:{'Retry-After':'30'}}))
+    await assert.rejects(requestAnalysis(endpoint,new ArrayBuffer(8),signal,{step(){}}),error=>{
+        assert.equal(error.status,429)
+        assert.throws(()=>checkHarmonyAccess(error,config.limit),/30 秒/)
+        return true
+    })
+    assert.equal(calls.filter(path=>path===endpoint).length,1)
+})
 
 test('Standalone analysis preserves manual edits, applies tempo maps and imports multi-part MIDI with GM instruments and undo',()=>{
     const require=createRequire(realpathSync(fileURLToPath(new URL('../node_modules/vite/package.json',import.meta.url))))

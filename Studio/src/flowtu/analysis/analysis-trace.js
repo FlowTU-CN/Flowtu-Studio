@@ -14,7 +14,8 @@ export async function requestAnalysis(path, wav, signal, trace) {
   })
   if (!response.ok) {
     const data = await response.json().catch(() => ({}))
-    throw new Error(data.error?.message || data.error || '分析服务不可用（HTTP ' + response.status + '）')
+    const message = data?.error?.message || data?.error || '分析服务不可用（HTTP ' + response.status + '）'
+    throw Object.assign(new Error(message), {status:response.status, retryAfter:response.headers.get('Retry-After')})
   }
   if (!response.headers.get('content-type')?.includes('application/x-ndjson')) return response.json()
   const reader = response.body.getReader()
