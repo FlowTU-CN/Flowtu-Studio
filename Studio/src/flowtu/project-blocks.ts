@@ -52,8 +52,11 @@ export async function restoreSnapshot(snapshot:BlockSnapshot) {
 
 // Keep the original compressed archive path for projects outside the server's
 // uncompressed export limits. Never trim resources to make a plan fit.
-export function fitsPlan(snapshot:BlockSnapshot,name:string) {
-    if(snapshot.size>500*1024*1024 || snapshot.files.length>4096 || snapshot.files.some(f=>!f.size))return false
+export function fitsPlan(snapshot:BlockSnapshot,name:string,maxIncrementalBytes?:number) {
+    // Older servers advertised the block size only and rejected exports above 500 MiB.
+    const limit=typeof maxIncrementalBytes==='number' && Number.isSafeInteger(maxIncrementalBytes)
+        && maxIncrementalBytes>0 ? maxIncrementalBytes : 500*1024*1024
+    if(snapshot.size>limit || snapshot.files.length>4096 || snapshot.files.some(f=>!f.size))return false
     return new Blob([JSON.stringify({requestId:'0'.repeat(36),name,files:snapshot.files})]).size<=2*1024*1024
 }
 export class SaveError extends Error {

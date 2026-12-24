@@ -524,7 +524,11 @@ export function installFlowtu(service: StudioService) {
             projectStatus(tr('Saving project…'))
             let blob=incremental?await snapshot(title,true):await snapshot(title)
             if(!stillOpen())return
-            if(choice.location==='cloud' && !(blob instanceof Blob) && !fitsPlan(blob,name)){
+            if(choice.location==='cloud' && !(blob instanceof Blob) && !fitsPlan(blob,name,caps?.maxIncrementalBytes)){
+                if(!window.confirm(tr('This project exceeds the incremental save limits. Compress and upload the entire project (up to 500 MiB)?'))){
+                    projectStatus(tr('Your edits are still open in this tab.'))
+                    return
+                }
                 blob=await snapshot(title)
             }
             if(!stillOpen())return

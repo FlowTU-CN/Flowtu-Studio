@@ -82,3 +82,13 @@ test('bounded retry keeps the exact plan when the account write lock is busy',as
         assert.equal(plans.length,Math.min(4,busy+1))
     }
 })
+
+test('a compressed legacy project follows the advertised incremental limit after expansion',async()=>{
+    const snapshot={...await describeFiles(new Map()),size:540005470}
+    const limit=2*1024**3
+    assert.ok(fitsPlan(snapshot,'cut',limit))
+    assert.ok(fitsPlan({...snapshot,size:limit},'cut',limit))
+    assert.ok(!fitsPlan({...snapshot,size:limit+1},'cut',limit))
+    for(const legacy of [undefined,0,NaN,500*1024**2])assert.ok(!fitsPlan(snapshot,'cut',legacy))
+    assert.ok(!fitsPlan({...snapshot,files:[{size:0}]},'cut',limit))
+})

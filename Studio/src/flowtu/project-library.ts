@@ -4,7 +4,7 @@ export type CloudProject = {id: string; name: string; revision: string; updatedA
 export type ProjectEntry = Omit<CloudProject, 'revision'> & {
     owner: string; version: string; revision?: string; pending: boolean; autosaved?: true; requestId?:string
 }
-export type CloudLibrary = {accountId: string; projects: CloudProject[]; capabilities?: {incrementalSaveV1?:boolean; blockBytes?:number}}
+export type CloudLibrary = {accountId: string; projects: CloudProject[]; capabilities?: {incrementalSaveV1?:boolean; blockBytes?:number; maxIncrementalBytes?:number}}
 export type LibraryStatus = {kind: 'online'; library: CloudLibrary} | {kind: 'guest' | 'offline'}
 
 type LocalRecord = {entry: ProjectEntry; blob: Blob}
