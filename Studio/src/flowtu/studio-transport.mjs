@@ -7,10 +7,22 @@ export const projectEndpoint = '/api/e/studio/projects'
 export const musicEndpoint = '/api/e/me/studio/music/'
 export const analysisEndpoint = '/api/e/me/studio/analysis/'
 
-// The test portal already owns login and logout. Read the current login per
+const portalOrigins = new Set(['https://test0629.flowtu.cn', 'https://www.flowtu.cn'])
+
+export function isPortalOrigin() {
+    return portalOrigins.has(globalThis.location?.origin)
+}
+
+export function hasAnalysisHost() {
+    const location = globalThis.location
+    return isPortalOrigin() || ['127.0.0.1', 'localhost', '[::1]'].includes(location?.hostname) ||
+        (import.meta.env?.VITE_STUDIO_PRIVATE_ANALYSIS === '1' && location?.protocol === 'https:')
+}
+
+// The portal already owns login and logout. Read the current login per
 // request, never persist a copy or put it in URLs, project data or redirects.
 export function portalSession() {
-    if (globalThis.location?.origin !== 'https://test0629.flowtu.cn') return null
+    if (!isPortalOrigin()) return null
     try { return globalThis.localStorage?.getItem('flowtu_go_jwt') || null }
     catch { return null }
 }

@@ -1,4 +1,4 @@
-import {analysisEndpoint, platformFetch} from './studio-transport.mjs'
+import {analysisEndpoint, hasAnalysisHost, platformFetch} from './studio-transport.mjs'
 import {WavFile} from '@opendaw/lib-dsp'
 import {keyName} from './StudioConductor'
 import {analyzeAudio} from './StudioHarmony'
@@ -36,9 +36,7 @@ async function detectWithin(parent:AbortSignal,ms:number,detect:(signal:AbortSig
 export async function generatedSongKey(buffer:AudioBuffer,bpm:number,signal:AbortSignal):Promise<string> {
     signal.throwIfAborted()
     if(buffer.duration<2)return ''
-    const local=['127.0.0.1','localhost','[::1]'].includes(location.hostname)||
-        (location.origin==='https://test0629.flowtu.cn'||import.meta.env.VITE_STUDIO_PRIVATE_ANALYSIS==='1'&&location.protocol==='https:')
-    if(local&&buffer.duration<=480){
+    if(hasAnalysisHost()&&buffer.duration<=480){
         const localKey=await detectWithin(signal,8000,async child=>{
             const status=await platformFetch(analysisEndpoint+'status',{signal:child,cache:'no-store'})
             if(!status.ok||!(await status.json())['chord-analysis'])return ''

@@ -1,4 +1,4 @@
-import {analysisEndpoint} from './studio-transport.mjs'
+import {analysisEndpoint, hasAnalysisHost} from './studio-transport.mjs'
 import {chooseHarmonyEngine,checkHarmonyAccess,rateLimitMessage,withHarmonyDeadline,type HarmonyEngine} from './harmony-service'
 import {PPQN} from '@opendaw/lib-dsp'
 import {referenceRate,referenceWav} from './analysis/reference-wav'
@@ -42,10 +42,6 @@ export function separationTarget(sel:SimpleSelection,audio:AudioClip[]):SimpleSe
     }
     return sel.clipId?available.find(c=>c.clipId===sel.clipId):available.length===1?available[0]:undefined
 }
-
-// A separately built, password-protected personal instance can use the host Mac's workers.
-const hasAnalysisHost=()=>['127.0.0.1','localhost','[::1]'].includes(location.hostname)||
-    (location.origin==='https://test0629.flowtu.cn'||import.meta.env.VITE_STUDIO_PRIVATE_ANALYSIS==='1'&&location.protocol==='https:')
 
 function selectedRows(p:Project,selection:SimpleSelection){
     const {trackId,clipId}=selection

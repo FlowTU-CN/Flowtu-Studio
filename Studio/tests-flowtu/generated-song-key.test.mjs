@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 import {setImmediate as turn} from 'node:timers/promises'
-import {readFileSync} from 'node:fs'
 
 const entry=new URL('../src/flowtu/GeneratedSongKey.ts',import.meta.url).href
 const stubs={
@@ -16,11 +15,6 @@ const hook=registerHooks({
         if(ctx.parentURL===entry&&Object.hasOwn(stubs,spec))
             return {shortCircuit:true,url:'data:text/javascript,'+encodeURIComponent(stubs[spec])}
         return next(spec,ctx)
-    },
-    load(url,ctx,next){
-        if(url!==entry)return next(url,ctx)
-        return {format:'module-typescript',shortCircuit:true,source:readFileSync(new URL(url),'utf8')
-            .replace('import.meta.env.VITE_STUDIO_PRIVATE_ANALYSIS',"'0'")}
     }
 })
 const {generatedSongKey}=await import(entry).finally(()=>hook.deregister())

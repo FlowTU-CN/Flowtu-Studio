@@ -1,4 +1,4 @@
-import {analysisEndpoint, platformFetch} from './studio-transport.mjs'
+import {analysisEndpoint, hasAnalysisHost, platformFetch} from './studio-transport.mjs'
 import {PPQN,WavFile} from '@opendaw/lib-dsp'
 import type {Project} from '@opendaw/studio-core'
 import type {StudioService} from '../service/StudioService'
@@ -99,9 +99,7 @@ async function measure(bus:Bus,channels:Float32Array[],score:Score,signal:AbortS
         return {faults:[],uncertain:['选区没有可确认的演奏'],method:'音频检查'}
     const frames=renderReview(bus,channels,score)
     const {origin}=bus
-    const host=['127.0.0.1','localhost','[::1]'].includes(location.hostname)||
-        (location.origin==='https://test0629.flowtu.cn'||import.meta.env.VITE_STUDIO_PRIVATE_ANALYSIS==='1'&&location.protocol==='https:')
-    if(host){
+    if(hasAnalysisHost()){
         const get=async (kind:string,body:Blob)=>{
             const response=await platformFetch(analysisEndpoint+kind,{method:'POST',body,signal,headers:{'Content-Type':'audio/wav'}})
             if(!response.ok)throw Error('分析服务暂不可用')

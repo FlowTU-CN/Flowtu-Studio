@@ -4,6 +4,7 @@ import {ProjectStorage} from '@opendaw/studio-core'
 import {tr} from './studio-language'
 import {caption} from './workbench-copy'
 import type {PortalChoice,PortalPrompt} from './portal-navigation'
+import {isPortalOrigin} from './studio-transport.mjs'
 import {accountOwner, cloudLibrary, guestOwner, listDeviceProjects, type CloudProject, type LibraryStatus, type ProjectEntry} from './project-library'
 
 export type LibraryChoice = {kind: 'local'; entry: ProjectEntry} |
@@ -154,7 +155,7 @@ export function createSavedProjectList(select: (choice:LibraryChoice)=>void, sor
     const listing = el('div'); listing.className = 'ft-project-list'
     const status = el('p'); status.setAttribute('role','status')
     const login = el('a', tr('Sign in to sync projects'))
-    login.href = location.origin === 'https://test0629.flowtu.cn' ? '/' : '/signin-with-chatgpt?return_to=' + encodeURIComponent(location.pathname + location.search + location.hash)
+    login.href = isPortalOrigin() ? '/' : '/signin-with-chatgpt?return_to=' + encodeURIComponent(location.pathname + location.search + location.hash)
     login.target = '_top'; login.hidden = true
     const footer = el('footer'), refresh = el('button', tr('Refresh')), importButton = el('button', tr('Import project file…'))
     footer.append(login, refresh, importButton); element.append(status, listing, footer)

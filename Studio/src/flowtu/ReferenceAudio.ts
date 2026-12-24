@@ -1,4 +1,4 @@
-import {analysisEndpoint, platformFetch} from './studio-transport.mjs'
+import {analysisEndpoint, hasAnalysisHost, platformFetch} from './studio-transport.mjs'
 import {WavFile} from '@opendaw/lib-dsp'
 import type {StudioService} from '../service/StudioService'
 import type {Score} from './ScoreReview'
@@ -22,9 +22,7 @@ async function meter(buffer:AudioBuffer,bpm:number,signal:AbortSignal):Promise<D
     signal.throwIfAborted()
     const wav=await wavForAnalysis(buffer)
     signal.throwIfAborted()
-    const native=['127.0.0.1','localhost','[::1]'].includes(location.hostname)||
-        (location.origin==='https://test0629.flowtu.cn'||import.meta.env.VITE_STUDIO_PRIVATE_ANALYSIS==='1'&&location.protocol==='https:')
-    if(native){
+    if(hasAnalysisHost()){
         const status=await platformFetch(analysisEndpoint+'status',{cache:'no-store',signal})
             .then(r=>r.ok?r.json():null).catch(()=>null)
         if(status?.['beat-calibration']){
