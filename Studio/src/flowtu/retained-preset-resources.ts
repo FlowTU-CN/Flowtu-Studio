@@ -17,7 +17,7 @@ export function presetResourceBoxes(bytes:ArrayBufferLike) {
         box instanceof WclapDeviceBox || box instanceof WclapInstrumentBox)
 }
 
-function retainedResources({project}:ProjectProfile) {
+export function retainedResources({project}:ProjectProfile) {
     const presets = new Set<string>()
     for (const lane of project.primaryAudioUnitBoxAdapter.tracks.values()) {
         const preset = MetaData.read(lane.box, retainedInstrumentOrigin)

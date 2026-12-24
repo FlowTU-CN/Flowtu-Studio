@@ -31,12 +31,14 @@ import {PPQN} from '@opendaw/lib-dsp'
 import {AnimationFrame, Browser} from '@opendaw/lib-dom'
 import {Surface} from './ui/surface/Surface'
 import {chooseSavedProject, chooseProjectLocation, type SaveLocation, chooseConflictCopy, choosePortalReturn, rememberOpenedProject, type LibraryChoice} from './flowtu/ProjectLibraryDialog'
-import {decodeProjectArchive, encodeProjectArchive, type SavedProjectTitle} from './flowtu/project-archive'
+import {projectResources} from './flowtu/project-resources'
+import {blockBytes, fitsPlan, type BlockSnapshot, SaveError} from './flowtu/project-blocks'
+import {projectAttachments,decodeProjectArchive, encodeProjectArchive, type SavedProjectTitle} from './flowtu/project-archive'
 import {installLyriaAssets} from './flowtu/lyria-portable'
 import {restoreCalibrationLinks} from './flowtu/LyriaCalibration'
 import {collectLyriaAssets} from './flowtu/lyria-project'
 import {cloudLibrary, accountOwner, guestOwner, readDeviceProject, saveDeviceProject, retireDraft, readCloudProject,
-    cacheCloudProject, syncProject, ProjectConflict, type ProjectEntry} from './flowtu/project-library'
+    cacheCloudProject, syncProject, resumeSync, ProjectConflict, type ProjectEntry} from './flowtu/project-library'
 
 import {setWorkAreaPictureEnd} from "./flowtu/work-area"
 
@@ -115,7 +117,10 @@ export function installFlowtu(service: StudioService) {
         if (busy) return Promise.resolve()
         if (flush) autosave.poll(true)
         const done=Promise.resolve().then(async()=>{
-            if (autosave.active) await autosave.active
+            if (autosave.active) {
+                if(kind==='save')tell(tr('Finishing device draft…'))
+                await autosave.active
+            }
             await action()
         }).catch(error=>{console.error(error); tell(`Unable to complete: ${error instanceof Error ? error.message : String(error)}`)})
             .finally(()=>{busy=undefined})
@@ -315,13 +320,20 @@ export function installFlowtu(service: StudioService) {
         return service.project.editing.hasUnsavedChanges() || savedState.metadata !== stateStamp() ||
             savedState.cover !== service.profile.cover.unwrapOrNull() || savedState.videoRevision !== videoRevision
     }
-    async function snapshot(title?:SavedProjectTitle) {
+    function snapshot(title:SavedProjectTitle,incremental:true):Promise<BlockSnapshot>
+    function snapshot(title?:SavedProjectTitle,incremental?:false):Promise<Blob>
+    async function snapshot(title?:SavedProjectTitle,incremental=false) {
         const settings = {...timeSettings}, position = offset
         const assets = listProjectVideos(), activeId = getActiveVideoId()
         const files = filesOf(service.project)
         // The player may still be unloading a removed reference. Save the film book's selection.
         const activeFile = activeId ? files.get(activeId) : files.size===0 ? videoFile : undefined
         const originals=collectLyriaAssets(service.project)
+        if(incremental){
+            const items=projectAttachments(position,settings,assets,activeId,activeFile,title)
+            for(const [id,blob] of originals)items.set('lyria/'+id,blob)
+            return projectResources(service.profile,items)
+        }
         const odb = await encodeStudioBundle(service.profile, Progress.Empty)
         return encodeProjectArchive(odb, position, settings, assets, activeId, activeFile,title,originals)
     }
@@ -358,7 +370,7 @@ export function installFlowtu(service: StudioService) {
         async write(current) {
             const profile = service.profile, name = profile.meta.name, owner = draftOwner
             const valid = () => current() && service.hasProfile && service.profile === profile && workbench?.canAutosave()
-            const blob = await snapshot({name, modified: new Date().toISOString()})
+            const blob = await snapshot({name, modified: new Date().toISOString()},true)
             if (!valid()) return false
             let written: ProjectEntry
             try {written = await saveDeviceProject(owner, name, blob, draft, true)}
@@ -429,6 +441,7 @@ export function installFlowtu(service: StudioService) {
         const account=cloudLibrary()
         const choice=await chooseProjectLocation(profile.meta.name + (copy ? ' (copy)' : ''),copy,lastLocation,account,lastProjectFile)
         if (!choice || !stillOpen()) return
+        projectStatus(tr('Saving project…'))
         const {name,location}=choice
         const validateAccount=location==='cloud' || (location==='device' && base && base.owner!==guestOwner)
         const cloud=validateAccount ? await account : undefined
@@ -460,9 +473,9 @@ export function installFlowtu(service: StudioService) {
             }
         }
         try {
-            const blob = await snapshot(title)
-            if (!stillOpen()) return
             if (choice.location==='file') {
+                const blob=await snapshot(title)
+                if(!stillOpen())return
                 try {await choice.destination.write(blob)} catch(error) {if (saveCancelled(error)) return;throw error}
                 if (!stillOpen()) return
                 if (choice.destination.handle) {
@@ -475,9 +488,48 @@ export function installFlowtu(service: StudioService) {
                 }
                 return
             }
+            const caps=cloud?.kind==='online'?cloud.library.capabilities:undefined
+            const incremental=choice.location==='device'||(caps?.incrementalSaveV1===true&&caps.blockBytes===blockBytes)
+            const progress=(done:number,total:number)=>{
+                if(stillOpen())projectStatus(done===total?tr('Confirming cloud save…'):
+                    tr('Syncing changes · {0}%',Math.floor(done*100/total)))
+            }
+            if(choice.location==='cloud' && base?.requestId && base.pending){
+                if(!incremental)throw Error(tr('Cloud unavailable · Device projects are available.'))
+                try {
+                    base=await resumeSync(base,progress)
+                    if(!stillOpen())return
+                    shelfEntry=base
+                    if(!dirty()&&name===base.name&&!drafted){
+                        projectStatus(tr('Project saved to your account.'))
+                        return
+                    }
+                } catch(error) {
+                    if(error instanceof ProjectConflict){
+                        if(await chooseConflictCopy(true))await saveProject(true)
+                        return
+                    }
+                    // An expired plan has no writable session. Its original revision
+                    // condition is still checked by the next plan before publishing.
+                    if(!(error instanceof SaveError && (error.status===404 ||
+                        (error.status===409 && error.message==='保存已过期或取消'))))throw error
+                    const head=cloud?.kind==='online'?cloud.library.projects.find(p=>p.id===base?.id):undefined
+                    if(head?.revision!==base?.revision){
+                        if(await chooseConflictCopy(true))await saveProject(true)
+                        return
+                    }
+                }
+            }
+            if(!stillOpen())return
             projectStatus(tr('Saving project…'))
+            let blob=incremental?await snapshot(title,true):await snapshot(title)
+            if(!stillOpen())return
+            if(choice.location==='cloud' && !(blob instanceof Blob) && !fitsPlan(blob,name)){
+                blob=await snapshot(title)
+            }
+            if(!stillOpen())return
             let local: ProjectEntry
-            try {local = await saveDeviceProject(owner, name, blob, base)} catch (error) {
+            try {local = await saveDeviceProject(owner, name, blob, base,false,choice.location==='cloud')} catch (error) {
                 if (!(error instanceof ProjectConflict)) throw error
                 projectStatus(tr('Your edits are still open in this tab.'))
                 if (await chooseConflictCopy(false)) await saveProject(true)
@@ -488,7 +540,7 @@ export function installFlowtu(service: StudioService) {
             if (choice.location==='cloud') {
                 projectStatus(tr('Saved on this device · Syncing…'))
                 try {
-                    const synced = await syncProject(local, blob)
+                    const synced = await syncProject(local, blob,progress)
                     if (stillOpen()) shelfEntry = synced
                     projectStatus(tr('Project saved to your account.'))
                 } catch (error) {

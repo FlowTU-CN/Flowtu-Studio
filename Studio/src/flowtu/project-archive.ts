@@ -13,6 +13,13 @@ export async function encodeProjectArchive(odb: ArrayBufferLike, offset: number,
     const zip = new JSZip()
     zip.file('project.odb', new Uint8Array(odb))
     if(originals)for(const [id,blob] of originals)zip.file('lyria/'+id,blob)
+    for (const [path,blob] of projectAttachments(offset,timeSettings,assets,activeId,activeFile,title)) zip.file(path,blob)
+    return zip.generateAsync({type: 'blob', compression: 'STORE'})
+}
+
+// Use the same selection and video ordering for portable archives and incremental manifests.
+export function projectAttachments(offset:number, timeSettings:TimeSettings, assets:readonly VideoAsset[],
+    activeId?:string,activeFile?:File,title?:SavedProjectTitle) {
     const videos = assets.slice()
     if (activeFile && !videos.some(item => item.id === activeId && item.file === activeFile)) {
         const match = videos.find(item => item.file === activeFile)
@@ -21,9 +28,9 @@ export async function encodeProjectArchive(odb: ArrayBufferLike, offset: number,
     }
     const meta: ProjectManifest = {version: 2, title, offset, timeSettings, activeVideoId: activeFile ? activeId : undefined,
         videos: videos.map(({id,file}) => ({id, name: file.name, type: file.type, lastModified: file.lastModified}))}
-    zip.file('flowtu.json', JSON.stringify(meta))
-    for (const [index,{file}] of videos.entries()) zip.file('media/video-' + index, file)
-    return zip.generateAsync({type: 'blob', compression: 'STORE'})
+    const files = new Map<string,Blob>([['flowtu.json',new Blob([JSON.stringify(meta)])]])
+    for (const [index,{file}] of videos.entries()) files.set('media/video-' + index,file)
+    return files
 }
 export async function decodeProjectArchive(file: Blob, native = false) {
     let title:SavedProjectTitle|undefined

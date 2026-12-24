@@ -1,9 +1,10 @@
+import {blockSync,restoreSnapshot,SaveError,type Manifest,type BlockSnapshot,type ProgressReport} from './project-blocks'
 import {projectEndpoint, platformFetch} from './studio-transport.mjs'
 export type CloudProject = {id: string; name: string; revision: string; updatedAt: string; size: number}
 export type ProjectEntry = Omit<CloudProject, 'revision'> & {
-    owner: string; version: string; revision?: string; pending: boolean; autosaved?: true
+    owner: string; version: string; revision?: string; pending: boolean; autosaved?: true; requestId?:string
 }
-export type CloudLibrary = {accountId: string; projects: CloudProject[]}
+export type CloudLibrary = {accountId: string; projects: CloudProject[]; capabilities?: {incrementalSaveV1?:boolean; blockBytes?:number}}
 export type LibraryStatus = {kind: 'online'; library: CloudLibrary} | {kind: 'guest' | 'offline'}
 
 type LocalRecord = {entry: ProjectEntry; blob: Blob}
@@ -43,15 +44,41 @@ export async function listDeviceProjects(owner: string): Promise<ProjectEntry[]>
     const tx = (await db()).transaction(entries)
     return read(tx.objectStore(entries).index('owner').getAll(owner))
 }
-export async function readDeviceProject(owner: string, id: string): Promise<LocalRecord> {
-    const tx = (await db()).transaction([entries, contents])
-    const key = [owner, id]
-    const [entry, blob] = await Promise.all([read<ProjectEntry>(tx.objectStore(entries).get(key)), read<Blob>(tx.objectStore(contents).get(key))])
-    if (!entry || !blob) throw new Error('This project is no longer available on this device.')
-    return {entry, blob}
+// Three-element keys are scoped by account and local project. Existing two-element
+// Blob records remain readable without upgrading or blocking an open database.
+type Contents = Blob | BlockSnapshot
+function parts(owner:string,id:string){
+    return IDBKeyRange.bound([owner,id,''],[owner,id,'~'])
+}
+async function readSnapshot(owner:string,id:string) {
+    const tx=(await db()).transaction([entries,contents])
+    const key=[owner,id], store=tx.objectStore(contents)
+    const [entry,record,chunks]=await Promise.all([
+        read<ProjectEntry>(tx.objectStore(entries).get(key)),
+        read<Blob|Manifest>(store.get(key)),
+        read<{hash:string,blob:Blob}[]>(store.getAll(parts(owner,id)))
+    ])
+    if(!entry||!record)throw Error('This project is no longer available on this device.')
+    const blob=record instanceof Blob?record:{...record,blobs:new Map(chunks.map(c=>[c.hash,c.blob]))}
+    return {entry,blob}
+}
+export async function readDeviceProject(owner:string,id:string):Promise<LocalRecord>{
+    const {entry,blob}=await readSnapshot(owner,id)
+    return {entry,blob:blob instanceof Blob?blob:await restoreSnapshot(blob)}
+}
+function replaceContents(store:IDBObjectStore,key:string[],data:Contents){
+    const keys=store.getAllKeys(parts(key[0],key[1]))
+    keys.onsuccess=()=>{
+        const keep=data instanceof Blob?new Map<string,Blob>():new Map(data.blobs)
+        for(const k of keys.result){
+            if(!keep.delete((k as string[])[2]))store.delete(k)
+        }
+        for(const [hash,blob] of keep)store.put({hash,blob},[...key,hash])
+        store.put(data instanceof Blob?data:{files:data.files,size:data.size},key)
+    }
 }
 // Both metadata and media commit together. A stale editor cannot replace a newer tab's save.
-async function write(entry: ProjectEntry, version: string | undefined, blob?: Blob): Promise<void> {
+async function write(entry: ProjectEntry, version: string | undefined, blob?: Contents): Promise<void> {
     const tx = (await db()).transaction(blob ? [entries, contents] : entries, 'readwrite')
     return new Promise((resolve, reject) => {
         let reason: Error | undefined
@@ -63,15 +90,15 @@ async function write(entry: ProjectEntry, version: string | undefined, blob?: Bl
             const current = request.result as ProjectEntry | undefined
             if (current?.version !== version) {reason = conflict(); tx.abort(); return}
             store.put(entry)
-            if (blob) tx.objectStore(contents).put(blob, key)
+            if (blob) replaceContents(tx.objectStore(contents),key,blob)
         }
     })
 }
-export async function saveDeviceProject(owner: string, name: string, blob: Blob, base?: ProjectEntry, autosaved = false): Promise<ProjectEntry> {
+export async function saveDeviceProject(owner: string, name: string, blob: Contents, base?: ProjectEntry, autosaved = false, upload = false): Promise<ProjectEntry> {
     // A background write can only replace its own recovery draft, never a manual checkpoint.
     if (base && (base.owner !== owner || (autosaved && !base.autosaved))) throw conflict()
     const entry = {owner, id: base?.id ?? crypto.randomUUID(), name, size: blob.size, updatedAt: new Date().toISOString(),
-        version: crypto.randomUUID(), revision: base?.revision, pending: true, ...(autosaved ? {autosaved: true as const} : {})}
+        version: crypto.randomUUID(), revision: base?.revision, pending: true, ...(upload && !(blob instanceof Blob)?{requestId:crypto.randomUUID()}:{}), ...(autosaved ? {autosaved: true as const} : {})}
     await write(entry, base?.version, blob)
     return entry
 }
@@ -89,6 +116,7 @@ export async function retireDraft(draft: ProjectEntry) {
             if (!current?.autosaved || current.version !== draft.version) return
             store.delete(key)
             tx.objectStore(contents).delete(key)
+            tx.objectStore(contents).delete(parts(draft.owner,draft.id))
         }
     })
 }
@@ -128,7 +156,30 @@ export async function readCloudProject(owner: string, remote: CloudProject) {
     if (blob.size !== remote.size) throw new Error('The cloud download was incomplete. Open the project again.')
     return blob
 }
-export async function syncProject(entry: ProjectEntry, blob: Blob): Promise<ProjectEntry> {
+// Resolve an interrupted publish before creating a new version. Never change the
+// original precondition, even when the list shows a more recent revision.
+export async function resumeSync(entry:ProjectEntry,report:ProgressReport){
+    const record=await readSnapshot(entry.owner,entry.id)
+    if(record.entry.version!==entry.version || record.blob instanceof Blob)throw conflict()
+    return syncProject(entry,record.blob,report,true)
+}
+export async function syncProject(entry: ProjectEntry, blob: Contents,report:ProgressReport,resume=false): Promise<ProjectEntry> {
+    if(!(blob instanceof Blob)){
+        if(!entry.requestId)throw Error('Missing upload session.')
+        const sync=blockSync({...entry,requestId:entry.requestId})
+        try{
+            const remote=await sync.save(blob,report,resume)
+            const saved={...entry,requestId:undefined,revision:remote.revision,pending:false}
+            await write(saved,entry.version)
+            return saved
+        }catch(e){
+            if(e instanceof SaveError && e.status===412){
+                await sync.cancel().catch(()=>{})
+                throw conflict()
+            }
+            throw e
+        }
+    }
     const headers: Record<string,string> = {'X-Project-Name': encodeURIComponent(entry.name), 'Content-Type': 'application/octet-stream'}
     if (entry.revision) headers['If-Match'] = '"' + entry.revision + '"'
     else headers['If-None-Match'] = '*'
