@@ -1,4 +1,5 @@
-import {analysisEndpoint,platformFetch} from './studio-transport.mjs'
+import {isPortalOrigin} from './studio-transport.mjs'
+import {analysisStatus} from './analysis/analysis-jobs.ts'
 
 export type HarmonyEngine='platform'|'local-audio'|'local-midi'
 type Unavailable=(reason:string,retry:boolean)=>Promise<'local'|'retry'>
@@ -12,7 +13,7 @@ export async function withHarmonyDeadline<T>(parent:AbortSignal,kind:'status'|'a
     const controller=new AbortController(),{signal}=controller
     const cancel=()=>controller.abort(parent.reason)
     const timeout=(message:string)=>controller.abort(new DOMException(message,'TimeoutError'))
-    const total=setTimeout(()=>timeout(kind==='status'?'平台和声服务检查超时。':'平台和声分析超时。'),deadlines[kind])
+    const total=setTimeout(()=>timeout(kind==='status'?'平台和声服务检查超时。':'平台和声分析超时。'),kind==='analysis'&&isPortalOrigin()?45*60_000:deadlines[kind])
     let idle:ReturnType<typeof setTimeout>|undefined
     const onData=()=>{
         if(signal.aborted)return
@@ -62,8 +63,9 @@ export function checkHarmonyAccess(error:unknown,limit:(until:number)=>void){
 async function probe(signal:AbortSignal,limit:(until:number)=>void){
     let response:Response
     try{
-        response=await platformFetch(analysisEndpoint+'status',{signal,cache:'no-store'})
-    }catch{
+        response=await analysisStatus(signal)
+    }catch(error){
+        checkHarmonyAccess(error,limit)
         signal.throwIfAborted()
         return '无法连接平台和声服务，请检查网络。'
     }

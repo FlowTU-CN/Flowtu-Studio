@@ -1,4 +1,5 @@
-import {analysisEndpoint, hasAnalysisHost, platformFetch} from './studio-transport.mjs'
+import {hasAnalysisHost} from './studio-transport.mjs'
+import {analyzeWave,analysisStatus} from './analysis/analysis-jobs.ts'
 import {WavFile} from '@opendaw/lib-dsp'
 import {keyName} from './StudioConductor'
 import {analyzeAudio} from './StudioHarmony'
@@ -38,7 +39,7 @@ export async function generatedSongKey(buffer:AudioBuffer,bpm:number,signal:Abor
     if(buffer.duration<2)return ''
     if(hasAnalysisHost()&&buffer.duration<=480){
         const localKey=await detectWithin(signal,8000,async child=>{
-            const status=await platformFetch(analysisEndpoint+'status',{signal:child,cache:'no-store'})
+            const status=await analysisStatus(child)
             if(!status.ok||!(await status.json())['chord-analysis'])return ''
             child.throwIfAborted()
             const offline=new OfflineAudioContext(Math.min(2,buffer.numberOfChannels),Math.ceil(buffer.duration*44100),44100)
@@ -47,10 +48,8 @@ export async function generatedSongKey(buffer:AudioBuffer,bpm:number,signal:Abor
             const rendered=await offline.startRendering()
             child.throwIfAborted()
             const wav=WavFile.encodeInts16(rendered)
-            const result=await platformFetch(analysisEndpoint+'chord-analysis',{method:'POST',body:wav,headers:{'Content-Type':'audio/wav'},signal:child})
-            if(!result.ok)return ''
-            const t=(await result.json()).tonality
-            return Number(t?.confidence)>=.4?keyName(t?.root+(t?.mode==='minor'?'m':'')):''
+            const {tonality:t}=await analyzeWave<{tonality?:{root:string,mode:string,confidence:number}}>('chord-analysis',wav,child)
+            return t&&Number(t.confidence)>=.4?keyName(t?.root+(t?.mode==='minor'?'m':'')):''
         })
         if(localKey)return localKey
     }

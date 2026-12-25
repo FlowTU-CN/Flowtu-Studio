@@ -1,4 +1,5 @@
-import {analysisEndpoint, hasAnalysisHost, platformFetch} from './studio-transport.mjs'
+import {hasAnalysisHost} from './studio-transport.mjs'
+import {analyzeWave,analysisStatus} from './analysis/analysis-jobs.ts'
 import {WavFile} from '@opendaw/lib-dsp'
 import type {StudioService} from '../service/StudioService'
 import type {Score} from './ScoreReview'
@@ -23,11 +24,10 @@ async function meter(buffer:AudioBuffer,bpm:number,signal:AbortSignal):Promise<D
     const wav=await wavForAnalysis(buffer)
     signal.throwIfAborted()
     if(hasAnalysisHost()){
-        const status=await platformFetch(analysisEndpoint+'status',{cache:'no-store',signal})
+        const status=await analysisStatus(signal)
             .then(r=>r.ok?r.json():null).catch(()=>null)
         if(status?.['beat-calibration']){
-            const result=await platformFetch(analysisEndpoint+'beat-calibration',{method:'POST',body:wav,signal,headers:{'Content-Type':'audio/wav'}})
-                .then(r=>r.ok?r.json():null).catch(()=>null)
+            const result=await analyzeWave<DetectedGrid>('beat-calibration',wav,signal).catch(()=>null)
             if(result&&Array.isArray(result.beats)&&Array.isArray(result.downbeats))return result
         }
     }

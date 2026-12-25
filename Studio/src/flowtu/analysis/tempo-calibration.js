@@ -1,4 +1,5 @@
-import {analysisEndpoint, platformFetch} from '../studio-transport.mjs'
+import {analysisStatus} from './analysis-jobs.ts'
+import {analysisEndpoint} from '../studio-transport.mjs'
 import { withFirstDownbeat } from './tempo-pickup.js'
 import { requestAnalysis } from './analysis-trace.js'
 import { audioRegions, fingerprint } from './audio-source.js'
@@ -11,7 +12,7 @@ export function configureTempoCalibration(deps) { native = deps }
 
 async function analyzeBeats(session, wav, project, anchor, end, signal) {
   if (session.nativeHost) {
-    const status = await platformFetch(analysisEndpoint+'status', {signal, cache:'no-store'})
+    const status = await analysisStatus(signal)
       .then(r => r.ok ? r.json() : null).catch(() => null)
     signal.throwIfAborted()
     if (status?.['beat-calibration']) return requestAnalysis(analysisEndpoint+'beat-calibration', wav, signal, session.trace)
@@ -307,7 +308,7 @@ export async function mountTempoCalibration(service, target, panel, session) {
     player.setOriginal(audio, projectClicks(project, anchor, end))
     const wav = native.wave.encodeInts16({ sampleRate: audio.sampleRate, length: audio.numberOfFrames,
       numberOfChannels: audio.frames.length, getChannelData: i => audio.frames[i] })
-    status('正在本机检测拍点、速度变化和拍号…')
+    status('正在检测拍点、速度变化和拍号…')
     const result = await analyzeBeats(session, wav, project, anchor, end, controller.signal)
     check()
     analysis = result

@@ -1,4 +1,5 @@
-import {analysisEndpoint, hasAnalysisHost, platformFetch} from './studio-transport.mjs'
+import {hasAnalysisHost} from './studio-transport.mjs'
+import {analyzeWave} from './analysis/analysis-jobs.ts'
 import {PPQN,WavFile} from '@opendaw/lib-dsp'
 import type {Project} from '@opendaw/studio-core'
 import type {StudioService} from '../service/StudioService'
@@ -100,14 +101,9 @@ async function measure(bus:Bus,channels:Float32Array[],score:Score,signal:AbortS
     const frames=renderReview(bus,channels,score)
     const {origin}=bus
     if(hasAnalysisHost()){
-        const get=async (kind:string,body:Blob)=>{
-            const response=await platformFetch(analysisEndpoint+kind,{method:'POST',body,signal,headers:{'Content-Type':'audio/wav'}})
-            if(!response.ok)throw Error('分析服务暂不可用')
-            return await response.json()
-        }
         const body=wav(frames)
-        const harmony=score.chords.length?await get('chord-analysis',body):{chords:[]}
-        const rhythm=await get('beat-calibration',body)
+        const harmony=score.chords.length?await analyzeWave<{chords:{start:number,end:number,label:string}[]}>('chord-analysis',body,signal):{chords:[]}
+        const rhythm=await analyzeWave<{beats:number[],downbeats:number[],confidence:number}>('beat-calibration',body,signal)
         const chords:ScoreChord[]=harmony.chords.map((c:{start:number,end:number,label:string})=>({
             start:c.start-origin,end:c.end-origin,name:c.label}))
         const timed=(list:number[])=>list.filter(Number.isFinite).map(t=>t-origin)

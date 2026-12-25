@@ -1,12 +1,17 @@
-import {platformFetch} from '../studio-transport.mjs'
+import {analyzeWave} from './analysis-jobs.ts'
+import {analysisEndpoint, isPortalOrigin, platformFetch} from '../studio-transport.mjs'
 export const labels = {
   input: '参考音频', render: '读取选区音频', request: '请求本地分析', receiving: '接收音频', validated: '校验音频',
-  starting: '启动本地分析器', decoding: '解码音频', tonality: '检测调性', model: '载入模型', chords: '识别和弦',
+  starting: '启动分析器', decoding: '解码音频', tonality: '检测调性', model: '载入模型', chords: '识别和弦',
   spelling: '整理和弦记谱', beats: '检测拍点', pulse: '估算节拍脉冲', tempo: '生成速度与拍号',
   transcribing: '转录乐器与音符', notes: '整理音符', unpack: '解包 MIDI 声部', result: '分析结果',
   cache: '检查模型缓存', download: '下载速度模型', bpm: '检测速度', material: '分析音频素材',
 }
 export async function requestAnalysis(path, wav, signal, trace, onData) {
+  if (isPortalOrigin()) {
+    if (!path.startsWith(analysisEndpoint)) throw Error('分析地址无效。')
+    return analyzeWave(path.slice(analysisEndpoint.length), wav, signal, trace)
+  }
   const bytes = wav.byteLength ?? wav.size
   trace.step('request', Number.isFinite(bytes) ? 'WAV · ' + (bytes / 1024 / 1024).toFixed(2) + ' MiB' : '发送选区音频至本机分析器。')
   const pending = platformFetch(path, {
