@@ -1,3 +1,4 @@
+import type {openDeckTransfer} from './flowtu/FlowDeckTransfer'
 import {createProjectAutosave, type AutosaveState} from './flowtu/ProjectAutosave'
 import {portalTarget,returnToPortal} from './flowtu/portal-navigation'
 import {Files} from '@opendaw/lib-dom'
@@ -60,6 +61,7 @@ export function installFlowtu(service: StudioService) {
     type FileTask='project'|'save'|'export'
     let busy:{kind:FileTask,done:Promise<void>}|undefined
     let returning=false
+    let deck:Awaited<ReturnType<typeof openDeckTransfer>>|undefined
     let videoSource: VideoSourceInfo | undefined
     let videoRevision = 0, cancelVideoLoad: (() => void) | undefined
     let pendingPlay: HTMLVideoElement | undefined
@@ -396,6 +398,7 @@ export function installFlowtu(service: StudioService) {
         const profile=service.profile
         returning=true
         studio.portalPending(true)
+        let approved:boolean|undefined
         try{
             await returnToPortal({
                 state(){
@@ -416,16 +419,28 @@ export function installFlowtu(service: StudioService) {
                     await autosave.active
                 },
                 ask:choosePortalReturn,
-                navigate(allowUnsaved){
-                    // Scope explicit discard / viewer approval to this exact
-                    // revision and navigation. Other unloads retain the guard.
-                    if(allowUnsaved){
-                        approvedExit={profile,revision:draftRevision()}
-                        window.setTimeout(()=>{approvedExit=undefined},0)
-                    }
-                    location.assign(destination)
-                }
+                navigate(allowUnsaved){approved=allowUnsaved}
             })
+            if(approved===undefined)return
+            if(!service.hasProfile||service.profile!==profile)throw Error('工程已变化，请重新确认。')
+            if(deck?.project===profile.project&&!approved){
+                tell('正在保存主站关联工程…')
+                const revision=editRevision, stamp=stateStamp(), film=videoRevision
+                const current=()=>service.hasProfile&&service.profile===profile&&editRevision===revision&&
+                    stamp===stateStamp()&&film===videoRevision&&!busy&&studio.canImportTemplate()
+                const result=await deck.sync(snapshot,current)
+                service.engine.stop(true)
+                checkpoint()
+                await result.cleanup().catch(()=>{})
+                if(!current())throw Error('工程已变化，请重新确认。')
+                location.assign(result.url)
+                return
+            }
+            if(approved){
+                approvedExit={profile,revision:draftRevision()}
+                window.setTimeout(()=>{approvedExit=undefined},0)
+            }
+            location.assign(destination)
         }catch(error){
             tell(caption(error instanceof Error?error.message:'请等待当前操作完成后再返回主站。'))
         }finally{
@@ -561,7 +576,7 @@ export function installFlowtu(service: StudioService) {
             throw error
         } finally {observer.terminate()}
     }
-    async function openProject(file: Blob, native = false, entry?: ProjectEntry) {
+    async function openProject(file: Blob, native = false, entry?: ProjectEntry, prepare?: (project:Project)=>Promise<void>) {
         projectStatus(tr('Opening project…'))
         const data = await decodeProjectArchive(file, native)
         const profile = await ProjectBundle.decode(service, data.odb)
@@ -570,6 +585,10 @@ export function installFlowtu(service: StudioService) {
         if (data.title) {
             profile.updateMetaData('name',data.title.name)
             profile.updateMetaData('modified',data.title.modified)
+        }
+        if(prepare){
+            try{await prepare(profile.project)}
+            catch(error){profile.project.terminate();throw error}
         }
         service.engine.stop(true)
         service.projectProfileService.setValue(Option.wrap(profile))
@@ -582,6 +601,21 @@ export function installFlowtu(service: StudioService) {
         lastLocation=entry ? entry.owner===guestOwner ? 'device' : 'cloud' : file instanceof File ? 'file' : undefined
         checkpoint()
         projectStatus(tr('Project restored · Ready to edit'))
+    }
+    async function openDeckProject(archive: Blob|undefined,name:string,prepare:(project:Project)=>Promise<void>){
+        if(archive)await openProject(archive,false,undefined,prepare)
+        else{
+            const project=Project.new(service)
+            try{
+                project.editing.modify(()=>project.api.setBpm(120))
+                await prepare(project)
+            }catch(error){project.terminate();throw error}
+            service.engine.stop(true)
+            service.projectProfileService.setValue(Option.wrap(new ProjectProfile(UUID.generate(),project,ProjectMeta.init(name),Option.None)))
+            offset=0
+            checkpoint()
+        }
+        return service.project
     }
     function templateTarget(fresh:boolean,localFile=false){
         const initial=fresh&&service.hasProfile?service.profile:undefined
@@ -707,6 +741,7 @@ export function installFlowtu(service: StudioService) {
     const mediaProjectSubscription = service.projectProfileService.subscribe(() => {
         const next = service.hasProfile ? service.project : undefined
         if (next !== mediaProject) {
+            if(deck&&next!==deck.project)deck=undefined
             shelfEntry = undefined; savedState = undefined; lastLocation=undefined; lastProjectFile=undefined
             draft = undefined; draftOwner = guestOwner; drafted = false; autosave.reset(); observeEdits()
             mediaProject = next; offset = 0
@@ -743,6 +778,8 @@ export function installFlowtu(service: StudioService) {
         // A template link is a one-shot request. Refresh must not duplicate
         // the import, and an automatic restore always wins over this link.
         const templates=(launchSearch.has('template')?launchSearch:url.searchParams).getAll('template')
+        const transfers=launchSearch.getAll('flowdeck')
+        url.searchParams.delete('flowdeck')
         url.searchParams.delete('template')
         url.searchParams.delete('mode')
         if(!demo)url.searchParams.delete('example')
@@ -764,7 +801,23 @@ export function installFlowtu(service: StudioService) {
             void placeFiles(files,{quickTimeline:true,trackId,position:Math.round(service.project.tempoMap.secondsToPPQN(seconds))})
         },
     })
-        if(templates.length){
+        if(transfers.length){
+            const valid=templateTarget(fresh,true)
+            await run(async()=>{
+                try{
+                    if(transfers.length!==1||templates.length||!valid())throw Error('当前工程不为空或链接冲突，请从主站重新打开。')
+                    const {openDeckTransfer}=await import('./flowtu/FlowDeckTransfer')
+                    const result=await openDeckTransfer(service,transfers[0],openDeckProject,valid,tell)
+                    if(!service.hasProfile||result.project!==service.project)return
+                    deck=result
+                    draftOwner=accountOwner(result.account)
+                    tell('已导入主站音轨 '+result.count+' 条')
+                    studio.fitTransferred()
+                }catch(error){
+                    tell(error instanceof Error?error.message:'音轨导入失败，请从主站重新打开。')
+                }
+            })
+        }else if(templates.length){
             const valid=templateTarget(fresh)
             void import('./flowtu/ImportCommunityTemplate').then(({importCommunityTemplate})=>
                 importCommunityTemplate(service,templates.length===1?templates[0]:'',valid,tell)

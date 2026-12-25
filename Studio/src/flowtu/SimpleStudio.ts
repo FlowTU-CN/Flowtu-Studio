@@ -662,6 +662,7 @@ export function installSimpleStudio(service:StudioService,api:API){
     installWorkbenchLanguage(root,controller.signal,schedule)
     bind();playback()
     return {example,recording,
+        fitTransferred(){refresh();run('fit')},
         portalState(){
             const session=collab!.portalState()
             return {...session,blocked:session.blocked||disposed||loading,

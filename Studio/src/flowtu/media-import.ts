@@ -136,6 +136,23 @@ async function readAudio(service: StudioService, title: string, data: ArrayBuffe
     return {kind: 'audio' as const, sample, songInfo:details}
 }
 
+// 主站以 Blob 传入已下载的音频。先逐个解码，整批成功后再创建音轨。
+export async function prepareFlowDeckAudio(service: StudioService, title: string, audio: Blob) {
+    const file = new File([audio], title, {type: audio.type})
+    return (await readAudio(service, title, await audio.arrayBuffer(), file)).sample
+}
+
+export function placeFlowDeckAudio(project: Project, title: string, sample: Sample, at: number, start: number, end: number) {
+    const position = Math.round(project.tempoMap.secondsToPPQN(at))
+    const complete = Math.ceil(project.tempoMap.secondsToPPQN(at + end - start))
+    if (!Number.isSafeInteger(complete) || complete > 0x7fffffff || complete <= position)
+        throw new Error('音轨超出时间线范围。')
+    const {trackBox,audioUnitBox} = project.api.createInstrument(InstrumentFactories.Tape, {name: title})
+    assignStudioTint(project,audioUnitBox)
+    return placeAudio(project, project.boxAdapters.adapterFor(trackBox, TrackBoxAdapter), title, sample, position,
+        undefined, undefined, {offset:start, length:end-start})
+}
+
 export async function importMedia(service: StudioService, file: File, destination: MediaDestination, requestedPosition?: number): Promise<string> {
     if (!service.hasProfile) throw new Error('Open a project before importing media.')
     const project = service.project, kind = mediaKind(file)
