@@ -219,7 +219,7 @@ export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(i
     panel.onclose=()=>{for(const item of items.values())item.input.value=''}
     life.addEventListener('abort',()=>{panel.close();panel.remove()},{once:true})
     render();void check()
-    return {open,closeMenu,check,get thinking(){return thinking},get music(){return draftMusic??music},
+    return {open,closeMenu,check,get thinking(){return thinking},get music(){return draftMusic??music},get defaultMusic(){return music},
         chooseMusic,
         preferForDraft(id:Music){
             if(!needsChoice&&Object.hasOwn(sounds,id)&&(draftMusic??music)!==id){
@@ -228,5 +228,9 @@ export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(i
         },
         clearDraft(){if(draftMusic){draftMusic=undefined;render();onChange(music)}},
         get needsChoice(){return needsChoice},ready:(id:Id)=>!!configured[id],
-        busy(on:boolean){brain.disabled=sound.disabled=on;if(on)closeMenu()}}
+        busy(on:boolean,scope:'thinking'|'music'='thinking'){
+            const button=scope==='thinking'?brain:sound
+            button.disabled=on
+            if(on&&group===scope)closeMenu()
+        }}
 }

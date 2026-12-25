@@ -65,12 +65,15 @@ function targetUnits(p:Project,text:string,selected:string|undefined){
     return units
 }
 
+const actions:Record<string,string>={'播放':'play','暂停':'play','停止':'play','停止播放':'play','回到开头':'start','回到起点':'start','回到结尾':'end',
+        '撤销':'undo','撤回':'undo','重做':'redo','打开混音器':'show-mix','打开调音台':'show-mix','打开素材库':'library','适配时间线':'fit','放大时间线':'zoom','缩小时间线':'shrink'}
+const commandText=(raw:string)=>normalize(raw).replace(/^(?:请帮我|麻烦帮我|帮我|请|麻烦)/,'').replace(/[。!]+$/,'')
+export const isWorkbenchCommand=(raw:string)=>Object.hasOwn(actions,commandText(raw))
+
 /** Interpret a single direct request. Statements, negations, unscoped targets and compound
  * instructions must not turn into a different command by dropping unrecognized words. */
 export function studioAction(p:Project,raw:string,selected:string|undefined,run:(s:string)=>void,playing:boolean){
-    const text=normalize(raw).replace(/^(?:请帮我|麻烦帮我|帮我|请|麻烦)/,'').replace(/[。!]+$/,'')
-    const actions:Record<string,string>={'播放':'play','暂停':'play','停止':'play','停止播放':'play','回到开头':'start','回到起点':'start','回到结尾':'end',
-        '撤销':'undo','撤回':'undo','重做':'redo','打开混音器':'show-mix','打开调音台':'show-mix','打开素材库':'library','适配时间线':'fit','放大时间线':'zoom','缩小时间线':'shrink'}
+    const text=commandText(raw)
     if(Object.hasOwn(actions,text)){
         const id=actions[text]
         if(id!=='play'||playing!==(text==='播放'))run(id)

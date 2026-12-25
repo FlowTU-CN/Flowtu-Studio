@@ -308,11 +308,13 @@ test('The agent forwards only the selected range and unmodified Lyria brief, or 
         return {format:'module-typescript',shortCircuit:true,source:source+`
             class AudioRegionBoxAdapter {}
             const takeRegion=(p,id)=>id==='voice'?new AudioRegionBoxAdapter():undefined
+            const isWorkbenchCommand=s=>s==='打开混音器',isMixRequest=()=>false,wantsDawTools=()=>false,wantsMidiWrite=()=>false
+            const studioAction=()=> '工作台 · 打开混音器'
             const liteTracks=()=>[{}],areaBars=[],areaDescription=()=>undefined,caption=s=>s
             const watchStudioTarget=()=>({valid:()=>true,terminate(){}})
             const createStudioModels=(host,signal,changed)=>{
                 let music='lyria',draft
-                return {thinking:'gpt',get music(){return draft??music},busy(){},closeMenu(){},
+                return {thinking:'gpt',get defaultMusic(){return music},get music(){return draft??music},busy(){},closeMenu(){},
                     ready(){throw Error('Unexpected GPT request')},
                     chooseMusic(id){music=id;draft=undefined;changed(id)},
                     preferForDraft(id){if(id!==(draft??music)){draft=id;changed(id)}},
@@ -336,11 +338,15 @@ test('The agent forwards only the selected range and unmodified Lyria brief, or 
     t.after(()=>{Object.assign(globalThis,{document,window})})
     const project={},direct=[],forms=[],messages=[]
     let area={start:13.75,end:22.5,trackId:'take',clipId:'voice'},music='lyria'
-    const agent=createStudioAgent({hasProfile:true,project},{
+    let pending
+    const agent=createStudioAgent({hasProfile:true,project,engine:{isPlaying:{getValue:()=>false}}},{
         chat:open=>agent.setChat(open),currentArea:()=>area,canEdit:()=>true,recording:()=>false,scoreLock:new Control(),
         musicChanged:id=>{music=id},tell:message=>messages.push(message),
         settings:async(...args)=>forms.push([music,...args]),
-        prepare:async(range,prompt,kind,request,parts,options)=>direct.push([range,prompt,kind,request,parts,options.music])
+        prepare:async(range,prompt,kind,request,parts,options)=>{
+            if(pending)return pending(options.signal)
+            direct.push([range,prompt,kind,request,parts,options.music])
+        }
     })
     t.after(()=>agent.dispose())
     const find=selector=>agent.element.querySelector(selector),input=find('.fa-prompt')
@@ -383,7 +389,8 @@ test('The agent forwards only the selected range and unmodified Lyria brief, or 
     area={trackId:'empty',start:12,end:24}
     await submit(original)
     assert.deepEqual(direct.at(-1),[area,original,'song-gen',original,[],'lyria'])
-    assert.deepEqual(messages,[])
+    assert.equal(messages.length,direct.length)
+    assert.ok(messages.every(m=>m.includes('已加入新轨')))
 
     // OLA has a separate draft and history, even when the music bar has
     // another explicit action selected. Hiding the drawer is non-destructive.
@@ -393,7 +400,7 @@ test('The agent forwards only the selected range and unmodified Lyria brief, or 
     agent.setChat(true)
     assert.equal(chat('textarea').focused,true)
     const turns=chat('.fa-turns'),before=turns.items.length
-    assert.ok(before>0)
+    assert.equal(before,0,'creation results never enter OLA')
     input.value='保留我的创作草稿'
     find('.fa-mode').click()
     find('.fa-picker').items.find(item=>item.dataset.kind==='song-gen').click()
@@ -407,7 +414,10 @@ test('The agent forwards only the selected range and unmodified Lyria brief, or 
     assert.equal(turns.items.length,before)
     chat('form').onsubmit({preventDefault(){}})
     await new Promise(resolve=>setImmediate(resolve))
-    assert.deepEqual(direct.at(-1),[area,text,'hum',text,[],'lyria'])
+    assert.equal(direct.length,4,'OLA must not submit a music task')
+    const transfer=turns.items.at(-1).items[0]
+    assert.equal(transfer.textContent,'转到创作栏')
+    transfer.click()
     assert.equal(chat('textarea').value,'')
     assert.equal(input.value,'保留我的创作草稿')
     assert.equal(turns.items.length,before+2)
@@ -415,6 +425,33 @@ test('The agent forwards only the selected range and unmodified Lyria brief, or 
     chat('.fa-clear').click()
     assert.deepEqual(turns.items,[])
     assert.equal(agent.box.hidden,false)
+    assert.equal(input.value,'保留我的创作草稿')
+    assert.equal(find('.fa-mode').dataset.mode,'song-gen')
+    const tick=()=>new Promise(done=>setImmediate(done))
+    let signal,finish
+    pending=s=>new Promise(resolve=>{signal=s;finish=resolve})
+    await submit('创作任务')
+    assert.equal(agent.element['aria-busy'],'true')
+    assert.equal(agent.box['aria-busy'],'false')
+    chat('textarea').value='打开混音器'
+    chat('form').onsubmit({preventDefault(){}})
+    await tick()
+    assert.equal(turns.items.length,2)
+    assert.equal(signal.aborted,false)
+    chat('.fa-clear').click()
+    assert.equal(signal.aborted,false)
+    find('form').onsubmit({preventDefault(){}})
+    assert.equal(signal.aborted,true)
+    finish()
+    await tick()
+    assert.equal(agent.working,false)
+    agent.setChat(false)
+    pending=async()=>{throw Error('creation failed')}
+    await submit('创作重试')
+    assert.equal(messages.at(-1),'creation failed')
+    assert.deepEqual(turns.items,[])
+    assert.equal(agent.box.hidden,true)
+    assert.equal(input.value,'创作重试')
     chat('textarea').value='工程私有草稿'
     agent.refresh(undefined,{start:0,end:0})
     assert.equal(chat('textarea').value,'')
