@@ -177,26 +177,34 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
     let ordering:{id:number,project:Project,capture:HTMLElement,track:string,y:number,moved:boolean,marker?:HTMLElement}|undefined
 
     const picture=createStudioFilmstrip()
-    let filmEnd=0, pictureLimit:number|undefined, beforePicture=0
+    let filmEnd=0, contentSeconds=0, overviewLimit:number|undefined, previousMinimum=0
     function setPicture(source?:PictureSource){
         if(source&&(!source.url||source.duration<=0||!Number.isFinite(source.duration+source.offset)))source=undefined
         filmEnd=source?Math.max(0,source.offset+source.duration):0
         picture.setPicture(source)
     }
-    // A silent reference has no regions to lengthen StudioService's native
-    // navigation range. Extend only the view, never the export or loop points.
-    function fitPicture(p?:Project){
+    // Extra space is view-only. Neither selecting empty time nor zooming changes
+    // the project duration, loop, work area, recording limits or exported audio.
+    const overviewFactor=4
+    function updateOverview(p?:Project){
         const minimum=service.timeline.overviewMinimum
-        if(pictureLimit!==undefined&&minimum.getValue()!==pictureLimit)pictureLimit=undefined
-        if(!p||!filmEnd){
-            if(pictureLimit!==undefined)minimum.setValue(beforePicture)
-            pictureLimit=undefined
+        if(overviewLimit!==undefined&&minimum.getValue()!==overviewLimit)overviewLimit=undefined
+        if(!p||!contentSeconds){
+            if(overviewLimit!==undefined)minimum.setValue(previousMinimum)
+            overviewLimit=undefined
             return
         }
-        if(pictureLimit===undefined)beforePicture=minimum.getValue()
-        const limit=Math.min(0x7fffffff,Math.ceil(p.tempoMap.secondsToPPQN(filmEnd*1.12)))
-        pictureLimit=Math.max(beforePicture,limit)
-        if(minimum.getValue()!==pictureLimit)minimum.setValue(pictureLimit)
+        if(overviewLimit===undefined)previousMinimum=minimum.getValue()
+        // Convert the target duration, not a multiple of the final tick: tempo may vary.
+        const limit=Math.min(0x7fffffff,Math.ceil(p.tempoMap.secondsToPPQN(contentSeconds*overviewFactor)))
+        overviewLimit=Math.max(previousMinimum,limit)
+        if(minimum.getValue()!==overviewLimit)minimum.setValue(overviewLimit)
+    }
+    function showProjectWidth(factor:2|4){
+        const p=source()
+        if(!p||p!==project||!contentSeconds||gesture||disposed)return
+        const right=p.tempoMap.secondsToPPQN(contentSeconds*factor)
+        nativeRange.showUnitInterval(0,Math.min(nativeRange.maxUnits,right))
     }
 
     const pulseLayer=generationPulse(views,domain,empty,()=>extent)
@@ -307,7 +315,9 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         ['Snap grid…',snapMenu,snapping.enabled?snapping.unit.name:'Off']
     ])
     magnify.onclick = () => menuAt(magnify,[
-        ['Zoom in',()=>zoom(1.5),'+'],['Zoom out',()=>zoom(1/1.5),'−'],['Fit project',()=>zoom(0),'0']
+        ['Zoom in',()=>zoom(1.5),'+'],['Zoom out',()=>zoom(1/1.5),'−'],['Fit project',()=>zoom(0),'0'],[],
+        ['Project width',contentSeconds?()=>showProjectWidth(2):undefined,'50%'],
+        ['Project width',contentSeconds?()=>showProjectWidth(overviewFactor):undefined,'25%']
     ])
     showAutomation.onclick = () => {
         if (automation.size) automation.clear()
@@ -1170,8 +1180,9 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             return label===row.label?row:{...row,label}
         }) : []
         if(guideLanguage!==studioLanguage()){guideLanguage=studioLanguage();guidesDirty=true}
-        if(!recording.active)fitPicture(p)
         const end = p ? Math.max(filmEnd,p.tempoMap.ppqnToSeconds(endPulse ?? projectExtent(p).end)) : 0
+        contentSeconds=Number.isFinite(end)&&end>0?end:0
+        if(!recording.active)updateOverview(p)
         const first=p?pickupInfo(p).first:0
         const bars=p?p.tempoMap.ppqnToSeconds(first+p.timelineBoxAdapter.signatureTrack.barLengthAt(first)*9):18
         fitted = Math.max(bars, end * 1.12, selection.end)
@@ -1925,7 +1936,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             recording.set()
             drop.terminate()
             observer.disconnect()
-            picture.dispose();fitPicture()
+            picture.dispose();updateOverview()
             projectLife.terminate()
             tracks.clear()
             element.replaceChildren()

@@ -67,6 +67,7 @@ Auto layout|自动排版|Organizar|Organizar|自動整列|자동 정렬
 Fit|适应画布|Encajar|Enquadrar|全体表示|화면 맞춤
 Zoom|缩放|Zoom|Zoom|ズーム|확대/축소
 Zoom in|放大|Acercar|Ampliar|拡大|확대
+Project width|工程显示宽度|Ancho del proyecto|Largura do projeto|プロジェクトの表示幅|프로젝트 표시 폭
 Zoom out|缩小|Alejar|Reduzir|縮小|축소
 Color palette|配色方案|Paleta de colores|Paleta de cores|カラーパレット|색상 팔레트
 Palette|配色|Paleta|Paleta|パレット|팔레트
