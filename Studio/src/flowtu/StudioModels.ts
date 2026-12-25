@@ -4,7 +4,7 @@ import './studio-models.css'
 import {auditStatusEvent,type AuditStatus} from './studio-audit-items'
 import {localStemHeaders} from './music-separation'
 
-const thoughts={auto:'本机',gpt:'GPT',deepseek:'DeepSeek',flowtu:'FlowTU'}
+const thoughts={flowtu:'FlowTU',auto:'本机',gpt:'GPT',deepseek:'DeepSeek'}
 const sounds={flowtu:'FlowTU',lyria:'Lyria',mureka:'Mureka'}
 const labels={...thoughts,...sounds}
 export type Thinking=keyof typeof thoughts
@@ -13,7 +13,7 @@ type Id=Thinking|Music
 type KeyId='gpt'|'deepseek'
 type ModelRoute='models'|'models/verify'|'agent/status'|'music/status'|'suno/status'
 const descriptions:Record<Id,string>={
-    auto:'本地编曲、分析和操作',gpt:'编曲、MIDI 和对话',deepseek:'编曲、MIDI 和对话',flowtu:'平台对话模型',
+    auto:'本地编曲、分析和操作',gpt:'编曲、MIDI 和对话',deepseek:'编曲、MIDI 和对话',flowtu:'平台默认 · 对话和工程操作，无需个人 Key',
     lyria:'生成、扩写与音频编辑',mureka:'哼唱成歌、续写与分轨'
 }
 function preference<T extends Record<string,string>>(slot:string,options:T,fallback:keyof T):keyof T{
@@ -47,7 +47,8 @@ function modelDialog(label:string,html:string){
 
 export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(id:Music)=>void,chat=host){
     const slot=host.querySelector('.fa-models')!,menu=host.querySelector<HTMLElement>('.fa-choices')!
-    let thinking=preference('thinking',thoughts,'auto'),music=preferredMusic()
+    let preferred=preference('thinking',thoughts,'flowtu'),thinking=preferred,music=preferredMusic()
+    let checking:Promise<void>|undefined,platformIssue=''
     let draftMusic:Music|undefined
     let personal:Partial<Record<KeyId,boolean>>={},online=false,version=0
     let configured:Partial<Record<Id,boolean>>={auto:true}
@@ -56,11 +57,18 @@ export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(i
     let needsChoice=false
     try{needsChoice=localStorage.getItem('studio.model.music')==='suno'}catch{}
     const panel=modelDialog('模型与账号',`
-        <p>个人密钥与当前登录会话绑定。切换会话、空闲八小时或服务重启后需要重新设置。调用可能产生供应商费用。</p>
-        <section><h3>对话模型 <small>个人密钥</small></h3></section>
+        <p>OLA 默认使用 FlowTU 平台模型，无需个人密钥。</p>
+        <button type="button" data-platform>使用 FlowTU 对话</button>
+        <section><h3>其他对话模型 <small>可选</small></h3>
+            <p>个人密钥仅在当前登录会话中有效。切换会话、空闲八小时或服务重启后需要重新设置。调用可能产生供应商费用。</p></section>
         <section><h3>音乐模型 <small>由平台账号授权，使用平台积分</small></h3>
             <p data-music="lyria"></p><p data-music="mureka"></p></section>`)
     const out=panel.querySelector('output')!
+    const platform=panel.querySelector<HTMLButtonElement>('[data-platform]')!
+    platform.onclick=()=>{
+        if(!configured.flowtu||brain.disabled)return
+        chooseThinking('flowtu');panel.close();chat.querySelector<HTMLTextAreaElement>('textarea')?.focus()
+    }
     const musicBadges={lyria:panel.querySelector<HTMLElement>('[data-music="lyria"]')!,mureka:panel.querySelector<HTMLElement>('[data-music="mureka"]')!}
     const items=new Map<KeyId,{input:HTMLInputElement,badge:HTMLElement,clear:HTMLButtonElement,save:HTMLButtonElement,test:HTMLButtonElement}>()
     const error=(e:unknown)=>{out.textContent=e instanceof Error?e.message:'连接失败，请重试。'}
@@ -104,6 +112,11 @@ export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(i
     function closeMenu(){
         menu.hidden=true;brain.setAttribute('aria-expanded','false');sound.setAttribute('aria-expanded','false')
     }
+    function chooseThinking(id:Thinking){
+        preferred=thinking=id
+        try{localStorage.setItem('studio.model.thinking',id)}catch{}
+        closeMenu();render()
+    }
     function chooseMusic(id:Music){
         if(!Object.hasOwn(sounds,id))return
         const changed=needsChoice||id!==(draftMusic??music)
@@ -115,6 +128,9 @@ export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(i
     }
     function render(){
         chat.dataset.planner=thinking
+        platform.disabled=!configured.flowtu||brain.disabled||locked||thinking==='flowtu'
+        platform.textContent=!configured.flowtu?'FlowTU · '+(platformIssue||'正在检查…'):
+            thinking==='flowtu'?'FlowTU · 当前对话模型':'使用 FlowTU 对话'
         for(const [b,id,name,active] of [[brain,thinking,'对话模型',group==='thinking'],[sound,draftMusic??music,'音乐模型',group==='music']] as const){
             const label=b===sound&&needsChoice?'请选择模型':labels[id]
             b.querySelector('span')!.textContent=label
@@ -137,11 +153,7 @@ export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(i
                 button.onclick=()=>{
                     if(!smart&&!configured[id]){open(id);return}
                     if(isMusic)chooseMusic(id as Music)
-                    else if(configured[id]){
-                        thinking=id as Thinking
-                        try{localStorage.setItem('studio.model.thinking',id)}catch{}
-                        closeMenu();render()
-                    }
+                    else if(configured[id])chooseThinking(id as Thinking)
                     if(isMusic||chat===host)host.querySelector<HTMLInputElement>('.fa-prompt')!.focus()
                     else chat.querySelector<HTMLTextAreaElement>('textarea')!.focus()
                 }
@@ -165,22 +177,31 @@ export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(i
             musicBadges[id].textContent=labels[id]+' · '+state
         }
     }
-    async function check(){
+    function check(){
+        const current=discover().finally(()=>{if(checking===current)checking=undefined})
+        checking=current
+        return current
+    }
+    async function waitForStatus(signal:AbortSignal){
+        while(checking&&!signal.aborted)await checking
+    }
+    async function discover(){
         const serial=++version
         let status:AuditStatus|null=null
         try{
-            const s=await modelRequest<{personal:typeof personal}>('models',life)
-            // A failed account check for one service must not hide the other providers.
+            // 个人密钥接口异常不影响平台对话。任何接口返回登录过期时仍清除全部可用状态。
             const timeout=AbortSignal.any([life,AbortSignal.timeout(8000)])
-            const [agent,audio]=await Promise.all([
+            const [s,agent,audio]=await Promise.all([
+                modelRequest<{personal:typeof personal}>('models',timeout).catch(optionalStatus),
                 modelRequest<Record<Thinking,boolean>>('agent/status',timeout).catch(optionalStatus),
                 modelRequest<Pick<AuditStatus,'reserved'|'separation'>&{configured:boolean,mureka?:{configured:boolean}}>('music/status',timeout).catch(optionalStatus),
                 modelRequest('suno/status',timeout).catch(optionalStatus)
             ])
             if(serial!==version||life.aborted)return
-            online=true;personal={gpt:!!s.personal?.gpt,deepseek:!!s.personal?.deepseek}
+            online=true;personal={gpt:!!s?.personal?.gpt,deepseek:!!s?.personal?.deepseek}
             unavailable.clear()
-            if(!agent){unavailable.add('gpt');unavailable.add('deepseek')}
+            if(!agent){unavailable.add('gpt');unavailable.add('deepseek');unavailable.add('flowtu')}
+            platformIssue=agent?.flowtu?'':agent?'平台对话暂未开通。':'暂时无法获取平台对话状态。'
             if(!audio){unavailable.add('lyria');unavailable.add('mureka')}
             configured={gpt:agent?.gpt,deepseek:agent?.deepseek,flowtu:agent?.flowtu,auto:true,lyria:!!audio?.configured,mureka:!!audio?.mureka?.configured}
             const split=audio?.separation
@@ -190,7 +211,10 @@ export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(i
         }catch(e){
             if(serial!==version||life.aborted)return
             online=false;personal={};configured={auto:true};error(e)
+            platformIssue=e instanceof StudioSessionError?e.message:'暂时无法获取平台对话状态。'
         }
+        // 仅临时使用本机，不覆盖用户偏好，也不自动改用个人密钥。
+        thinking=preferred==='flowtu'&&!configured.flowtu?'auto':preferred
         render()
         host.dispatchEvent(new CustomEvent(auditStatusEvent,{bubbles:true,detail:status}))
     }
@@ -220,6 +244,9 @@ export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(i
     life.addEventListener('abort',()=>{panel.close();panel.remove()},{once:true})
     render();void check()
     return {open,closeMenu,check,get thinking(){return thinking},get music(){return draftMusic??music},get defaultMusic(){return music},
+        get platformIssue(){return preferred==='flowtu'?platformIssue:''},
+        get pending(){return preferred==='auto'?undefined:checking},
+        waitForStatus,
         chooseMusic,
         preferForDraft(id:Music){
             if(!needsChoice&&Object.hasOwn(sounds,id)&&(draftMusic??music)!==id){

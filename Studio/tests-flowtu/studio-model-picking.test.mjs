@@ -172,3 +172,58 @@ test('legacy Suno preferences require a new choice and a parallel 401 invalidate
     assert.match(dialog.querySelector('output').textContent,/登录/)
     life.abort()
 })
+
+test('OLA defaults to the platform independently of personal keys and music, respecting explicit choices',async t=>{
+    const saved=new Map(),calls=[]
+    for(const [key,value] of Object.entries({
+        document:{createElement:()=>new Element()},
+        localStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)}
+    })){
+        const old=Object.getOwnPropertyDescriptor(globalThis,key)
+        Object.defineProperty(globalThis,key,{value,configurable:true})
+        t.after(()=>old?Object.defineProperty(globalThis,key,old):delete globalThis[key])
+    }
+    let flowtu=true,expired=false
+    t.mock.method(globalThis,'fetch',async(path,init)=>{
+        calls.push(init.method??'GET')
+        if(path.endsWith('/model-credentials'))return new Response('',{status:502})
+        if(path.endsWith('/assistant/status'))return expired?new Response('',{status:401}):
+            Response.json({flowtu,gpt:true,deepseek:true,preferred:'gpt'})
+        return Response.json({configured:true})
+    })
+    const life=new AbortController(),host=new Element(),chat=new Element()
+    const m=createStudioModels(host,life.signal,()=>{},chat)
+    assert.ok(m.pending)
+    await m.pending
+    assert.equal(m.pending,undefined)
+    assert.equal(m.thinking,'flowtu')
+    assert.equal(chat.dataset.planner,'flowtu')
+    assert.equal(m.ready('flowtu'),true)
+    assert.equal(saved.size,0)
+    m.chooseMusic('lyria')
+    flowtu=false
+    await m.check()
+    assert.equal(m.thinking,'auto')
+    assert.match(m.platformIssue,/平台/)
+    assert.equal(saved.has('studio.model.thinking'),false)
+    flowtu=true
+    await m.check()
+    assert.equal(m.thinking,'flowtu')
+    assert.equal(m.music,'lyria')
+    for(const id of ['auto','gpt','deepseek','flowtu']){
+        chat.querySelector('.fa-chat-model').children[0].onclick()
+        host.querySelector('.fa-choices').children.find(c=>c.dataset.provider===id).onclick()
+        assert.equal(saved.get('studio.model.thinking'),id)
+        const next=createStudioModels(new Element(),life.signal,()=>{},new Element())
+        await next.check()
+        assert.equal(next.thinking,id)
+        assert.equal(next.music,'lyria')
+    }
+    expired=true
+    await m.check()
+    assert.equal(m.thinking,'auto')
+    assert.equal(m.ready('flowtu'),false)
+    assert.match(m.platformIssue,/登录/)
+    assert.ok(calls.every(v=>v==='GET'))
+    life.abort()
+})

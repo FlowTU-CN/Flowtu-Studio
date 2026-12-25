@@ -647,6 +647,22 @@ export function createStudioAgent(service:StudioService,api:API){
             offerCreation(text,text,hum?'lyria':specialTask(taskHint)?'flowtu':sound,taskHint)
             return
         }
+        // 首次打开时等待模型状态，避免把尚未加载的 FlowTU 误判成需要个人密钥。
+        if(models.pending){
+            const waiting=job=new AbortController(),area={...selection}
+            busy(true)
+            try{
+                await models.waitForStatus(waiting.signal)
+            }finally{
+                if(job===waiting){job=undefined;busy(false)}
+            }
+            if(waiting.signal.aborted||p!==project||input.value.trim()!==entered||!api.canEdit()||api.recording())return
+            if(!sameArea(selection,area))return api.tell('选区已变更，请核对后重新提交。')
+        }
+        // 平台模型通过 tools / mix 协议规划多步编辑，不进入需要发送录音的 GPT 复听流程。
+        if(models.thinking==='flowtu'&&/^(?:(?:请|帮我|请帮我|麻烦你)\s*)?(?:先听|听一下|听完|复听|试听对比|对比试听|盲听|listen to|listen first)/i.test(text)){
+            return api.tell('FlowTU 可以根据工程参数编辑和混音。录音复听需要选择支持音频的 GPT 模型。')
+        }
         let routed:'done'|'midi'|'other'|undefined
         const writeMidi=wantsMidiWrite(text)
         const tools=models.thinking!=='auto'&&wantsDawTools(text)&&
@@ -796,7 +812,9 @@ export function createStudioAgent(service:StudioService,api:API){
                 const prompt=model?.kind==='lyria'?model.prompt:text
                 if(!sameArea(selection,origin))throw Error('选区已变更，请核对后重新提交。')
                 if(!model&&!wantAudio&&!freeSong(text)){
-                    say('assistant','本机模式支持工作台操作、分析与 MIDI 编辑。需要自由对话时，请在 OLA 中选择对话模型。')
+                    say('assistant',models.platformIssue
+                        ?models.platformIssue+'当前可使用本机操作、分析与 MIDI 编辑。请在对话模型菜单重新检查。'
+                        :'当前为本机模式。需要自由对话时，请在 OLA 对话模型菜单选择 FlowTU。')
                     return
                 }
                 offerCreation(text,prompt,sound,kind)
