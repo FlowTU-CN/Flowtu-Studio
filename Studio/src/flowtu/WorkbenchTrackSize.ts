@@ -7,7 +7,7 @@ import type {liteTracks} from './lite-track-edit'
 import type {Choice} from './simple-timeline-popover'
 
 type Row = ReturnType<typeof liteTracks>[number]
-const bounded = (n: number) => clamp(Math.round(n), trackHeights.Small, MaxTrackHeight)
+const bounded = (n: number) => clamp(Math.round(n), trackHeights.Mini, MaxTrackHeight)
 
 /** Share the same TrackBox field, default sentinel and undo stack as the professional editor. */
 export function heightChoices(p: Project | undefined, row?: Row): Choice[] {
@@ -35,7 +35,7 @@ export function enableTrackSize(p: Project, row: Row, wrapper: HTMLElement, head
     grip.setAttribute('role', 'separator')
     grip.setAttribute('aria-orientation', 'horizontal')
     grip.setAttribute('aria-label', 'Resize track height · ' + row.label)
-    grip.setAttribute('aria-valuemin', String(trackHeights.Small))
+    grip.setAttribute('aria-valuemin', String(trackHeights.Mini))
     grip.setAttribute('aria-valuemax', String(MaxTrackHeight))
     grip.title = 'Drag to resize track · Double-click to reset'
     head.append(grip)
@@ -48,6 +48,9 @@ export function enableTrackSize(p: Project, row: Row, wrapper: HTMLElement, head
         else wrapper.style.removeProperty('--st-row')
         const actual = value || measured()
         wrapper.dataset.compact = String(actual < 74)
+        // A single header row leaves room for the waveform even at intermediate drag sizes.
+        if (actual < trackHeights.Small) wrapper.dataset.density = actual < trackHeights.Compact ? 'mini' : 'compact'
+        else delete wrapper.dataset.density
         grip.setAttribute('aria-valuenow', String(actual))
     }
     owner.own(height.catchupAndSubscribe(sync))
@@ -67,7 +70,7 @@ export function enableTrackSize(p: Project, row: Row, wrapper: HTMLElement, head
         const {top, bottom} = element.getBoundingClientRect()
         const depth = Math.max(0, pointerY - bottom + 24) + Math.min(0, pointerY - top - 24)
         const size = height.getValue() || measured()
-        if (depth && (depth > 0 ? size < MaxTrackHeight : size > trackHeights.Small)) {
+        if (depth && (depth > 0 ? size < MaxTrackHeight : size > trackHeights.Mini)) {
             carry += clamp(depth, -48, 48) * 6 * Math.min(time - lastTime, 100) / 1000
             const step = Math.trunc(carry)
             if (step) {

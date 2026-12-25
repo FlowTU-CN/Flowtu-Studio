@@ -14,7 +14,7 @@ const AutoScrollSpeed = 6.0 // px/s per px of depth into the padding
 export const installTrackResize = (lifecycle: Lifecycle, service: StudioService, trackManager: TracksManager,
                                    adapter: TrackBoxAdapter, element: HTMLElement): void => {
     const resizer: HTMLElement = <div className="track-resizer" role="separator" tabIndex={0}
-        aria-label="Resize track height" aria-orientation="horizontal" aria-valuemin={trackHeights.Small}
+        aria-label="Resize track height" aria-orientation="horizontal" aria-valuemin={trackHeights.Mini}
         aria-valuemax={MaxTrackHeight} title="Drag to resize track · Double-click to reset"/>
     const header = asDefined(element.querySelector<HTMLElement>(`.${TrackHeaderClassName}`))
     header.appendChild(resizer)
@@ -39,7 +39,7 @@ export const installTrackResize = (lifecycle: Lifecycle, service: StudioService,
             const startY = event.clientY
             const startScroll = scrollModel.position
             const viewport = asDefined(scrollableContainer.parentElement, "no viewport")
-            const minimum = trackHeights.Small
+            const minimum = trackHeights.Mini
             let pointerY = event.clientY
             const apply = () => {
                 const value = clamp(Math.round(startHeight + pointerY - startY + scrollModel.position - startScroll),
@@ -82,7 +82,7 @@ export const installTrackResize = (lifecycle: Lifecycle, service: StudioService,
             event.preventDefault()
             event.stopPropagation()
             const value = height.getValue() || trackHeights.Medium
-            editing.modify(() => height.setValue(clamp(value + (event.key === "ArrowUp" ? -4 : 4), trackHeights.Small, MaxTrackHeight)))
+            editing.modify(() => height.setValue(clamp(value + (event.key === "ArrowUp" ? -4 : 4), trackHeights.Mini, MaxTrackHeight)))
         }),
         Events.subscribe(resizer, "dblclick", event => {
             event.stopPropagation()

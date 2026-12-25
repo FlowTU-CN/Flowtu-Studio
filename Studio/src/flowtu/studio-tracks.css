@@ -208,3 +208,48 @@
 .ft-simple .ft-st-scroll:is(.is-reordering,.is-moving-clip) * {cursor:grabbing!important}
 .ft-simple .ft-st-scroll.is-moving-clip.is-invalid-target,
 .ft-simple .ft-st-scroll.is-moving-clip.is-invalid-target * {cursor:not-allowed!important}
+
+/* Below 48px put the title and mixer on one line. Keep a separate drag target at the bottom. */
+.ft-simple .ft-st-scroll .ft-st-row[data-density] .ft-st-head {
+    flex-direction:row;align-items:center;justify-content:flex-start;gap:6px;padding:1px 9px 5px 10px
+}
+.ft-simple .ft-st-row[data-density] .ft-st-head .ft-st-strip {flex:1;gap:2px}
+.ft-simple .ft-st-row[data-density] .ft-st-strip .ft-st-tool:not(.ft-st-more),
+.ft-simple .ft-st-row[data-density] .ft-st-mix :is(.ft-st-pan,.ft-st-db,.ft-st-switch[data-key]),
+.ft-simple .ft-st-row[data-density=mini] .ft-st-mix .ft-meter-fader {display:none}
+.ft-simple .ft-st-row[data-density] .ft-st-head .ft-st-mix {display:flex;flex:none;gap:3px;align-items:center}
+.ft-simple .ft-st-row[data-density] .ft-st-head .ft-st-switch {width:21px;height:18px}
+.ft-simple .ft-st-row[data-density] .ft-st-strip :is(.ft-st-title,input.ft-st-rename) {
+    min-width:0;height:18px;line-height:18px;padding-inline:3px;font-size:11px
+}
+.ft-simple .ft-st-row[data-density] .ft-st-mix .ft-meter-fader {flex:none;width:58px;margin:0 0 0 5px}
+.ft-simple .ft-st-row[data-density] .ft-st-head .ft-st-resizer {height:4px}
+.ft-simple .ft-st-row[data-density] .ft-st-strip .ft-st-more {flex:none;width:18px}
+.ft-simple .ft-st-scroll .ft-st-row[data-density] .ft-st-clip {border-radius:4px}
+.ft-simple .ft-st-scroll .ft-st-row[data-density] :is(.ft-st-clip,.ft-st-preview.is-moving) .ft-st-wave {
+    inset-block:2px;height:calc(100% - 4px)
+}
+/* Preserve the drag handle and accessible clip name without covering the waveform. */
+.ft-simple .ft-st-scroll .ft-st-row[data-density] .ft-st-clip .ft-st-handle {
+    inset-block:0 auto;height:45%;font-size:0;color:transparent;padding:0;box-shadow:none
+}
+.ft-simple .ft-st-row[data-density] .ft-st-clip .ft-lite-trim-edge {top:4px}
+.ft-simple .ft-st-row[data-density] .ft-st-clip:not(:hover):not(:focus-within) .ft-st-clip-menu {opacity:0}
+@container (max-width:760px) {
+    .ft-simple .ft-st-row[data-density] .ft-st-mix .ft-meter-fader {width:39px;margin-left:1px}
+    .ft-simple .ft-st-scroll .ft-st-row[data-density] .ft-st-head {padding-inline:6px;gap:3px}
+    .ft-simple .ft-st-row[data-density] .ft-st-strip .ft-st-icon {display:none}
+}
+@container (max-width:425px) {
+    /* On phone widths the fader fits below the title, clear of the resize grip. */
+    .ft-simple .ft-st-row[data-density=compact] .ft-st-head .ft-st-mix {position:static}
+    .ft-simple .ft-st-row[data-density=compact] .ft-st-strip .ft-st-title {
+        height:14px;line-height:14px;transform:translateY(-6px);padding-inline:1px
+    }
+    .ft-simple .ft-st-row[data-density=compact] .ft-st-head .ft-meter-fader {
+        position:absolute;left:7px;top:15px;margin:0;width:calc(100% - 85px);height:12px
+    }
+    .ft-simple .ft-st-scroll .ft-st-row[data-density=compact] .ft-meter-fader input.ft-st-level::-webkit-slider-thumb {height:11px;margin-top:0}
+    .ft-simple .ft-st-row[data-density=compact] .ft-meter-fader input::-moz-range-thumb {height:11px}
+    .ft-simple .ft-st-row[data-density=compact] .ft-st-head:has(.ft-st-rename) .ft-meter-fader {display:none}
+}

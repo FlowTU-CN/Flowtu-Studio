@@ -85,6 +85,8 @@ Delete Note Track|删除音符轨|Eliminar pista de notas|Excluir faixa de notas
 Delete Automation Track|删除自动化轨|Eliminar pista de automatización|Excluir faixa de automação|オートメーショントラックを削除|오토메이션 트랙 삭제
 Delete '{0}'|删除“{0}”|Eliminar «{0}»|Excluir “{0}”|「{0}」を削除|‘{0}’ 삭제
 No Input|无输入|Sin entrada|Sem entrada|入力なし|입력 없음
+Mini|极简|Mini|Mini|極小|최소
+Compact|紧凑|Compacta|Compacta|コンパクト|밀집
 Small|小|Pequeña|Pequena|小|작게
 Medium|中|Mediana|Média|中|보통
 Large|大|Grande|Grande|大|크게
