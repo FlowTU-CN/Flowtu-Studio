@@ -1,3 +1,4 @@
+import {ordinal} from './ola-local.ts'
 import type {Project} from '@opendaw/studio-core'
 import {liteTracks} from './lite-track-edit'
 import type {StudioHarmony} from './StudioHarmony'
@@ -27,14 +28,6 @@ const dbVerb=/调低|调高|降低|提高|增加|减少|调到|调至|设为|设
 const noAction='未改变音轨。要执行操作，请直接指定轨道和动作。'
 const ambiguous='请明确指定一条音轨，例如「静音第 2 轨」「第 1 轨降低 3 dB」或「取消全部独奏」。'
 const trackNumber=/^(?:第?([0-9一二两三四五六七八九十]+)(?:号|条)?(?:音轨|轨道|轨|通道)|(?:音轨|轨道|轨|通道|track)([0-9一二两三四五六七八九十]+))$/
-
-function ordinal(token:string){
-    if(/^\d+$/.test(token))return Number(token)
-    if(!/^(?:[一二两三四五六七八九]?十[一二三四五六七八九]?|[一二两三四五六七八九])$/.test(token))return 0
-    const digit=(s:string)=>'零一二三四五六七八九'.indexOf(s.replace('两','二'))
-    const [high,low]=token.split('十')
-    return low===undefined?digit(high):(high?digit(high):1)*10+(low?digit(low):0)
-}
 
 function targetUnits(p:Project,text:string,selected:string|undefined){
     const rows=liteTracks(p)
@@ -66,7 +59,7 @@ function targetUnits(p:Project,text:string,selected:string|undefined){
 }
 
 const actions:Record<string,string>={'播放':'play','暂停':'play','停止':'play','停止播放':'play','回到开头':'start','回到起点':'start','回到结尾':'end',
-        '撤销':'undo','撤回':'undo','重做':'redo','打开混音器':'show-mix','打开调音台':'show-mix','打开素材库':'library','适配时间线':'fit','放大时间线':'zoom','缩小时间线':'shrink'}
+        '撤销':'undo','撤回':'undo','重做':'redo','打开混音器':'show-mix','打开调音台':'show-mix','打开素材库':'library','适配时间线':'fit','新建音频轨':'audio','新建音频轨道':'audio','新建midi轨':'midi','新建midi轨道':'midi','打开效果器':'fx','放大时间线':'zoom','缩小时间线':'shrink'}
 const commandText=(raw:string)=>normalize(raw).replace(/^(?:请帮我|麻烦帮我|帮我|请|麻烦)/,'').replace(/[。!]+$/,'')
 export const isWorkbenchCommand=(raw:string)=>Object.hasOwn(actions,commandText(raw))
 

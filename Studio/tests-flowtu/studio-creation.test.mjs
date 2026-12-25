@@ -308,6 +308,7 @@ test('The agent forwards only the selected range and unmodified Lyria brief, or 
         return {format:'module-typescript',shortCircuit:true,source:source+`
             class AudioRegionBoxAdapter {}
             const takeRegion=(p,id)=>id==='voice'?new AudioRegionBoxAdapter():undefined
+            const createOlaPlanner=()=>({clear(){}}),localEdit=()=>undefined,localMixer=()=>false
             const isWorkbenchCommand=s=>s==='打开混音器',isMixRequest=()=>false,wantsDawTools=()=>false,wantsMidiWrite=()=>false
             const studioAction=()=> '工作台 · 打开混音器'
             const liteTracks=()=>[{}],areaBars=[],areaDescription=()=>undefined,caption=s=>s

@@ -117,7 +117,7 @@ function readFx(unit:AudioUnitBoxAdapter){
         delay:d&&{wet:d.wet.getValue(),feedback:d.feedback.getValue()},maximizer:m&&{threshold:m.threshold.getValue()}
     }
 }
-export function toolSnapshot(p:Project,area:SimpleSelection,prompt:string){
+export function toolSnapshot(p:Project,area:SimpleSelection,prompt:string,local=false){
     const rows=liteTracks(p).slice(0,128),names=displayNames(p)
     const master=p.rootBoxAdapter.audioUnits.adapters().find(u=>u.isOutput)
     const channels=mixSnapshot(p,area.trackId).map(m=>m.wire)
@@ -129,15 +129,15 @@ export function toolSnapshot(p:Project,area:SimpleSelection,prompt:string){
         return {track,matched,air:chain.length?chain.map(d=>d.state):undefined,volume:round(Math.max(-96,unit.box.volume.getValue())),
             fx:JSON.stringify(readFx(unit),(_,v)=>typeof v==='number'?round(v):v)}
     }
-    const inventory=rows.map((r,i)=>describe(r.unit,i+1,names(r.id,r.label)))
-    if(master)inventory.push(describe(master,0))
+    const inventory=local?[]:rows.map((r,i)=>describe(r.unit,i+1,names(r.id,r.label)))
+    if(!local&&master)inventory.push(describe(master,0))
     // A tool invocation has a destination, independent of which instruments
     // provided harmony. A visible piano is not the newly requested piano.
     const selected=channels.find(c=>c.selected)
     const ids=Array.from(prompt.matchAll(/(?:第\s*(\d+)\s*(?:条|个)?(?:音)?轨|\btrack\s*#?(\d+)\b)/gi),m=>Number(m[1]??m[2]))
     const multi=/其他轨|全[部轨]|所有轨|原(?:来的?)?(?:音)?轨|已有轨|主输出|母线|master|other tracks|existing track|original track/i.test(prompt)
     const single=/选中(?:的)?(?:音)?轨|当前(?:的)?(?:音)?轨|这(?:条|个)(?:音)?轨|selected (?:channel|track)|this track|pista seleccionada|faixa selecionada|選択トラック|선택 트랙/i.test(prompt)
-    const destination=multi||ids.length>1?undefined:wantsMidiWrite(prompt)?ids.length?undefined:-1:
+    const destination=local||multi||ids.length>1?undefined:wantsMidiWrite(prompt)?ids.length?undefined:-1:
         (single||/选区|这段|(?:this |the )?selection/i.test(prompt)&&!inventory.some(c=>c.matched))&&!ids.length?selected?.track:undefined
     const range=controlRange(p,area,prompt)
     const wanted=[...ids,...inventory.filter(c=>c.matched).map(c=>c.track)]
@@ -148,7 +148,7 @@ export function toolSnapshot(p:Project,area:SimpleSelection,prompt:string){
         const unit=track===0?master:rows[track-1]?.unit
         return unit&&(destination===undefined||destination===track)?[{unit,track}]:[]
     })
-    const {controls,bindings}=controlCatalog(p,targets)
+    const {controls,bindings}=controlCatalog(p,local?[]:targets)
     return {rows,master,channels,inventory,destination,air,controls,bindings,range}
 }
 

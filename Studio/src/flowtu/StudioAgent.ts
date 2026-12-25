@@ -1,3 +1,5 @@
+import {createOlaPlanner,previewSteps} from './ola-planner.ts'
+import {localEdit,localMixer} from './ola-local.ts'
 import {requestAssistant} from './studio-api.ts'
 import {freeSongPrompt} from './FreeSong'
 import type {Project} from '@opendaw/studio-core'
@@ -152,6 +154,12 @@ export function createStudioAgent(service:StudioService,api:API){
         if(!audition)return
         audition.pause();URL.revokeObjectURL(audition.src);audition.remove();audition=undefined
     }
+    const planner=createOlaPlanner()
+    let discardProposal:(()=>void)|undefined
+    function resetPlanner(){
+        discardProposal?.()
+        planner.clear()
+    }
     const history:(Turn&{provider:Thinking})[]=[]
     const areaMenu=get('.fa-area')
     function setArea(open:boolean){
@@ -222,7 +230,7 @@ export function createStudioAgent(service:StudioService,api:API){
     function refresh(p:Project|undefined,s:SimpleSelection,label='',color='',occupied=!!s.clipId,hasAudio=!!p&&onAudio(p,s)){
         hasMaterial=occupied
         if(p!==project){
-            abortAll();suggested=undefined;job=musicJob=undefined
+            resetPlanner();abortAll();suggested=undefined;job=musicJob=undefined
             barMidi=undefined;barVariation=0;score.textContent=score.title=''
             creation.choose('auto');busy(false);musicBusy(false)
             project=p;lastMidi=undefined;revise.hidden=score.hidden=true;clearAudition();lastConsole=[];history.length=0;turns.replaceChildren();chatInput.value='';input.value='';variation=0;dismissMenus()
@@ -258,6 +266,7 @@ export function createStudioAgent(service:StudioService,api:API){
         return row
     }
     function abortAll(){
+        discardProposal?.()
         job?.abort()
         musicJob?.abort()
     }
@@ -624,6 +633,37 @@ export function createStudioAgent(service:StudioService,api:API){
         }finally{release()}
         return 'done'
     }
+    // 远端规划只展示经校验的参数。点击应用前持续监控工程、协作版本、选区和会话。
+    function propose(p:Project,origin:SimpleSelection,text:string,inventory:ReturnType<typeof toolSnapshot>,
+        result:NonNullable<Awaited<ReturnType<typeof planner.plan>>>){
+        if(!result.steps){say('assistant',result.advice);showReply();return}
+        const plan:DawPlan={kind:'tools',steps:result.steps}
+        const row=say('assistant','待确认的编辑方案\n'+previewSteps(plan.steps))
+        const apply=document.createElement('button'),cancel=document.createElement('button')
+        apply.textContent='应用方案 · 可撤销';cancel.textContent='取消方案'
+        const watch=protect(p,origin,controller.signal)
+        let closed=false
+        function finish(applied=false){
+            if(closed)return
+            closed=true;window.clearTimeout(expiry);watch.terminate()
+            apply.remove();cancel.remove();discardProposal=undefined
+            result.receipt(applied)
+            if(!applied)row.append(document.createTextNode('\n方案已失效，未执行。'))
+        }
+        const expiry=window.setTimeout(()=>finish(),12*60_000)
+        discardProposal=()=>finish()
+        cancel.onclick=()=>finish()
+        apply.onclick=()=>{
+            if(closed||job)return
+            try{
+                watch.check()
+                const applied=applyDawTools(p,inventory,plan,origin,text,()=>watch.valid()&&result.valid())
+                finish(true)
+                say('assistant',applied.summary,undefined,'flowtu');showReply()
+            }catch(error){finish();handleError(error,'flowtu')}
+        }
+        row.append(apply,cancel);showReply()
+    }
     async function submitOla(){
         if(job){job.abort();return}
         const p=project,input=chatInput,entered=input.value.trim()
@@ -632,13 +672,28 @@ export function createStudioAgent(service:StudioService,api:API){
         const named=namedMusic(text)
         if(named==='suno')return api.tell('Suno 暂不可用，请选择其他音乐模型。')
         const sound=named??models.defaultMusic
-        if(isWorkbenchCommand(text)){
+        discardProposal?.()
+        if(isWorkbenchCommand(text)||localMixer(text)){
             say('user',entered);input.value=''
             try{
                 const action=studioAction(p,text,selection.trackId,api.run,service.engine.isPlaying.getValue())
                 if(action){say('assistant',action);api.tell(action)}
             }catch(error){handleError(error)}
             return
+        }
+        // 在任何远端状态检查之前处理完整的本地命令。选区自动化仍走专用工具。
+        if(/轨|通道|track/i.test(text)){
+            const origin={...api.currentArea()}
+            if(!sameArea(selection,origin))return api.tell('选区已变化，请核对后再提交。')
+            const local=localEdit(text,mixSnapshot(p,origin.trackId).map(c=>c.wire))
+            if(local&&(! (origin.end>origin.start)||local.steps.every(s=>s.op==='rename'||s.op==='color'))){
+                const snapshot=toolSnapshot(p,origin,text,true)
+                const result=applyDawTools(p,snapshot,local,origin,text,()=>project===p&&service.hasProfile&&
+                    service.project===p&&api.canEdit()&&!api.recording()&&sameArea(origin,api.currentArea()))
+                say('user',entered);input.value='';models.closeMenu()
+                say('assistant',result.summary);showReply()
+                return
+            }
         }
         const hum=lyriaHumIntent('auto',sound,text)
         const taskHint=hum?'hum':barIntent(text,onAudio(p,selection))
@@ -755,6 +810,14 @@ export function createStudioAgent(service:StudioService,api:API){
                     (harmony.chords.length?'\n'+harmony.chords.slice(0,48).map(c=>'第 '+Number((1+c.beat).toFixed(2))+' 拍 '+c.name).join('  ·  '):''))
                 showReply();return
             }
+            if(remote&&inventory&&provider==='flowtu'&&!wantMidi&&!writeMidi){
+                const result=await planner.plan(text,inventory,task.signal)
+                if(result){
+                    try{guard.check();propose(p,origin,text,inventory,result)}
+                    catch(error){result.receipt(false);throw error}
+                    return
+                }
+            }
             if(remote){
                 const start=Math.round(p.tempoMap.secondsToPPQN(area.start))
                 const beat=p.timelineBoxAdapter.signatureTrack
@@ -864,7 +927,7 @@ export function createStudioAgent(service:StudioService,api:API){
     }
     chat('.fa-config').onclick=()=>models.open()
     chat('.fa-close').onclick=()=>api.chat(false)
-    clear.onclick=()=>{lastMidi=undefined;variation=0;clearAudition();lastConsole=[];history.length=0;turns.replaceChildren();chatInput.value='';models.closeMenu()}
+    clear.onclick=()=>{resetPlanner();lastMidi=undefined;variation=0;clearAudition();lastConsole=[];history.length=0;turns.replaceChildren();chatInput.value='';models.closeMenu()}
     for(const host of [element,box])host.onkeydown=e=>{
         e.stopPropagation()
         if(e.isComposing)return
