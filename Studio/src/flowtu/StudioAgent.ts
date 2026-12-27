@@ -1,3 +1,4 @@
+import {dialogueMode} from './ola-dialogue.ts'
 import {createOlaPlanner,previewSteps} from './ola-planner.ts'
 import {localEdit,localMixer} from './ola-local.ts'
 import {requestAssistant} from './studio-api.ts'
@@ -785,6 +786,21 @@ export function createStudioAgent(service:StudioService,api:API){
         let finish:(()=>void)|undefined
         try{
             let model:Plan|undefined
+            // 本地动作、个人模型、创作和 MIDI 修改优先。闲聊不渲染音频，也不拼工程快照。
+            const dialogue=remote&&provider==='flowtu'&&!target&&!wantAudio&&!writeMidi?dialogueMode(text):undefined
+            let harmony:Awaited<ReturnType<typeof analyzeStudioHarmony>>|undefined
+            if(dialogue){
+                if(dialogue==='project'){
+                    harmony=await analyzeStudioHarmony(service,area,task.signal)
+                    guard.check()
+                }
+                const advice=await planner.chat(text,harmony?scoreContext(harmony):undefined,task.signal)
+                if(task.signal.aborted||project!==p||service.project!==p)return
+                if(advice){
+                    say('assistant',advice,undefined,'flowtu');showReply()
+                    return
+                }
+            }
             const inspect=!tools&&routed!=='midi'&&!target&&/分析|识别|读取|查看|什么调|多少(?:速度|bpm)|detect|analy[sz]e/i.test(text)&&!/生成|编配|配一|加一|写一|添加|创作/.test(text)
             if(inspect&&/全局|全曲|整首|整个工程|整段工程|全部音轨|全工程|和声轨|和弦轨/.test(text)){
                 const end=p.tempoMap.ppqnToSeconds(projectExtent(p).end)
@@ -792,9 +808,8 @@ export function createStudioAgent(service:StudioService,api:API){
             }
             const midi=!!target||wantMidi||!wantAudio&&
                 /贝[斯司]|低音线|bass|钢琴|键盘|旋律|和声|和弦|伴唱|二声部|piano|chords?|harmony|melody/i.test(text)
-            let harmony:Awaited<ReturnType<typeof analyzeStudioHarmony>>|undefined
             const inventory=tools?toolSnapshot(p,origin,text):undefined
-            if(!mixing&&(tools?writeMidi:inspect||midi||remote)){
+            if(!harmony&&!mixing&&(tools?writeMidi:inspect||midi||remote)){
                 if((tools?writeMidi:midi)&&!area.clipId&&area.start===area.end){
                     const at=Math.max(here,p.tempoMap.ppqnToSeconds(pickupInfo(p).first))
                     area={...area,start:at,end:at}

@@ -70,9 +70,9 @@ export async function readPlan(response:Response,signal:AbortSignal,count:number
                 if(item.type==='turn_error')throw Error(item.message||invalid)
                 if(item.type==='session'&&!sessionId&&/^[0-9a-f]{32}$/.test(item.sessionId)){sessionId=item.sessionId;continue}
                 if(!sessionId)throw Error(invalid)
-                if(item.type==='tool_start'&&item.tool==='daw_edit')continue
+                if(count>0&&item.type==='tool_start'&&item.tool==='daw_edit')continue
                 if(item.type==='delta'&&!steps&&typeof item.delta==='string'){advice+=item.delta;continue}
-                if(item.type==='client_tool_call'&&!steps&&!advice&&item.tool==='daw_edit'&&/^turn-[a-f0-9]{32}$/.test(item.callId)){
+                if(count>0&&item.type==='client_tool_call'&&!steps&&!advice&&item.tool==='daw_edit'&&/^turn-[a-f0-9]{32}$/.test(item.callId)){
                     steps=validateSteps(item.steps,count,destination)
                     callId=item.callId
                     continue
@@ -85,25 +85,47 @@ export async function readPlan(response:Response,signal:AbortSignal,count:number
 }
 
 export function createOlaPlanner(){
-    let sessionId='',owner:string|null=null,available=false
-    function clear(){sessionId='';owner=null;available=false}
-    async function plan(text:string,s:Snapshot,signal:AbortSignal){
+    let sessionId='',dialogueId='',owner:string|null=null,available=false,chatAvailable=false
+    function clear(){sessionId=dialogueId='';owner=null;available=chatAvailable=false}
+    async function negotiate(signal:AbortSignal,chat:boolean){
         const token=portalSession()
-        if(!token||!eligibleForPlanner(text,s))return
+        if(!token)return
         try{if(localStorage.getItem('studio.ola.agent')==='off')return}catch{return}
         // 仅在发出用户指令之前协商。旧站没有能力头时沿用原链路，提交后绝不切换模型重试。
         if(owner!==token)clear()
-        if(!available){
+        if(!owner){
             const status=await fetch('/api/agent/healthz',{mode:'same-origin',redirect:'error',cache:'no-store',
                 signal:AbortSignal.any([signal,AbortSignal.timeout(3000)])}).catch(()=>null)
             signal.throwIfAborted()
             // 连接异常时不能偷偷改走自动执行的旧接口。只有健康的旧服务才走兼容路径。
-            if(!status?.ok)throw Error('暂时无法连接编辑规划服务，工程未改动。')
-            if(status.headers.get('X-Studio-Planner')!=='1')return
+            if(!status?.ok)throw Error(chat?'暂时无法连接 OLA，工程未改动。':'暂时无法连接编辑规划服务，工程未改动。')
             if(portalSession()!==token)throw Error('登录已变化，请重新提交。')
-            available=true
+            available=status.headers.get('X-Studio-Planner')==='1'
+            chatAvailable=status.headers.get('X-Studio-Chat')==='1'
             owner=token
         }
+        return (chat?chatAvailable:available)?token:undefined
+    }
+    // 问答与待回执的编辑方案使用不同会话。零轨道读取器只接受纯文字事件。
+    async function chat(text:string,summary:string|undefined,signal:AbortSignal){
+        const token=await negotiate(signal,true)
+        if(!token)return
+        if(token!==portalSession()||owner!==token)throw Error('登录已变化，请重新提交。')
+        const response=await platformFetch('/api/agent/chat',{method:'POST',signal,
+            headers:{'Content-Type':'application/json',Accept:'text/event-stream'},
+            body:JSON.stringify({scene:'studio',sessionId:dialogueId||undefined,studio:{version:1,mode:'chat',prompt:text,summary}})})
+        if([400,401,404].includes(response.status))dialogueId=''
+        const result=await readPlan(response,signal,0)
+        signal.throwIfAborted()
+        if(token!==portalSession()||owner!==token||dialogueId&&result.sessionId!==dialogueId)throw Error('登录或会话已变化，请重新提交。')
+        dialogueId=result.sessionId
+        return result.advice
+    }
+    async function plan(text:string,s:Snapshot,signal:AbortSignal){
+        if(!eligibleForPlanner(text,s))return
+        const token=await negotiate(signal,false)
+        if(!token)return
+        if(token!==portalSession()||owner!==token)throw Error('登录已变化，请重新提交。')
         const channels=s.channels.map((c,i)=>({...c,matched:s.inventory[i]?.matched}))
         const headers={'Content-Type':'application/json',Accept:'text/event-stream'}
         const response=await platformFetch('/api/agent/chat',{method:'POST',signal,headers,body:JSON.stringify({
@@ -124,5 +146,5 @@ export function createOlaPlanner(){
         }
         return {...result,receipt,valid}
     }
-    return {plan,clear}
+    return {plan,chat,clear}
 }
