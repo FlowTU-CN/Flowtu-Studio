@@ -40,7 +40,8 @@ export function platformFetch(path, init = {}) {
     const route = url.pathname
     const member = route.startsWith('/api/flowtu/rooms/')
     const songDetail = path.startsWith(songPrefix) && (init.method ?? 'GET') === 'GET' &&
-        path === songDetailPath(path.slice(songPrefix.length))
+        route === songDetailPath(route.slice(songPrefix.length)) &&
+        (path === route || path === route + '?view=library')
     const login = member ? ['/api/flowtu/rooms/create', '/api/flowtu/rooms/join'].includes(route)
         : songDetail || route==='/api/agent/chat'||route==='/api/agent/tool-results'||route.startsWith('/api/e/me/studio/') || route === projectEndpoint || route.startsWith(projectEndpoint + '/')
     if (url.origin !== 'https://studio.invalid' || (!login && !member)) throw Error('Invalid Studio API path')

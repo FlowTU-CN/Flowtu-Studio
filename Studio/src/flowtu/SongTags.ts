@@ -7,7 +7,7 @@ function clean(value:unknown,limit:number){
 
 // Persist only named text fields. Provider responses, signing material and
 // arbitrary properties of imported files do not belong in the project.
-const limits={prompt:24000,lyrics:64000,style:8000,plan:24000,modelLyrics:24000,analysisLyrics:64000,analysisStyle:8000}
+const limits={prompt:24000,creationDescription:1000,lyrics:64000,style:8000,plan:24000,modelLyrics:24000,analysisLyrics:64000,analysisStyle:8000}
 export function normalizeSongInfo(value:unknown):SongInfo|undefined{
     if(!value||typeof value!=='object'||Array.isArray(value))return
     const fields=value as SongInfo

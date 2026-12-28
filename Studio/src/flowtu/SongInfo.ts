@@ -8,6 +8,7 @@ export {readSongTags} from './SongTags'
 
 export type SongInfo = {
     prompt?:string
+    creationDescription?:string
     lyrics?:string
     style?:string
     plan?:string

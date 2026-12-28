@@ -53,6 +53,21 @@ async function fetchDetails(key: string, signal: AbortSignal): Promise<Details |
     } catch { return }
 }
 
+// 简单模式的创作方案与用户原话分开保存。仅提取描述，不把整份方案写进工程。
+async function libraryDescription(key: string, signal: AbortSignal): Promise<string | undefined> {
+    const path = songDetailPath(key)
+    if (!path) return
+    try {
+        const response = await platformFetch(path + '?view=library', {signal, headers: {Accept:'application/json'}})
+        if (!response.ok) return
+        const song = (await response.json())?.song
+        if (song?.songKey !== key || song.state !== 'active' || song.assetType !== 'song') return
+        const value = song.creation?.styleText
+        if (typeof value === 'string' && value.trim()) return value
+    } catch { /* 资产库不可用时仍保留普通详情的歌词。 */ }
+    return undefined
+}
+
 // 每次导入单独去重。与解码并行，整批共用超时，资料查询失败不阻断音频。
 export async function readDeckSongs(clips: DeckClip[]) {
     const session = portalSession()
@@ -69,6 +84,16 @@ export async function readDeckSongs(clips: DeckClip[]) {
         }
         return request
     }
+    const descriptions = new Map<string, Promise<string | undefined>>()
+    function description(key: string) {
+        if (controller.signal.aborted || portalSession() !== session) return
+        let request = descriptions.get(key)
+        if (!request) {
+            request = libraryDescription(key, controller.signal)
+            descriptions.set(key, request)
+        }
+        return request
+    }
     const queue = clips.values()
     async function worker() {
         for (const clip of queue) {
@@ -79,7 +104,9 @@ export async function readDeckSongs(clips: DeckClip[]) {
             // 单独入库的片段或声部只保留了来源歌曲键，最多回查一层。
             const parent = details.parent && (!details.info?.lyrics || !details.info?.prompt)
                 ? (await get(details.parent))?.info : undefined
-            const info = normalizeSongInfo({...parent, ...details.info})
+            const merged = {...parent, ...details.info}
+            if (!merged.prompt) merged.creationDescription = await description(details.parent || key)
+            const info = normalizeSongInfo({...merged, origin:'studio'})
             if (info) result.set(clip.id, info)
         }
     }

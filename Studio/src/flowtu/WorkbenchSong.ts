@@ -65,7 +65,8 @@ export function workbenchSong(root:HTMLDetailsElement,service:StudioService,acti
                 }
                 fields.append(head,box)
             }
-            field('原始提示词',info.prompt,'prompt')
+            if(info.prompt)field('原始提示词',info.prompt,'prompt')
+            else field('创作描述（资产库）',info.creationDescription,'prompt')
             field('风格',info.style,'prompt')
             field('原始歌词',info.lyrics,'lyrics')
             if(info.modelLyrics!==info.lyrics)field('模型返回的歌词',info.modelLyrics,'lyrics')
@@ -81,7 +82,7 @@ export function workbenchSong(root:HTMLDetailsElement,service:StudioService,acti
                 plan.append(summary,body)
                 fields.append(plan)
             }
-            if(!info.prompt){
+            if(!info.prompt&&!info.creationDescription){
                 const note=document.createElement('p')
                 note.textContent=caption('没有保存原始提示词。音频识别只能推断风格。')
                 fields.append(note)

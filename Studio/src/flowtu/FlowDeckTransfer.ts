@@ -108,10 +108,13 @@ async function reconcileDeck(project: Project, service: StudioService, deck: Dec
             const reusedFile = !sample && region.optFile.unwrapOrNull()
             if (sample || reusedFile && UUID.toString(reusedFile.uuid) === sampleId) {
                 const previousInfo = songInfo(project, regionId)
-                const source = info ?? previousInfo
-                if (source) files.set(sampleId, source)
-                if (info && (info.prompt && !previousInfo?.prompt || info.lyrics && !previousInfo?.lyrics))
-                    storeSongInfo(project, regionId, {...info, ...previousInfo})
+                const merged = {...info, ...previousInfo}
+                if (merged.prompt) delete merged.creationDescription
+                if (info || previousInfo)
+                    files.set(sampleId, {...merged, prompt:merged.prompt ?? merged.creationDescription})
+                if (info && (info.prompt && !previousInfo?.prompt || info.lyrics && !previousInfo?.lyrics ||
+                    !merged.prompt && info.creationDescription && !previousInfo?.creationDescription))
+                    storeSongInfo(project, regionId, merged)
             }
             return {id: clip.id, source, regionId, sampleId,
                 at: preserve && saved && !sample ? saved.at : clip.at, start, end,
