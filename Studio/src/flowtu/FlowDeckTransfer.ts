@@ -8,6 +8,8 @@ import {placeFlowDeckAudio, prepareFlowDeckAudio} from './media-import'
 import {cloudLibrary} from './project-library'
 import {deckReturnKey, readDeckSnapshot, readDeckTransfer, removeDeckTransfer, saveDeckSnapshot,
     type DeckAnchor, type DeckChange, type DeckClip, type DeckTransfer} from './flowdeck-transfer'
+import {readDeckSongs} from './flowdeck-song-info'
+import {songInfo, storeSongInfo} from './SongInfo'
 import {portalSession} from './studio-transport.mjs'
 
 const sourceOf = (clip: DeckClip) => clip.track.sourceKey || clip.track.audioUrl
@@ -58,6 +60,7 @@ async function verifyAccount(deck: DeckTransfer) {
 }
 
 async function reconcileDeck(project: Project, service: StudioService, deck: DeckTransfer, previous: DeckAnchor[], check: () => void, tell: (text:string) => void) {
+    const pendingSongs = readDeckSongs(deck.clips)
     const indexed = new Map(previous.map(anchor => [anchor.id, anchor]))
     const plans: ImportPlan[] = []
     const deleted: DeckAnchor[] = []
@@ -84,6 +87,7 @@ async function reconcileDeck(project: Project, service: StudioService, deck: Dec
         if (!Number.isSafeInteger(tick) || tick >= 0x7fffffff) throw new Error('音轨超出时间线范围。')
         plans.push({clip, source, preserve, saved, original, reuse, sample, start, end, tick})
     }
+    const songs = await pendingSongs
     check()
     return project.editing.modify(() => {
         const keep = new Set(plans.flatMap(plan => plan.reuse ?? []))
@@ -96,7 +100,16 @@ async function reconcileDeck(project: Project, service: StudioService, deck: Dec
             const region = sample ? placeFlowDeckAudio(project, clip.track.label, sample, clip.at, start, end) : original!
             if (!sample && !preserve && saved && !near(saved.at, clip.at)) region.box.position.setValue(tick)
             length.setValue(Math.max(length.getValue(), Math.ceil(region.complete)))
-            return {id: clip.id, source, regionId: UUID.toString(region.uuid), sampleId: sample?.uuid ?? saved!.sampleId,
+            const regionId = UUID.toString(region.uuid), sampleId = sample?.uuid ?? saved!.sampleId
+            const info = songs.get(clip.id)
+            // 重开时仅为同一素材补齐缺失资料，不覆盖在 Studio 内已有的内容或替换后的音频。
+            const reusedFile = !sample && region.optFile.unwrapOrNull()
+            if (info && (sample || reusedFile && UUID.toString(reusedFile.uuid) === sampleId)) {
+                const previousInfo = songInfo(project, regionId)
+                if (info.prompt && !previousInfo?.prompt || info.lyrics && !previousInfo?.lyrics)
+                    storeSongInfo(project, regionId, {...info, ...previousInfo})
+            }
+            return {id: clip.id, source, regionId, sampleId,
                 at: preserve && saved && !sample ? saved.at : clip.at, start, end,
                 sourceEnd: sample?.duration ?? saved?.sourceEnd ?? region.optFile.unwrap().endInSeconds}
         })]

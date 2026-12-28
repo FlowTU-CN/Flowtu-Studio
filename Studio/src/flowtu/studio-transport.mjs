@@ -27,13 +27,22 @@ export function portalSession() {
     catch { return null }
 }
 
+// 仅允许个人歌曲详情，不能把来源键拼成其他操作路径。
+const songPrefix = '/api/e/me/songs/'
+export function songDetailPath(key) {
+    return typeof key === 'string' && /^[a-zA-Z0-9_-][a-zA-Z0-9_.:-]{0,191}$/.test(key)
+        ? songPrefix + key : undefined
+}
+
 export function platformFetch(path, init = {}) {
     if (typeof path !== 'string' || !path.startsWith('/api/')) throw Error('Invalid Studio API path')
     const url = new URL(path, 'https://studio.invalid')
     const route = url.pathname
     const member = route.startsWith('/api/flowtu/rooms/')
+    const songDetail = path.startsWith(songPrefix) && (init.method ?? 'GET') === 'GET' &&
+        path === songDetailPath(path.slice(songPrefix.length))
     const login = member ? ['/api/flowtu/rooms/create', '/api/flowtu/rooms/join'].includes(route)
-        : route==='/api/agent/chat'||route==='/api/agent/tool-results'||route.startsWith('/api/e/me/studio/') || route === projectEndpoint || route.startsWith(projectEndpoint + '/')
+        : songDetail || route==='/api/agent/chat'||route==='/api/agent/tool-results'||route.startsWith('/api/e/me/studio/') || route === projectEndpoint || route.startsWith(projectEndpoint + '/')
     if (url.origin !== 'https://studio.invalid' || (!login && !member)) throw Error('Invalid Studio API path')
     let headers = init.headers
     if (login && !new Headers(headers).has('Authorization')) {

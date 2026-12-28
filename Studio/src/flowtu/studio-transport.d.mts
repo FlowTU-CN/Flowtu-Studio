@@ -6,3 +6,4 @@ export function isPortalOrigin():boolean
 export function hasAnalysisHost():boolean
 export function portalSession():string|null
 export function platformFetch(path:string, init?:RequestInit):Promise<Response>
+export function songDetailPath(key:string):string|undefined
