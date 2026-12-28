@@ -10,8 +10,9 @@
 .ft-simple .fs-bar .ft-logo:hover {background:transparent;opacity:.85}
 .ft-simple .fs-bar .wb-project [data-do=project] {height:27px;margin:0 12px 0 2px;padding:0 8px 0 4px}
 .ft-simple .fs-bar .wb-project [data-do=project] svg {display:block}
-.ft-simple .wb-rail [data-do=agent] img {width:20px;height:auto;display:block;opacity:.87}
-.ft-simple .wb-rail [data-do=agent]:hover img {opacity:1;filter:drop-shadow(0 0 5px #ffb86180)}
+.ft-simple nav.wb-rail button[data-do=agent] {padding:0;border-radius:50%}
+.ft-simple .wb-rail [data-do=agent] img {width:100%;height:100%;display:block;pointer-events:none}
+.ft-simple .wb-rail [data-do=agent]:hover img {filter:drop-shadow(0 0 5px #ffb86180)}
 .ft-simple .ft-st-pulse span::before {
   content:"";position:absolute;z-index:-1;inset:-8px;border-radius:50%;pointer-events:none;
   background:radial-gradient(closest-side,#fff5da 2%,#ffa35a86 52%,#fd8a381c 80%,transparent);opacity:.65

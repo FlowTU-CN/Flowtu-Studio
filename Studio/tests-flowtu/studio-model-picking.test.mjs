@@ -31,6 +31,7 @@ test('The music workbench has a dedicated right-rail action',()=>{
     const rail=workspace.match(/<nav class="wb-rail"[^>]*>([\s\S]+?)<\/nav>/)?.[1]
     assert.match(rail,/data-do="music-workbench" aria-label="音乐工作台"/)
     assert.match(rail,/data-do="agent" aria-label="OLA" aria-controls="ft-ola"/)
+    assert.match(rail,/data-do="agent"[^>]*><img src="\/ola-avatar\.svg" alt="" draggable="false">/)
     for(const id of ['music-workbench','separate','stem','sample','agent']){
         assert.equal(rail.split('data-do="'+id+'"').length,2)
     }
