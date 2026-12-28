@@ -1,3 +1,4 @@
+import {draftField} from './canvas-draft'
 import {dialogueMode} from './ola-dialogue.ts'
 import {createOlaPlanner,previewSteps} from './ola-planner.ts'
 import {localEdit,localMixer} from './ola-local.ts'
@@ -146,7 +147,8 @@ export function createStudioAgent(service:StudioService,api:API){
     },box)
     let project:Project|undefined
     let suggested:{kind:StudioAction,prompt:string,request:string}|undefined
-    input.oninput=()=>{suggested=undefined}
+    let canvasPrompt=draftField()
+    input.oninput=()=>{suggested=undefined;canvasPrompt.edit()}
     let selection:SimpleSelection={start:0,end:0},contextLabel='',tint='',variation=0,hasMaterial=false
     // Retain only the latest safe audition. Rejected takes stay outside the project graph.
     let lastConsole:MixReceipt=[]
@@ -228,12 +230,13 @@ export function createStudioAgent(service:StudioService,api:API){
             if(action==='loop')button.textContent=project?.timelineBox.loopArea.enabled.getValue()?'关闭循环':'循环选区'
         }
     }
-    function refresh(p:Project|undefined,s:SimpleSelection,label='',color='',occupied=!!s.clipId,hasAudio=!!p&&onAudio(p,s)){
+    function refresh(p:Project|undefined,s:SimpleSelection,label='',color='',occupied=!!s.clipId,hasAudio=!!p&&onAudio(p,s),originalPrompt?:string){
         hasMaterial=occupied
         if(p!==project){
             resetPlanner();abortAll();suggested=undefined;job=musicJob=undefined
             barMidi=undefined;barVariation=0;score.textContent=score.title=''
             creation.choose('auto');busy(false);musicBusy(false)
+            canvasPrompt=draftField()
             project=p;lastMidi=undefined;revise.hidden=score.hidden=true;clearAudition();lastConsole=[];history.length=0;turns.replaceChildren();chatInput.value='';input.value='';variation=0;dismissMenus()
         }
         const changed=!sameArea(s,selection)
@@ -243,6 +246,8 @@ export function createStudioAgent(service:StudioService,api:API){
         revise.hidden=!recent
         hints.classList.toggle('fa-recent',recent)
         selection={...s};contextLabel=label;tint=color;drawTarget()
+        const prompt=canvasPrompt.sync(input.value,originalPrompt?.replace(/[\r\n]+/g,' '),input.maxLength)
+        if(input.value!==prompt)input.value=prompt
         creation.target(occupied&&s.end>s.start,changed,hasAudio,s.end>s.start)
     }
     function say(role:Turn['role'],content:string,editId?:string,provider:Thinking=models.thinking){

@@ -9,7 +9,8 @@ import {cloudLibrary} from './project-library'
 import {deckReturnKey, readDeckSnapshot, readDeckTransfer, removeDeckTransfer, saveDeckSnapshot,
     type DeckAnchor, type DeckChange, type DeckClip, type DeckTransfer} from './flowdeck-transfer'
 import {readDeckSongs} from './flowdeck-song-info'
-import {songInfo, storeSongInfo} from './SongInfo'
+import {canvasFiles} from './canvas-draft'
+import {songInfo, storeSongInfo, type SongInfo} from './SongInfo'
 import {portalSession} from './studio-transport.mjs'
 
 const sourceOf = (clip: DeckClip) => clip.track.sourceKey || clip.track.audioUrl
@@ -89,7 +90,8 @@ async function reconcileDeck(project: Project, service: StudioService, deck: Dec
     }
     const songs = await pendingSongs
     check()
-    return project.editing.modify(() => {
+    const files = new Map<string, SongInfo>()
+    const anchors = project.editing.modify(() => {
         const keep = new Set(plans.flatMap(plan => plan.reuse ?? []))
         for (const {regionId} of previous) {
             const region = audioRegion(project, regionId)
@@ -104,9 +106,11 @@ async function reconcileDeck(project: Project, service: StudioService, deck: Dec
             const info = songs.get(clip.id)
             // 重开时仅为同一素材补齐缺失资料，不覆盖在 Studio 内已有的内容或替换后的音频。
             const reusedFile = !sample && region.optFile.unwrapOrNull()
-            if (info && (sample || reusedFile && UUID.toString(reusedFile.uuid) === sampleId)) {
+            if (sample || reusedFile && UUID.toString(reusedFile.uuid) === sampleId) {
                 const previousInfo = songInfo(project, regionId)
-                if (info.prompt && !previousInfo?.prompt || info.lyrics && !previousInfo?.lyrics)
+                const source = info ?? previousInfo
+                if (source) files.set(sampleId, source)
+                if (info && (info.prompt && !previousInfo?.prompt || info.lyrics && !previousInfo?.lyrics))
                     storeSongInfo(project, regionId, {...info, ...previousInfo})
             }
             return {id: clip.id, source, regionId, sampleId,
@@ -114,6 +118,8 @@ async function reconcileDeck(project: Project, service: StudioService, deck: Dec
                 sourceEnd: sample?.duration ?? saved?.sourceEnd ?? region.optFile.unwrap().endInSeconds}
         })]
     }, true).unwrap()
+    if (files.size) canvasFiles.set(project, files)
+    return anchors
 }
 
 type Open = (archive: Blob | undefined, name: string, prepare: (project: Project) => Promise<void>) => Promise<Project>

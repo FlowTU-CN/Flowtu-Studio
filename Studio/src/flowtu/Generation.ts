@@ -11,6 +11,7 @@ import {alignReference,detectReference} from './ReferenceAudio'
 import {detectedMeter,initialScore,referenceGuide,usableGrid} from './ReferenceGrid'
 import {scoreGuide} from './ScoreReview'
 import {workbenchSong} from './WorkbenchSong'
+import {draftField} from './canvas-draft'
 import {readSongTags,songInfo,type SongInfo} from './SongInfo'
 import {projectLink,type CalibratedParent} from './lyria-project'
 import {originalRequest,originalTime,originalScore,alignSignedAudio} from './LyriaCalibration'
@@ -171,6 +172,7 @@ export function createGeneration(service: StudioService, options: Options) {
           <textarea maxlength="12000" rows="5" aria-label="生成描述"></textarea>
           <div class="fg-suggestions"></div>
         </div>
+        <button type="button" data-g="canvas-lyrics" hidden>填入原歌词</button>
         <div class="fg-verses" hidden>
           <label><span>歌词</span><small></small></label>
           <textarea aria-label="歌词" rows="4" maxlength="5000"></textarea>
@@ -269,6 +271,25 @@ export function createGeneration(service: StudioService, options: Options) {
     element.querySelectorAll('.fg-art canvas').forEach(canvas=>thumbnails.observe(canvas))
     let mode: GenerationKind = 'song-gen', d = draft(mode), selection: SimpleSelection = {start: 0, end: 0}
     const drafts = new Map<string,Draft>()
+    const fillLyrics=btn('canvas-lyrics')
+    let canvasSong:SongInfo|undefined
+    const fields=new WeakMap<Draft,{prompt:ReturnType<typeof draftField>,words:ReturnType<typeof draftField>}>()
+    function songFields(form:Draft){
+        let entry=fields.get(form)
+        if(!entry){
+            entry={prompt:draftField(),words:draftField()}
+            fields.set(form,entry)
+        }
+        return entry
+    }
+    function syncSongDraft(){
+        if(pictureChoice||intent!=='song-gen'||mode!=='song-gen'||active||importing)return
+        const field=songFields(d)
+        const prompt=field.prompt.sync(d.text,canvasSong?.prompt,text.maxLength)
+        const lyrics=field.words.sync(d.lyrics,canvasSong?.lyrics,words.maxLength)
+        if(d.text!==prompt)text.value=d.text=prompt
+        if(d.lyrics!==lyrics)words.value=d.lyrics=lyrics
+    }
     const draftId=()=>(pictureChoice?'video/':'')+choice+'/'+intent
     const backingPrompt='跟随选中人声的节奏和调性，只生成伴奏，给主唱留出空间。'
     const remixPrompt='保留原曲旋律，重新设计配器与律动。'
@@ -487,6 +508,7 @@ export function createGeneration(service: StudioService, options: Options) {
             layout()
             return
         }
+        syncSongDraft()
         const probing=!!plan?.inspect
         if(probing&&!inspection&&checkTimer===undefined&&element.getClientRects().length&&!body.hidden){
             checkTimer=window.setTimeout(()=>{
@@ -511,6 +533,10 @@ export function createGeneration(service: StudioService, options: Options) {
         const busy=loading||importing||reading
         const attached=reference&&!reference.range&&(reference.file||reference.version)?
             {info:reference.songInfo,file:reference.file,version:reference.version}:undefined
+        const partial=intent==='lyrics'||mode==='replace'&&mk||intent==='extend'
+        fillLyrics.hidden=!partial||!!attached||!canvasSong?.lyrics||!!pictureChoice||(!hasLyrics()&&intent!=='extend')
+        fillLyrics.disabled=busy||!options.canEdit()
+        fillLyrics.textContent=caption(hasLyrics()?'填入原歌词':'把原歌词填入续写描述')
         songPanel.refresh(project,selection,attached,busy,!lyriaLyrics()&&allowPrompt()&&!['separate','isolate','remove'].includes(mode))
         for(const slot of all('[data-engine]')){
             slot.setAttribute('aria-pressed',String(slot.dataset.engine===choice))
@@ -2107,6 +2133,17 @@ export function createGeneration(service: StudioService, options: Options) {
         layout()
         if(expanded&&d.custom)body.scrollTop=body.scrollHeight
     }
+    fillLyrics.onclick=()=>{
+        const lyrics=canvasSong?.lyrics
+        if(!lyrics||fillLyrics.hidden||fillLyrics.disabled)return
+        const field=hasLyrics()?words:text
+        if(field.value){message('请先清空当前输入框，再填入原歌词。');field.focus();return}
+        if(lyrics.length>field.maxLength){message('原歌词超过输入上限，请从歌曲资料中选取需要的段落。');return}
+        field.value=lyrics
+        field.dispatchEvent(new Event('input'))
+        field.focus()
+        field.select()
+    }
     operation.onchange=()=>open(operation.value as StudioAction)
     for(const slot of all('[data-separator]'))slot.onclick=()=>{
         preference=slot.dataset.separator as StemChoice
@@ -2117,6 +2154,7 @@ export function createGeneration(service: StudioService, options: Options) {
     picker.onchange = () => {const file=picker.files?.[0]; if (file) void attach(file)}
     other.oninput = () => {d.other = other.value;update()}
     text.oninput = () => {
+        songFields(d).prompt.edit()
         d.text = text.value
         if(adding()&&!d.picked&&!d.other.trim()){
             const inferred=requestsVocalPart(d.text)?'Vocals':draft(mode).instrument
@@ -2124,7 +2162,7 @@ export function createGeneration(service: StudioService, options: Options) {
         }
         update()
     }
-    words.oninput=()=>{d.lyrics=words.value;update()}
+    words.oninput=()=>{songFields(d).words.edit();d.lyrics=words.value;update()}
     whole.onchange=()=>{d.whole=whole.checked;update()}
     tail.onchange=()=>{d.bars=0;update()}
     length.onchange = () => {
@@ -2230,9 +2268,10 @@ export function createGeneration(service: StudioService, options: Options) {
             else {stop();options.close()}
         }
     }
-    function refresh(s: SimpleSelection,main=false) {
+    function refresh(s: SimpleSelection,main=false,source?:SongInfo|null) {
         if (disposed) return
         const next = service.hasProfile ? service.project : undefined
+        if(source!==undefined||project!==next)canvasSong=source??undefined
         const cleared=selection.end>selection.start&&s.end<=s.start
         const free=main&&intent!=='song-gen'&&cleared&&
             !active&&!importing&&!reading&&results.hidden&&(!reference||!!reference.range)
@@ -2275,6 +2314,7 @@ export function createGeneration(service: StudioService, options: Options) {
             layout()
         } else if(free)open('song-gen',false)
         else if (element.getClientRects().length) update()
+        else syncSongDraft()
     }
     async function prepareAction(action:StudioAction,prompt:string,request=prompt,parts:string[]=[],direct?:DirectCreation,stemChoice?:StemChoice) {
         if(active||importing||reading||pictureChoice)throw Error('请先等当前任务结束。')
@@ -2359,11 +2399,23 @@ export function createGeneration(service: StudioService, options: Options) {
         const words=editLyrics?(intent==='lyrics'?brief.lyrics:prompt):kind==='song-gen'||usesMureka()||lyriaHum()?brief.lyrics:''
         if(words.length>(kind==='extend'||editLyrics?3000:5000))throw Error('歌词超出长度限制，请缩短后再试。')
         if(usesMureka()&&!editLyrics&&!words&&brief.text.length>1024)throw Error('请将创作描述缩短至 1024 字以内。')
+        const previousDraft=d
         const prepared=d={...newDraft(),picked:!!parts.length,custom:true,text:editLyrics?'':lyriaHum()?brief.text.slice(0,5000):usesMureka()?brief.text.slice(0,1024):kind==='song-gen'?brief.text:prompt.slice(0,12000),
             instrument:backing()?'Instrumental':instrument,lyrics:words,
             instrumental:(kind==='song-gen'||usesMureka()&&kind==='inspire')&&target==='Instrumental',
             other:instrument!=='Others'?'':target==='Others'?(hasPreset()?'Instrumental':''):target,
             bars:variableLength()||kind==='extend'?Math.min(128,count||0):0}
+        // Direct requests are based exclusively on the submitted bar input.
+        // Opening a form, however, keeps its existing lyrics and edit ownership.
+        if(kind==='song-gen'){
+            if(direct||pictureChoice){
+                songFields(d).prompt.edit()
+                songFields(d).words.edit()
+            }else if(!words && intent==='song-gen'){
+                d.lyrics=previousDraft.lyrics
+                songFields(d).words=songFields(previousDraft).words
+            }
+        }
         drafts.set(draftId(),d)
         if(selection.end>selection.start&&(selection.trackId||selection.clipId)){
             if(kind==='replace'||kind==='separate'||kind==='inspire'||reference?.range&&!sameArea(reference.range,selection))clearReference()

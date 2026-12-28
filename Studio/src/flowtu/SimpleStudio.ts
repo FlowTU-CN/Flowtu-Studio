@@ -1,3 +1,4 @@
+import {canvasFiles,canvasSource} from './canvas-draft'
 import {installStudioPicture} from './StudioPicture'
 import type {PictureSource} from './StudioFilmstrip'
 import {createSampledInstrument} from './StudioInstruments'
@@ -376,13 +377,18 @@ export function installSimpleStudio(service:StudioService,api:API){
         const material=selection.end>selection.start&&!selection.placement&&current?.clips.find(c=>c.start<selection.end&&c.end>selection.start&&
             (selection.clipId?c.id===selection.clipId:!c.region.mute))
         if(hasReference!==!!material){hasReference=!!material;updatePartTools()}
+        const files=canvasFiles.get(p)
+        const source=files && selected.length<=1 ? canvasSource(rows,selection,c=>{
+            const file=c.region instanceof AudioRegionBoxAdapter && c.region.optFile.unwrapOrNull()
+            return file ? files.get(UUID.toString(file.uuid)) : undefined
+        }) : undefined
         agent.refresh(p,selection,clipName?label(selection.clipId,clipName):current?label(current.id,current.label):undefined,current?timeline.tint(current):'',
-            hasReference,!!material&&material.region instanceof AudioRegionBoxAdapter)
+            hasReference,!!material&&material.region instanceof AudioRegionBoxAdapter,source?.prompt)
         // Hidden inspectors can traverse the entire project to find cuts, takes and fades.
         if(!detail.hidden)inspector.refresh(selection)
         if(!dock.hidden)composer.refresh(selection)
         if(!mixer.element.hidden)mixer.refresh(selection)
-        generation.refresh(selection,!generation.element.hidden&&workbenchButton.getAttribute('aria-pressed')==='true')
+        generation.refresh(selection,!generation.element.hidden&&workbenchButton.getAttribute('aria-pressed')==='true',source??null)
         if(!generation.element.hidden)refreshWorkbenchRail()
         if(auxiliary.includes(active))panels.refresh(selection)
         paint()
