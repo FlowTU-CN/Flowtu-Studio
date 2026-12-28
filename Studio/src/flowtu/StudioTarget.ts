@@ -10,8 +10,9 @@ export function watchStudioTarget(project: Project, area: SimpleSelection, read:
     const expected={...area},revision=collabRevision(project)
     let changed=false
     const observer=project.editing.subscribe(()=>{changed=true})
-    const valid=()=>!changed && allowed() && collabRevision(project)===revision && sameArea(read(),expected)
-    return {valid, check(){
+    const unchanged=()=>!changed && collabRevision(project)===revision
+    const valid=()=>unchanged() && allowed() && sameArea(read(),expected)
+    return {valid, unchanged, check(){
         if(!valid())throw Error('工程或选区已变化，请核对后再创建。')
     }, terminate(){changed=true;observer.terminate()}}
 }

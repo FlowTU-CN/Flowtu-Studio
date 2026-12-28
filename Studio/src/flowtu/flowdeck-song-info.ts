@@ -40,7 +40,13 @@ async function fetchDetails(key: string, signal: AbortSignal): Promise<Details |
             ? song.lyrics.filter((line: unknown) => typeof line === 'string').join('\n')
             : song.lyrics
         // 仅保存用户原话。扩写提示词、风格、分享令牌和完整响应不得进入工程。
-        const info = normalizeSongInfo({origin:'studio', lyrics, prompt:song.originalPrompt})
+        // Older canvas records can retain the creator's input in flowtuInput.
+        // A copied node may also mirror the generated text there, so reject aliases.
+        const input = song.metadata?.flowtuInput
+        const saved = [song.originalPrompt, input?.originalPrompt].find(v => typeof v === 'string' && v.trim())
+        const text = typeof input?.prompt === 'string' ? input.prompt.trim() : ''
+        const copied = [song.generationPrompt, song.prompt].some(v => typeof v === 'string' && v.trim() === text)
+        const info = normalizeSongInfo({origin:'studio', lyrics, prompt:saved ?? (copied ? undefined : text)})
         const parent = (song.assetType === 'clip' || song.assetType === 'stem') &&
             typeof song.sourceSongKey === 'string' ? song.sourceSongKey : undefined
         return {info, parent}

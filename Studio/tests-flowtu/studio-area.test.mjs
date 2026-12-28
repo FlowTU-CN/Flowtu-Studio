@@ -82,3 +82,36 @@ test('The job keeps its original selection, resizes with zoom, and cleans up on 
     assert.equal(footer.children.size,0)
     end()
 })
+
+test('Lyria redraw reserves a separate row below its source and never moves the source pulse',t=>{
+    const before=globalThis.document
+    const node=()=>({style:{},children:[],setAttribute(){},scrollIntoView(){},
+        append(...nodes){for(const item of nodes){item.parentElement=this;this.children.push(item)}},
+        after(item){this.nextElementSibling=item;item.anchor=this},
+        remove(){if(this.anchor)this.anchor.nextElementSibling=null}})
+    globalThis.document={createElement:node}
+    t.after(()=>{if(before===undefined)delete globalThis.document;else globalThis.document=before})
+    const track=node(),lane=node()
+    track.append(lane)
+    const lanes=new Map([['a',lane]])
+    let extent=20
+    const pulse=generationPulse(lanes,node(),node(),()=>extent)
+    const area={trackId:'a',clipId:'part',start:5,end:7}
+    const finish=pulse.begin(area,'Redraw',true)
+    const slot=track.nextElementSibling
+    assert.equal(lane.children.length,0)
+    const indicator=slot.children[1].children[0]
+    assert.equal(indicator.style.left,'25%')
+    assert.equal(indicator.style.width,'10%')
+    area.start=2
+    extent=40
+    pulse.draw()
+    assert.equal(indicator.style.left,'12.5%')
+    finish()
+    assert.equal(track.nextElementSibling,null)
+    pulse.begin(area,'Redraw',true)
+    lanes.clear()
+    pulse.draw()
+    assert.equal(track.nextElementSibling,null)
+    pulse.clear()
+})

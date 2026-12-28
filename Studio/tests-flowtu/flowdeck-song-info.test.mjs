@@ -60,3 +60,12 @@ test('切换账号后丢弃返回的歌曲资料',async t=>{
     const {switchUser}=fixture(t,()=>{switchUser();return {originalPrompt:'原账号'}})
     assert.equal((await readDeckSongs([clip('one','first')])).size,0)
 })
+
+test('创作描述优先原话，识别画布输入字段并排除拷贝的生成描述',async t=>{
+    fixture(t,key=>({originalPrompt:key==='first'?'原话':'',generationPrompt:'扩写',
+        metadata:{flowtuInput:{prompt:key==='copy'?' 扩写 ':'输入'}}}))
+    const data=await readDeckSongs(['first','copy','older'].map(key=>clip(key,key)))
+    assert.equal(data.get('first').prompt,'原话')
+    assert.equal(data.has('copy'),false)
+    assert.equal(data.get('older').prompt,'输入')
+})

@@ -171,8 +171,8 @@ export function describeReview(result:Review){
     return issues.length?'待试听 · '+issues.slice(0,3).join('、'):result.method+'通过'
 }
 type Params={service:StudioService,score:Score,begin:number,trackId?:string,input:MusicInput,reference?:File,clock?:StemClock,
-    first:Awaited<ReturnType<typeof requestMusic>>,signal:AbortSignal,progress:(text:string)=>void,valid:()=>boolean}
-export async function reviewRedraw({service,score,begin,trackId,input,reference,first,signal,progress,valid,clock}:Params){
+    first:Awaited<ReturnType<typeof requestMusic>>,signal:AbortSignal,progress:(text:string)=>void,valid:()=>boolean,canRetry?:()=>boolean}
+export async function reviewRedraw({service,score,begin,trackId,input,reference,first,signal,progress,valid,canRetry,clock}:Params){
     const check=()=>{signal.throwIfAborted();if(!valid())throw Error('工程已变更，已停止自动修正。')}
     check()
     progress('正在复核选区与伴奏的和弦、重拍…')
@@ -200,7 +200,7 @@ export async function reviewRedraw({service,score,begin,trackId,input,reference,
     while(attempts.length<maxPatches){
         check()
         const patch=nextPatch(result,attempts)
-        if(!patch)break
+        if(!patch||canRetry&&!canRetry())break
         attempts.push(patch)
         const from=rounded(begin+patch.start-score.start),to=rounded(begin+patch.end-score.start)
         progress('局部修正 '+attempts.length+'/'+maxPatches+' · '+from+'–'+to+' 秒 · '+patch.reason)

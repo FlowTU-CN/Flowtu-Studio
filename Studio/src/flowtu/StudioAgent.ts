@@ -354,7 +354,7 @@ export function createStudioAgent(service:StudioService,api:API){
         const completed=new Set<string>()
         const selected=models.music
         const lyriaHum=kind==='hum'&&selected==='lyria'
-        let melodyReview=''
+        let melodyReview='',redrawResult=''
         if(selected==='flowtu'||lyriaHum||kind==='lyrics'&&selected==='lyria'){
             const source=specialTask(kind)?onAudio(p,area):hasMaterial
             if(lyriaHum?lyriaHumForm(source,text):smartForm(kind,source)){
@@ -397,14 +397,15 @@ export function createStudioAgent(service:StudioService,api:API){
                 music:kind==='separate'?undefined:selected,
                 choice:split?.choice,separated:part=>completed.add(part),
                 melodyReview:message=>{melodyReview=message},
+                redrawResult:message=>{redrawResult=message},
                 progress:phase=>{
                     if(musicJob===task&&!task.signal.aborted)creation.progress(caption(phase))
                 },
                 scoreLock:api.scoreLock.checked,current:guard.valid})
             if(task.signal.aborted||p!==project)return
             input.value='';suggested=undefined;creation.choose('auto')
-            api.tell(label+' · '+(melodyReview|| (kind==='add-part'?'混音已加入新轨，默认静音。请单独试听。':
-                kind==='replace'&&api.scoreLock.checked?'已加入新轨，原选区已静音。一次撤销可恢复。':'已加入新轨，原轨保持不变。')))
+            api.tell(label+' · '+(redrawResult||melodyReview|| (kind==='add-part'?'混音已加入新轨，默认静音。请单独试听。':
+                '已加入新轨，原轨保持不变。')))
         }catch(error){
             // Refresh stale signatures on failure, but never queue a second paid
             // Lyria request for parts already available in the local history.

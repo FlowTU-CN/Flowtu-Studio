@@ -919,9 +919,9 @@ export function createGeneration(service: StudioService, options: Options) {
         }
     }
     function errorText(e: unknown) {return e instanceof Error ? e.message : String(e)}
-    function markPending(area:SimpleSelection,label:string,signal:AbortSignal) {
+    function markPending(area:SimpleSelection,label:string,signal:AbortSignal,below=false) {
         if(area.end<=area.start)return ()=>{}
-        const done=options.begin(area,label)
+        const done=options.begin(area,label,below)
         signal.addEventListener('abort',done,{once:true})
         return ()=>{signal.removeEventListener('abort',done);done()}
     }
@@ -1449,7 +1449,10 @@ export function createGeneration(service: StudioService, options: Options) {
         let guideLabel=''
         const controller = active = new AbortController()
         const signal = controller.signal
-        const finish=markPending({...area,start:begin,end},'正在生成音乐',signal)
+        const redraw=task==='replace'&&!lyricEdit&&source?.window && (source.range?.trackId??area.trackId)
+        const finish=redraw
+            ?markPending({trackId:redraw,start:begin,end},caption('Lyria · 正在重绘'),signal,true)
+            :markPending({...area,start:begin,end},'正在生成音乐',signal)
         const namedPart=source?.window?source.part:instrument
         const operationName=lyricEdit?smartTasks.lyrics[0]:lyriaAction(task,!!source)[0]
         const name = direct?.pictureTitle?caption(direct.pictureTitle):[namedPart&&d.instrument!=='Others'?caption(namedPart):namedPart, caption(operationName), caption(input.style)].filter(Boolean).join(' ')
@@ -1461,6 +1464,9 @@ export function createGeneration(service: StudioService, options: Options) {
         const p=project,guard=protect(p,signal,direct)
         const targetTrack=newTrackTarget(p,controller,direct)
         const valid=guard.valid
+        // Once submitted, a different selection must not move the take. Only
+        // allow punching when the project (including remote edits) is unchanged.
+        const canPlace=redraw?()=>targetTrack.valid()&&guard.unchanged():valid
         try {
             if(source?.midi&&source.range&&!grid&&!stemEdit&&!padJoin&&!source.file){
                 message('正在准备音源…')
@@ -1615,7 +1621,7 @@ export function createGeneration(service: StudioService, options: Options) {
                             throw Error('选区含重叠片段，请先确认要替换的演奏。')
                     }
                     const checked=await reviewRedraw({service,score,begin,trackId:source?.range?.trackId??area.trackId,
-                        input,reference:reviewSource,first,signal,valid,clock,progress:s=>{message(s);options.tell(s)}})
+                        input,reference:reviewSource,first,signal,valid:canPlace,canRetry:valid,clock,progress:s=>{message(s);options.tell(s)}})
                     passed=checked.passed
                     report=checked.summary
                     file=checked.file
@@ -1658,13 +1664,14 @@ export function createGeneration(service: StudioService, options: Options) {
                 signal.throwIfAborted()
             }
             const level=layer?layerLevel(buffer,placement.offset,placement.target,task==='add-part'):undefined
-            if(lyricEdit&&buffer.duration+.002<placement.offset+placement.target){
+            const incomplete=buffer.duration+.002<placement.offset+placement.target
+            if((lyricEdit||redraw)&&incomplete){
                 passed=false
                 report='生成结果未覆盖请求区间。已保留原始音频，请先在生成记录中试听。'
             }
             if(level?.quiet){passed=false;report='新增声部几乎无声，已保留在生成记录中。'}
-            const strictTarget=score||lyricEdit||direct?.pictureTitle
-            if(!valid()){
+            const strictTarget=redraw||score||lyricEdit||direct?.pictureTitle
+            if(!canPlace()){
                 firstTempo=undefined
                 // Never mute or edit a changed source. Independent takes keep their own anchor.
                 if(strictTarget){passed=false;report='工程已变化，请重新核对选区。'}
@@ -1675,7 +1682,7 @@ export function createGeneration(service: StudioService, options: Options) {
             // An explicitly typed instrument name is creator text, never a translation key.
             const systemTitle=direct?.pictureTitle?direct.pictureTitle+' · '+(serial+1):d.instrument==='Others'&&namedPart?undefined:
                 [namedPart,operationName,input.style,serial+1].filter(Boolean).join(' · ')
-            const take:Take={systemTitle,songKey,part:source?.window?source.part:task==='stem'?instrument:undefined,created:Date.now(),below:area.trackId??source?.range?.trackId,name:name+' · '+(++serial),file,version,history:rescued?'off':history,
+            const take:Take={systemTitle,songKey,part:source?.window?source.part:task==='stem'?instrument:undefined,created:Date.now(),below:redraw||area.trackId||source?.range?.trackId,name:name+' · '+(++serial),file,version,history:rescued?'off':history,
                 songInfo:{origin:'studio',prompt:song?splitSongBrief(input.prompt).text:input.prompt,style:input.style,lyrics:song?song.lyrics:input.lyrics||splitSongBrief(input.prompt).lyrics,
                     modelLyrics:first.songInfo?.lyrics,plan:first.songInfo?.plan},
                 layer,mixed:task==='add-part',trimDb:level?.trimDb,audioOrigin:rescued?(instrument==='Vocals'?'mureka-voice':'mureka-instrument'):generatedOrigin(task,instrument||source?.part,song?.prompt??description,source?.audioOrigin),
@@ -1696,13 +1703,24 @@ export function createGeneration(service: StudioService, options: Options) {
             if (passed&&reference === source) clearReference()
             message()
             if(!passed){
+                if(redraw&&!incomplete&&canPlace()){
+                    await insert(take,false,false,undefined,canPlace,undefined,controller,targetTrack.preserveSelection,true)
+                    if(take.placed){
+                        const note=report+' · 已放入下方静音轨，原轨保持不变。'
+                        direct?.redrawResult?.(note)
+                        message(note);options.tell(note)
+                        return true
+                    }
+                }
                 const note=level?.quiet?report:report+'。已保留在生成记录，未自动入轨。'
                 message(note);options.tell(note)
                 return false
             }
             await targetTrack.ready()
-            const punch=(score||lyricEdit)&&source?.window&&take.below?{end:Math.round(p.tempoMap.secondsToPPQN(end)),valid}:undefined
-            await insert(take,false,false,punch,strictTarget?valid:targetTrack.valid,undefined,controller,targetTrack.preserveSelection)
+            const punch=(redraw||lyricEdit)&&source?.window&&take.below?
+                {end:Math.round(p.tempoMap.secondsToPPQN(end)),valid:canPlace,parts:source.window.parts}:undefined
+            await insert(take,false,false,punch,strictTarget?canPlace:targetTrack.valid,undefined,controller,targetTrack.preserveSelection)
+            if(take.placed&&punch)direct?.redrawResult?.('已加入下方新轨，仅静音原选区。一次撤销可恢复。')
             if(take.placed&&layer&&take.duration>(take.offset??0)+take.target+.025){
                 const tail=take.duration-(take.offset??0)-take.target
                 const notice=caption('已保留完整音频。向右拖动片段右边缘可延长。')+' (+'+tail.toFixed(2)+' s)'
@@ -1828,7 +1846,7 @@ export function createGeneration(service: StudioService, options: Options) {
         await insert(take,false,false,undefined,valid)
         if(!take.placed)throw Error('本次生成已保留，请在可编辑状态下从生成记录加入新轨。')
     }
-    async function insert(take: Take, atPlayhead: boolean, saveToAssets: boolean, punch?:RedrawPunch,valid?:()=>boolean,companion?:()=>void,session?:AbortController,preserveSelection?:()=>boolean) {
+    async function insert(take: Take, atPlayhead: boolean, saveToAssets: boolean, punch?:RedrawPunch,valid?:()=>boolean,companion?:()=>void,session?:AbortController,preserveSelection?:()=>boolean,reviewMuted=false) {
         const p = project
         if (!options.canEdit() || !p || importing || active!==session || !service.hasProfile || service.project !== p) return
         if(recording()){
@@ -1854,7 +1872,7 @@ export function createGeneration(service: StudioService, options: Options) {
             const firstKey=take.songKey&&!saveToAssets&&!keyName(MetaData.read(p.rootBox,songKeyId))?take.songKey:undefined
             let keepFocus=false
             const id=await importMedia(service, file, {kind: saveToAssets ? 'assets' : 'new',preserveSelection:()=>keepFocus=!!preserveSelection?.(),
-                below:placed.below,songKey:firstKey,punch,valid,companion,audioOrigin:take.audioOrigin,systemTitle:take.systemTitle,muted:take.mixed,
+                below:placed.below,songKey:firstKey,punch,valid,companion,audioOrigin:take.audioOrigin,systemTitle:take.systemTitle,muted:reviewMuted||take.mixed,
                 songInfo:take.songInfo,sourceWindow,lyriaLink:projectLink(stored),trimDb:take.trimDb,firstTempo:!saveToAssets&&!atPlayhead&&placed===take?take.firstTempo:undefined}, pulse)
             if(!saveToAssets){
                 take.placed=true
@@ -1873,7 +1891,7 @@ export function createGeneration(service: StudioService, options: Options) {
             }
             if (p !== project || disposed || !service.hasProfile || service.project !== p) return
             if (!saveToAssets && !keepFocus && !service.engine.isPlaying.getValue()) seekTimeline(p,pulse)
-            if(!session||preserveSelection)options.tell(punch?'已加入新轨道，原选区已静音，可撤销。':saveToAssets ? '已加入工程素材库。' : take.mixed?'混音已加入新轨，默认静音。请单独试听。':firstKey&&MetaData.read(p.rootBox,songKeyId)===firstKey?
+            if(!reviewMuted&&(!session||preserveSelection))options.tell(punch?'已加入新轨道，原选区已静音，可撤销。':saveToAssets ? '已加入工程素材库。' : take.mixed?'混音已加入新轨，默认静音。请单独试听。':firstKey&&MetaData.read(p.rootBox,songKeyId)===firstKey?
                 '已加入新轨道 · 识别调号 '+firstKey+'，已同步到 Chords 和顶部。':'已加入新轨道，原轨保持不变。')
         } catch (e) {
             if(!session||active===session){

@@ -13,6 +13,7 @@ export type DirectCreation = {
     choice?:StemChoice
     progress?:(message:string)=>void
     melodyReview?:(message:string)=>void
+    redrawResult?:(message:string)=>void
     separated?:(part:string)=>void
     pictureTitle?:'Video scoring'|'Video SFX'
     pictureSpan?:{start:number,end:number}

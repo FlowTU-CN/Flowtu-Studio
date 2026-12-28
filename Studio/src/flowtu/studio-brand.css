@@ -17,6 +17,14 @@
   content:"";position:absolute;z-index:-1;inset:-8px;border-radius:50%;pointer-events:none;
   background:radial-gradient(closest-side,#fff5da 2%,#ffa35a86 52%,#fd8a381c 80%,transparent);opacity:.65
 }
+.ft-simple .ft-st-redraw {
+    --tint:#efb573;height:var(--st-row);grid-template-rows:minmax(0,1fr);
+    pointer-events:none;overflow-anchor:none
+}
+.ft-simple .ft-st-row.ft-st-redraw .ft-st-head {
+    min-height:0;padding-block:0;white-space:nowrap;overflow:hidden;color:var(--tint);font-size:12px
+}
+.ft-simple .ft-st-redraw .ft-st-lane {background-color:#211e1a}
 .ft-simple .ft-st-pulse {
     position:absolute;pointer-events:none;z-index:4;overflow:hidden;isolation:isolate;
     display:grid;grid-template-columns:minmax(0,1fr);place-items:center;border-radius:6px;

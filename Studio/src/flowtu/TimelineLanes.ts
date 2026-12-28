@@ -225,6 +225,8 @@ export function timelineLanes(container:HTMLElement,views:Map<string,HTMLElement
                 views.set(row.id,view.lane)
             }
             view.update(row,i,extent,anySolo,active===row.id,automation.get(row.id),revision,selection)
+            // Skip the transient redraw row without detaching subsequent tracks.
+            while(cursor?.classList.contains('ft-st-redraw'))cursor=cursor.nextElementSibling
             if(cursor!==view.wrapper)container.insertBefore(view.wrapper,cursor)
             else cursor=cursor.nextElementSibling
         })

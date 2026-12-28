@@ -20,7 +20,7 @@ import {reserveAssetLane} from './scoring-assets'
 import {cutWithCrossfade,settleAudioOverlap} from './crossfades'
 
 type Kind = 'audio' | 'midi'
-export type RedrawPunch={end:number,valid:()=>boolean}
+export type RedrawPunch={end:number,valid:()=>boolean,parts?:readonly string[]}
 export type FirstTempo={bpm:number,n:number,d:number,onset:number,sourceId?:string}
 type SourceWindow={offset:number,length:number} // seconds within the stored, uncut sample
 export type MediaDestination = ({kind: 'new' | 'assets',sourceWindow?:SourceWindow,preserveSelection?:()=>boolean,valid?:()=>boolean,companion?:()=>void,below?:string,songKey?:string,punch?:RedrawPunch,firstTempo?:FirstTempo,audioOrigin?:AudioOrigin,lyriaLink?:LyriaLink,systemTitle?:string,muted?:boolean,trimDb?:number} | {kind: 'existing'; trackId: string; atPointer?: boolean}) & {songInfo?:SongInfo}
@@ -197,6 +197,8 @@ export async function importMedia(service: StudioService, file: File, destinatio
         throw Error('选区或音轨已变化，请从生成记录重新试听。')
     const replaced=punch&&source?source.clips.map(c=>c.region).filter(r=>
         !r.mute&&r.position<punch.end&&Math.round(r.complete)>position):[]
+    if(punch?.parts&&replaced.some(r=>!punch.parts!.includes(UUID.toString(r.uuid))))
+        throw Error('选区有其他片段重叠，已保留生成记录，原轨未更改。')
     if(punch&&!replaced.length)throw Error('未找到原片段，请从生成记录重新试听。')
     // New-track imports preserve independent performance parts. An explicit drag onto a
     // MIDI instrument still plays through that instrument, and asset lanes stay single clips.

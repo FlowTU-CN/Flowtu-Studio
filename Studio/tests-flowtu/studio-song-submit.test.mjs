@@ -15,7 +15,7 @@ const hooks=registerHooks({
     load(url,context,next){
         if(url!==entry&&url!==audio)return next(url,context)
         const code=readFileSync(new URL(url),'utf8').replace(/^import [^']*'([^']+)'/gm,(line,id)=>
-            /^\.\/(studio-api\.ts|studio-transport\.mjs|StudioRedraw|music-separation|generation-styles|generation-audio|lyria-actions|studio-creation|smart-music|mureka-workbench)$/.test(id)?line:'')
+            /^\.\/(canvas-draft|studio-api\.ts|studio-transport\.mjs|StudioRedraw|music-separation|generation-styles|generation-audio|lyria-actions|studio-creation|smart-music|mureka-workbench)$/.test(id)?line:'')
         const common=`
             const pickupInfo=()=>({first:0}),timelinePosition=p=>p.head,liteTracks=p=>p.tracks
             const MetaData={read:()=>[{at:0,name:'Cmaj7'}]}
