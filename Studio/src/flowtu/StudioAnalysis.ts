@@ -325,7 +325,7 @@ export function createStudioAnalysis(service:StudioService,options:Options){
             if(action==='split-instruments'){
                 stage.textContent='选择输出类型'
                 panel.textContent='可将音频转写为独立 MIDI 声部，或分离为可混音的音频轨。将多声部 MIDI 文件拖到空白时间线也能自动拆轨并匹配音色。'
-                choice('多乐器 MIDI · Dettato',()=>{close();run('dettato',sel)}).className='ft-tempo-primary'
+                choice('多乐器 MIDI',()=>{close();run('dettato',sel)}).className='ft-tempo-primary'
                 choice('音频分轨',()=>{
                     check()
                     const audio=liteTracks(p).filter(r=>r.track.type===TrackType.Audio)
