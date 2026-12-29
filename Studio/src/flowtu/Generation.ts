@@ -38,7 +38,7 @@ import {musicContext, musicHarmony, readMusicReference, requestMusic, trimMusic,
     type GenerationKind, type MusicInput, type MusicStatus} from './generation-audio'
 import {actions,lyriaAction,planPlacement,actualWindow,editHasTail,requestedParts,requestedSplitParts,requestedSeconds,requestsVocalPart,type HistoryMode} from './lyria-actions'
 import {genIcon as icon, instruments, styles, paintStyle} from './generation-styles'
-import {musicSlots,slotAction,partActions,checkSeparation,hummingHint,lyriaHumTip as humHint,lyriaHumCost as humCost,type DirectCreation} from './studio-creation'
+import {musicSlots,musicMenuRoute,modelLabel,confirmMusicSwitch,partActions,checkSeparation,hummingHint,lyriaHumTip as humHint,lyriaHumCost as humCost,type DirectCreation} from './studio-creation'
 import {localStemHeaders,lyriaParts as parts,requestMurekaStems,stemPlan,stemPlacement,generatedOrigin,sameStemInput,
     type AudioOrigin,type StemInfo,type StemChoice,type VoiceCheck} from './music-separation'
 import {adaptiveTask,musicRoute,smartTasks,specialTask,sourceTask,splitSongBrief,lyriaSongText,type Engine,type ModeChoice,type StudioAction} from './smart-music'
@@ -232,12 +232,12 @@ export function createGeneration(service: StudioService, options: Options) {
     const smart=()=>choice==='flowtu'
     const lyriaHum=()=>choice==='lyria'&&intent==='hum'
     const adaptive=()=>smart()&&adaptiveTask(intent)
-    const backing=()=>smart()&&intent==='backing'
+    const backing=()=>intent==='backing'&&engine==='mureka'
     const usesMureka=()=>engine==='mureka'&&mode!=='separate'
     const lyriaLyrics=()=>intent==='lyrics'&&!usesMureka()
     const adding=()=>!usesMureka()&&(mode==='stem'||mode==='add-part')
     const singleStem=()=>adding()||!usesMureka()&&['isolate','remove','swap'].includes(mode)
-    const actionLabel=(linked=false)=>(smart()||lyriaHum()||lyriaLyrics())&&specialTask(intent)?smartTasks[intent][0]:
+    const actionLabel=(linked=false)=>(smart()||backing()||lyriaHum()||lyriaLyrics())&&specialTask(intent)?smartTasks[intent][0]:
         usesMureka()?murekaMode(mode)?.[1]??startCase(mode):lyriaAction(mode,linked)[0]
     const hasLyrics=()=>lyriaLyrics()||lyriaHum()||!d.instrumental&&(mode==='song-gen'||usesMureka()&&(mode!=='stem'||d.instrument==='Vocals'))
     const needsWords=()=>usesMureka()&&['arrange','extend'].includes(mode)&&!d.lyrics.trim()
@@ -246,11 +246,13 @@ export function createGeneration(service: StudioService, options: Options) {
     const subAction=get<HTMLSelectElement>('.fg-subaction')
     const syncModes=()=>{
         operation.replaceChildren(...musicSlots.map(([slot,title])=>{
-            const id=slotAction(slot,choice)
+            const route=musicMenuRoute(slot,choice)
             const text=choice==='mureka'&&slot==='extend'?'续写 · 仅尾部':
                 choice==='mureka'&&slot==='add-part'?'添加声部 · 独立轨':title
-            const item=new Option(id?text:text+' · 请切换至 '+(slot==='backing'?'FlowTU':slot==='remix'?'Mureka':'Lyria'),id??'disabled-'+slot)
-            item.disabled=!id
+            const suffix=route?.switchTo?' · 切换到 '+modelLabel(route.switchTo):route?.alias?' · 使用 '+route.alias:''
+            const item=new Option(text+suffix,route&&!suffix?route.action:'go-'+slot)
+            item.dataset.slot=slot
+            item.disabled=!route
             return item
         }))
     }
@@ -802,7 +804,7 @@ export function createGeneration(service: StudioService, options: Options) {
         get('.fg-header strong').textContent = name
         element.ariaLabel = name
         get('.fg-split').hidden = mode !== 'separate'
-        get('.fg-edit p').textContent = lyriaHum()?humHint:(smart()||lyriaLyrics())&&specialTask(intent)?smartTasks[intent][1]:mk?murekaMode(mode)![2]:actions[mode][1]
+        get('.fg-edit p').textContent = lyriaHum()?humHint:(smart()||backing()||lyriaLyrics())&&specialTask(intent)?smartTasks[intent][1]:mk?murekaMode(mode)![2]:actions[mode][1]
         get('.fg-instruments').hidden = backing()||!['stem','add-part','sample','isolate','remove','swap'].includes(mode)
         other.hidden = get('.fg-instruments').hidden || d.instrument !== 'Others'
         other.value = d.other
@@ -2182,7 +2184,7 @@ export function createGeneration(service: StudioService, options: Options) {
         invalidate()
         preference='auto'
         syncModes()
-        const common=['hum','lyrics'].includes(intent)&&choice!=='mureka'||['song-gen','separate','inspire','extend','stem'].includes(intent)
+        const common=intent==='backing'&&choice!=='lyria'||['hum','lyrics'].includes(intent)&&choice!=='mureka'||['song-gen','separate','inspire','extend','stem'].includes(intent)
         // Same-named services use different edits for "arrange" and "replace".
         const alias=({arrange:'hum',replace:'lyrics',edit:'remix'} as const)
         const next:StudioAction=common?intent:was==='mureka'&&intent==='replace'?'lyrics':was==='mureka'&&(smart()||intent==='arrange')&&Object.hasOwn(alias,intent)?
@@ -2192,7 +2194,7 @@ export function createGeneration(service: StudioService, options: Options) {
     }
     function open(next: StudioAction, load=true) {
         if (disposed||active||importing) return
-        if((!smart()&&specialTask(next)&&!(choice==='lyria'&&(next==='hum'||next==='lyrics')))||(choice==='mureka'&&!specialTask(next)&&!murekaMode(next))){
+        if((!smart()&&specialTask(next)&&!(choice==='mureka'&&next==='backing')&&!(choice==='lyria'&&(next==='hum'||next==='lyrics')))||(choice==='mureka'&&!specialTask(next)&&!murekaMode(next))){
             message('Mureka 暂不支持此操作，请在音乐工作台选择其他功能。')
             return
         }
@@ -2237,8 +2239,26 @@ export function createGeneration(service: StudioService, options: Options) {
         field.select()
     }
     operation.onchange=()=>{
-        if(operation.selectedOptions[0]?.disabled)return
-        open(operation.value==='add-part'&&!reference&&!hasAudioArea()?'stem':operation.value as StudioAction)
+        const slot=operation.selectedOptions[0]?.dataset.slot as StudioAction|undefined
+        if(!slot)return
+        const route=musicMenuRoute(slot,choice)
+        if(!route)return
+        const to=route.switchTo
+        if(to){
+            const provider=choice,original=project
+            syncSubAction(!!reference||hasAudioArea())
+            const title=musicSlots.find(([id])=>id===slot)![1]
+            confirmMusicSwitch(element,title,to,()=>{
+                if(disposed||project!==original||choice!==provider||active||importing||reading)return
+                options.chooseMusic?.(to)
+                musicChanged()
+                if(choice!==to)return
+                open(route.action)
+                element.dispatchEvent(new Event('change'))
+            })
+            return
+        }
+        open(route.action==='add-part'&&!reference&&!hasAudioArea()?'stem':route.action)
     }
     subAction.onchange=()=>open(subAction.value as StudioAction)
     for(const slot of all('[data-separator]'))slot.onclick=()=>{

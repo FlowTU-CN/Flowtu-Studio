@@ -193,7 +193,7 @@ export function createStudioAgent(service:StudioService,api:API){
         /^(?:请|帮我|请帮我)?(?:识别|分析|校准|匹配音色|按乐器拆分|打开|撤销|重做|保存工程|剪切|剪开|移动音轨|删除音轨)|转(?:成|为|换为)?\s*midi|提取旋律|to midi/i.test(text)
     const freeSong=(text:string)=>freeSongPrompt(text)&&!wantsMidiWrite(text)&&!isBarCommand(text)
     const creation=createCreationBar(element,controller.signal,{freeSong,
-        scoreLock:api.scoreLock,separation:api.separation,music:()=>models.music,
+        scoreLock:api.scoreLock,separation:api.separation,music:()=>models.music,chooseMusic:models.chooseMusic,
         ready:()=>dismissMenus(),effects:api.effects,history:api.history,clearDraft:models.clearDraft,
         details:kind=>{
             if(kind==='hum'&&creation.lyriaHum)models.preferForDraft('lyria')
@@ -355,7 +355,7 @@ export function createStudioAgent(service:StudioService,api:API){
         const selected=models.music
         const lyriaHum=kind==='hum'&&selected==='lyria'
         let melodyReview='',redrawResult=''
-        if(selected==='flowtu'||lyriaHum||kind==='lyrics'&&selected==='lyria'){
+        if(selected==='flowtu'||lyriaHum||kind==='lyrics'&&selected==='lyria'||kind==='backing'&&selected==='mureka'){
             const source=specialTask(kind)?onAudio(p,area):hasMaterial
             if(lyriaHum?lyriaHumForm(source,text):smartForm(kind,source)){
                 // A missing source opens the same operation with an upload slot.
@@ -451,7 +451,7 @@ export function createStudioAgent(service:StudioService,api:API){
                 return createAudio(p,'song-gen',text)
             }
             const intent=barIntent(text,occupied)
-            if(intent&&(models.music==='flowtu'||models.music==='lyria'&&intent==='lyrics'))
+            if(intent&&(models.music==='flowtu'||models.music==='lyria'&&intent==='lyrics'||models.music==='mureka'&&intent==='backing'))
                 return createAudio(p,intent,text)
             if(isHummingPrompt(text)&&!requestsVocalPart(text)&&!/分析|识别|提取|分离|分轨|拆轨|转写|如何|怎么|不要|不用|别|[?？]/i.test(text)){
                 if(models.music==='flowtu'&&named==='mureka')models.preferForDraft('mureka')
@@ -510,7 +510,7 @@ export function createStudioAgent(service:StudioService,api:API){
         const action=mureka&&kind==='edit'&&/歌词|lyrics/i.test(text)?'replace':
             mureka&&(kind==='arrange'||/\bremix\b/i.test(text))?'edit':
             kind??(mureka&&(!occupied||!parts.length)||!hasMaterial&&!parts.length?'song-gen':'stem')
-        if(mureka&&!murekaModes.includes(action))throw Error(unsupportedMureka)
+        if(mureka&&action!=='backing'&&!murekaModes.includes(action))throw Error(unsupportedMureka)
         if(models.needsChoice)throw Error('请先在音乐菜单选择可用的音乐模型。')
         models.preferForDraft(sound)
         creation.choose(action,action==='separate'?[]:parts.slice(0,1),action==='separate'?text:'')

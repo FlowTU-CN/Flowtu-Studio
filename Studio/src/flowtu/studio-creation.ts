@@ -154,7 +154,7 @@ export const musicSlots:readonly [StudioAction,string][]=[
 export function slotAction(id:StudioAction,provider:string):StudioAction|undefined{
     if(provider==='mureka'){
         const aliases:Partial<Record<StudioAction,StudioAction>>={
-            'song-gen':'song-gen',hum:'arrange',lyrics:'replace',remix:'edit',extend:'extend',
+            'song-gen':'song-gen',hum:'arrange',backing:'backing',lyrics:'replace',remix:'edit',extend:'extend',
             'add-part':'stem',inspire:'inspire',separate:'separate'
         }
         return aliases[id]
@@ -162,6 +162,39 @@ export function slotAction(id:StudioAction,provider:string):StudioAction|undefin
     if(provider!=='flowtu'&&(id==='backing'||id==='remix'||provider==='suno'&&(id==='hum'||id==='lyrics')))return
     return id
 }
+// Keep the actual API action separate from the visible slot. Mureka's
+// "arrange" UI mode is melody input. Its rearrangement is the existing Remix.
+export function musicMenuRoute(slot:StudioAction,provider:string){
+    const action=slotAction(slot,provider)
+    if(action)return {action}
+    if(provider==='mureka'&&slot==='arrange')return {action:'edit' as const,alias:'Remix'}
+    if(provider!=='lyria'&&provider!=='mureka')return
+    const target=provider==='lyria'?'mureka':'lyria'
+    const next=slotAction(slot,target)
+    return next?{action:next,switchTo:target as 'lyria'|'mureka'}:undefined
+}
+export const modelLabel=(id:'lyria'|'mureka')=>id==='lyria'?'Lyria':'Mureka'
+
+// Explicit confirmation works inside an embedded Studio as well. Opening a
+// draft never submits audio or starts an additional paid step.
+export function confirmMusicSwitch(host:HTMLElement,title:string,to:'lyria'|'mureka',accept:()=>void){
+    const dialog=document.createElement('dialog')
+    dialog.className='ft-music-switch'
+    const name=modelLabel(to)
+    dialog.ariaLabel='切换音乐模型'
+    dialog.innerHTML='<strong></strong><p></p><div><button type="button" autofocus>取消</button><button type="button"></button></div>'
+    dialog.querySelector('strong')!.textContent='切换到 '+name+' 使用「'+title+'」？'
+    dialog.querySelector('p')!.textContent='切换后只打开创作设置，不会提交生成。已上传的参考文件需要重新选择。点击创建后将按目标模型计费。'
+    const [cancel,ok]=dialog.querySelectorAll('button')
+    ok.textContent='切换到 '+name
+    cancel.onclick=()=>dialog.close()
+    ok.onclick=()=>{dialog.close();accept()}
+    dialog.onclose=()=>dialog.remove()
+    dialog.onkeydown=e=>e.stopPropagation()
+    ;(host.closest('.ft-simple')??document.body).append(dialog)
+    dialog.showModal()
+}
+
 export const partActions=(id:CreationMode,provider:string):readonly [StudioAction,string][]=>{
     if(provider==='mureka')return []
     if(id==='add-part'||id==='stem')return [

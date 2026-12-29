@@ -169,8 +169,16 @@
 .ft-ola[data-planner="auto"] .fa-remote {display:none}
 
 .ft-agent .fa-picker[data-list=modes] [data-kind=swap]{grid-column:auto}
-.ft-agent .fa-picker button[data-reason]{opacity:.57;cursor:not-allowed;gap:5px}
-.ft-agent .fa-picker [data-reason]::after{content:attr(data-reason);margin-left:auto;font:10px system-ui;color:#d4c7b5}
+.ft-agent .fa-picker button[data-reason]{gap:5px}
+.ft-agent .fa-picker [data-reason]::after{content:attr(data-reason);margin-left:auto;font:10px system-ui;color:#ffc68f;white-space:nowrap}
 .ft-agent .fa-picker button[data-subaction]{border:1px solid #ffffff24;font-size:12px;gap:5px;padding:0 7px}
 .ft-agent .fa-picker button[data-subaction=remove]{grid-column:1/-1}
 @media(min-width:700px){.ft-agent .fa-picker[data-list=modes]{width:min(390px,100%)}}
+
+.ft-simple dialog.ft-music-switch{width:min(360px,90vw);padding:21px;border:1px solid #514940;border-radius:14px;background:#252424;color:#fafafa;font:14px/1.5 system-ui;box-shadow:0 16px 70px #0009}
+.ft-simple dialog.ft-music-switch::backdrop{background:#0007}
+.ft-simple .ft-music-switch strong{font-size:16px}
+.ft-simple .ft-music-switch p{margin:10px 0 20px;color:#cfcdcb;font-size:13px}
+.ft-simple .ft-music-switch div{display:flex;justify-content:flex-end;gap:10px}
+.ft-simple .ft-music-switch button{padding:7px 14px;border:0;border-radius:7px;color:white;background:#404040;cursor:pointer}
+.ft-simple .ft-music-switch button:last-child{background:#ffb76a;color:#21190d}

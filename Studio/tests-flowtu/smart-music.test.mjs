@@ -11,6 +11,7 @@ test('An explicit task takes priority over source origin and voice guess',()=>{
     }
     for(const source of [selected,{...selected,voice:'vocals',version:'signed'},undefined])
         assert.deepEqual(musicRoute('hum','lyria',source),{engine:'lyria',mode:'arrange'})
+    assert.deepEqual(musicRoute('backing','mureka',selected),resolve('backing'))
     assert.deepEqual(musicRoute('lyrics','lyria',selected),{engine:'lyria',mode:'replace'})
     assert.deepEqual(resolve('lyrics',{version:'local'}),{engine:'lyria',mode:'replace'})
     assert.deepEqual(resolve('lyrics'),{engine:'mureka',mode:'replace'})

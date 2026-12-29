@@ -20,6 +20,7 @@ type Source={version?:string,voice?:VoiceCheck,audioOrigin?:AudioOrigin,blocked?
 export type Route={engine:Engine,mode:GenerationKind,inspect?:boolean}
 export function musicRoute(id:StudioAction,choice:ModeChoice,source?:Source,status?:{configured:boolean,mureka?:{configured:boolean}}):Route{
     // Studio transcribes locally and sends a piano sketch to the direct arrangement API.
+    if(id==='backing'&&choice==='mureka')return {engine:'mureka',mode:'stem'}
     if(id==='hum'&&choice==='lyria')return {engine:'lyria',mode:'arrange'}
     if(id==='lyrics'&&(choice==='lyria'||choice==='flowtu'&&source?.version))return {engine:'lyria',mode:'replace'}
     if(specialTask(id)){

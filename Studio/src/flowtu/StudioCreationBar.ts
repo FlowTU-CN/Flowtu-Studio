@@ -3,7 +3,7 @@ import {smartTasks,specialTask,type StudioAction} from './smart-music'
 import {freeSongPrompt} from './FreeSong'
 import {genIcon} from './generation-styles'
 import {glyph} from './WorkbenchShell'
-import {musicSlots,slotAction,partActions,creationNotice,creationParts,isAudioMode,modeForPart,needsReference,partName,murekaModes,murekaParts,murekaForm,workbenchEntry,originalSongNotice,
+import {musicSlots,musicMenuRoute,modelLabel,confirmMusicSwitch,partActions,creationNotice,creationParts,isAudioMode,modeForPart,needsReference,partName,murekaModes,murekaParts,murekaForm,workbenchEntry,originalSongNotice,
     barIntent,smartForm,smartNotice,namedMusic,lyriaHumIntent,lyriaHumForm,lyriaHumTip,lyriaHumCost,type CreationMode,type SeparationOptions} from './studio-creation'
 
 const modes:Record<CreationMode,[string,Parameters<typeof glyph>[0],string]>={
@@ -49,6 +49,7 @@ type Options={
     producer?:()=>boolean
     freeSong?:(text:string)=>boolean
     music:()=>string
+    chooseMusic:(id:'mureka'|'lyria')=>void
     ready:()=>void
     clearDraft?:()=>void
     details:(kind:StudioAction)=>void
@@ -70,7 +71,8 @@ export function createCreationBar(host:HTMLElement,signal:AbortSignal,api:Option
         if(hum)return 'hum'
         if(mode!=='auto')return
         if(!ranged&&api.music()!=='suno'&&(api.freeSong??freeSongPrompt)(input.value))return 'song-gen'
-        return smart()?barIntent(input.value,audio):undefined
+        const action=barIntent(input.value,audio)
+        return smart()||mureka()&&action==='backing'?action:undefined
     }
     const messages=(id:CreationMode)=>mureka()?murekaLabels[id]??modes[id]:modes[id]
     const partAction=(id:CreationMode)=>!mureka()&&api.music()!=='suno'&&
@@ -118,7 +120,7 @@ export function createCreationBar(host:HTMLElement,signal:AbortSignal,api:Option
         instrument.hidden=isAudioMode(mode)&&specialTask(mode)||mureka()&&mode!=='separate'&&!murekaParts(mode).length
         music.hidden=mode==='midi'||mode==='separate'||api.music()==='suno'&&needsReference(mode)
         const hasSource=audio||occupied&&isAudioMode(task)&&!specialTask(task)
-        const advance=mode==='lyrics'||(hum?lyriaHumForm(audio,input.value):mureka()&&murekaForm(mode)||smart()&&smartForm(task,hasSource))
+        const advance=mode==='lyrics'||(hum?lyriaHumForm(audio,input.value):mureka()&&murekaForm(mode)||(smart()||mureka()&&task==='backing')&&smartForm(task,hasSource))
         const send=get<HTMLButtonElement>('.fa-send')
         if(!locked&&(send.dataset.advance!==String(advance)||send.dataset.studioTip!==tip?.[1])){
             send.dataset.advance=String(advance)
@@ -131,7 +133,7 @@ export function createCreationBar(host:HTMLElement,signal:AbortSignal,api:Option
             tip?'':
             task==='song-gen'&&!ranged&&api.music()!=='suno'?originalSongNotice(mode==='auto'?namedMusic(input.value)??api.music():api.music()):
             api.producer?.()&&mode==='auto'&&input.value.trim()?'GPT · 按需发送选区与工程试听片段，生成与复听可能计费':
-            (smart()?smartNotice(task,hasSource,input.value):undefined)??(
+            (smart()||mureka()&&task==='backing'?smartNotice(task,hasSource,input.value):undefined)??(
                 mode==='inspire'&&!occupied?'请先选择音频。':
                 mode==='stem'&&mureka()&&!occupied?'Mureka · 仅发送文字与音乐参数 · 可能产生费用':
                 creationNotice(mode,api.music()==='suno',review.checked,split,parts.length,mureka())))
@@ -181,13 +183,24 @@ export function createCreationBar(host:HTMLElement,signal:AbortSignal,api:Option
         if(list==='modes'){
             const slots:readonly [CreationMode,string][]=[['auto','自动'],['midi','MIDI'],...musicSlots]
             for(const [slot,title] of slots){
-                const selected=isAudioMode(slot)?slotAction(slot,api.music()):slot
-                const id=selected??slot, family=partActions(id,api.music())
-                const checked=!!selected&&(mode===id||family.some(([item])=>item===mode))
+                const provider=api.music()
+                const route=isAudioMode(slot)?musicMenuRoute(slot,provider):{action:slot,switchTo:undefined,alias:undefined}
+                const id=route?.action??slot,family=partActions(id,provider)
+                const checked=!!route&&!route.switchTo&&!route.alias&&(mode===id||family.some(([item])=>item===mode))
                 const display=slot==='add-part'?(mureka()?'添加声部 · 独立轨':occupied?title:'生成单声部'):
                     slot==='extend'&&mureka()?'续写 · 仅尾部':title
                 const b=button(display,glyph(modes[slot][1]),()=>{
-                    if(!selected)return
+                    if(!route||locked||signal.aborted||api.music()!==provider)return
+                    const to=route.switchTo
+                    if(to){
+                        close()
+                        confirmMusicSwitch(host,title,to,()=>{
+                            if(signal.aborted||locked||api.music()!==provider)return
+                            api.chooseMusic(to)
+                            if(api.music()===to){choose(id);input.focus()}
+                        })
+                        return
+                    }
                     const next=slot==='add-part'&&!occupied?'stem':id
                     const keep=mode===next||next!=='auto'&&mode!=='separate'&&next!=='separate'&&
                         (['Instrumental','Song'].includes(parts[0])===(next==='song-gen'))
@@ -196,11 +209,10 @@ export function createCreationBar(host:HTMLElement,signal:AbortSignal,api:Option
                     else input.focus()
                 },checked)
                 b.dataset.slot=slot
-                if(!selected){
-                    b.disabled=true
-                    b.dataset.reason=slot==='backing'?'FlowTU':slot==='remix'?'Mureka':'Lyria'
-                    b.title='当前模型不支持，请切换至 '+b.dataset.reason
-                    b.ariaLabel=title+' · '+b.title
+                if(!route){b.disabled=true;continue}
+                if(route.switchTo||route.alias){
+                    b.dataset.reason=route.switchTo?'切换 '+modelLabel(route.switchTo):'使用 '+route.alias
+                    b.title=b.ariaLabel=title+' · '+b.dataset.reason
                     continue
                 }
                 b.dataset.kind=id

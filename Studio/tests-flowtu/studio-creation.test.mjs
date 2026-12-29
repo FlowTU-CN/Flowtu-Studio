@@ -5,7 +5,7 @@ import {registerHooks} from 'node:module'
 import {actions,editHasTail,detectLyriaAction,requestsVocalPart,requestedParts,requestedSplitParts} from '../src/flowtu/lyria-actions.ts'
 import {instruments,genIcon} from '../src/flowtu/generation-styles.ts'
 import {
-    musicSlots,slotAction,partActions,barIntent,namedMusic,smartForm,smartNotice,checkSeparation,creationNotice,creationParts,creationPrompt,modeForPart,needsReference,partName,lyriaHumIntent
+    musicSlots,musicMenuRoute,slotAction,partActions,barIntent,namedMusic,smartForm,smartNotice,checkSeparation,creationNotice,creationParts,creationPrompt,modeForPart,needsReference,partName,lyriaHumIntent
 } from '../src/flowtu/studio-creation.ts'
 
 test('Bottom controls preserve the chosen action, part and original instruction',()=>{
@@ -140,8 +140,11 @@ test('Creation and instrument popovers cover all actions, preserve part IDs and 
     root('mode').click()
     assert.deepEqual(menu.items.map(b=>b.dataset.slot).filter(Boolean),['auto','midi',...musicSlots.map(([id])=>id)])
     assert.ok(action('sound-effects'))
-    assert.ok(menu.items.find(b=>b.dataset.slot==='remix').disabled)
-    assert.ok(menu.items.find(b=>b.dataset.slot==='backing').disabled)
+    for(const name of ['remix','backing']){
+        const option=menu.items.find(b=>b.dataset.slot===name)
+        assert.ok(!option.disabled)
+        assert.equal(option.dataset.reason,'切换 Mureka')
+    }
     action('replace').click()
     assert.equal(menu.hidden,true)
     assert.equal(root('lock input').checked,true)
@@ -238,12 +241,21 @@ test('Mureka uses its own actions and lets the independent stem picker resolve s
     const menu=root('picker')
     root('mode').click()
     assert.deepEqual(menu.items.map(b=>b.dataset.kind).filter(Boolean),
-        ['auto','midi','song-gen','arrange','extend','replace','stem','separate','inspire','edit','sound-effects'])
+        ['auto','midi','song-gen','arrange','backing','extend','replace','stem','separate','inspire','edit','sound-effects'])
     assert.deepEqual(menu.items.map(b=>b.dataset.slot).filter(Boolean),['auto','midi',...musicSlots.map(([id])=>id)])
     const action=id=>menu.items.find(item=>item.dataset.kind===id)
     assert.equal(action('arrange').querySelector('span').textContent,'哼唱成歌')
     assert.equal(action('replace').querySelector('span').textContent,'局部改词')
     assert.equal(action('edit').querySelector('span').textContent,'Remix')
+    action('backing').click()
+    assert.equal(root('part').hidden,true)
+    assert.equal(root('send').querySelector('span').textContent,'下一步')
+    bar.target(true,true,true)
+    assert.match(root('cost').querySelector('span').textContent,/人声配伴奏.*Mureka/)
+    root('mode').click()
+    menu.items.find(b=>b.dataset.slot==='arrange').click()
+    assert.equal(bar.mode,'edit')
+    root('mode').click()
     action('arrange').click()
     assert.equal(root('send').querySelector('span').textContent,'下一步')
     assert.equal(root('part').hidden,true)
@@ -635,4 +647,20 @@ test('Lengthening a song routes to extend and only whole-source free edits grow 
     assert.equal(editHasTail('edit',117.48,40.248,10,40.248),false)
     assert.equal(editHasTail('replace',117.48,40.248,0,40.248),false)
     assert.equal(editHasTail('edit',40.25,40.248,0,40.248),false)
+})
+
+test('All fixed slots resolve to the original action or an explicit provider change',()=>{
+    for(const provider of ['mureka','flowtu','lyria']){
+        for(const [slot] of musicSlots){
+            const route=musicMenuRoute(slot,provider)
+            assert.ok(route,provider+' '+slot)
+            if(route.switchTo)assert.equal(slotAction(slot,route.switchTo),route.action)
+        }
+    }
+    assert.deepEqual(musicMenuRoute('backing','mureka'),{action:'backing'})
+    assert.deepEqual(musicMenuRoute('arrange','mureka'),{action:'edit',alias:'Remix'})
+    assert.deepEqual(musicMenuRoute('replace','mureka'),{action:'replace',switchTo:'lyria'})
+    assert.deepEqual(musicMenuRoute('lyrics','mureka'),{action:'replace'})
+    assert.deepEqual(musicMenuRoute('remix','lyria'),{action:'edit',switchTo:'mureka'})
+    assert.deepEqual(musicMenuRoute('backing','lyria'),{action:'backing',switchTo:'mureka'})
 })

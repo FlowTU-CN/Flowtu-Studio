@@ -60,7 +60,7 @@ test('Workbench and direct composer submit free songs in existing projects, clea
     const requests=[],imports=[],analysis=[],pending=[]
     let music='lyria',configured=true,area={start:0,end:0}
     const globals={
-        document:{createElement:()=>new Element()},Option:class{},Audio:Element,
+        document:{createElement:()=>new Element()},Option:class extends Element{constructor(text,value){super();this.text=text;this.value=value??text}},Audio:Element,
         window:globalThis,IntersectionObserver:class{disconnect(){}},
         fetch:async(path,options)=>{
             if(path==='/api/e/me/studio/music/status')return Response.json({configured,provider:'Lyria',capabilities:['song-gen'],
@@ -90,6 +90,10 @@ test('Workbench and direct composer submit free songs in existing projects, clea
     t.after(()=>panel.dispose())
     const setArea=s=>panel.refresh(area=s,true)
     const get=s=>panel.element.querySelector(s)
+    const menu=get('.fg-edit select')
+    assert.equal(menu.options.length,14)
+    assert.equal(menu.options.find(o=>o.dataset.slot==='backing').value,'go-backing')
+    assert.equal(menu.options.find(o=>o.dataset.slot==='replace').value,'replace')
     const length=get('.fg-length input')
     const press=dataset=>panel.element.onclick({target:{closest:()=>({dataset})}})
     const submit=()=>panel.prepareAction('song-gen','Indie pop, 8 bars of piano, drums after 12 seconds\nLyrics: 10 seconds to midnight',undefined,[],

@@ -590,7 +590,7 @@ export function installSimpleStudio(service:StudioService,api:API){
             return
         }
         if(auxiliary.includes(action)||generative.includes(action)){
-            if(music==='mureka'&&generative.includes(action)&&!murekaModes.includes(action as GenerationKind)){
+            if(music==='mureka'&&action!=='backing'&&generative.includes(action)&&!murekaModes.includes(action as GenerationKind)){
                 tell('此操作仅支持 Lyria，请在音乐工作台切换。');return
             }
             const shown=anchor?.closest('.wb-rail')?anchor.getAttribute('aria-pressed')==='true':active===action
