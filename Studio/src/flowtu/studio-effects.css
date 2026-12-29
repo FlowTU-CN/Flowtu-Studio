@@ -1,5 +1,6 @@
 .ft-simple dialog.ft-sfx{
-    box-sizing:border-box; width:min(680px,94vw); max-height:88vh; margin:auto; color:#e9edf6;
+    position:fixed;inset:0;transform:none;translate:none;margin:auto;height:fit-content;
+    box-sizing:border-box;width:min(680px,94vw);max-height:88vh;max-height:88dvh;color:#e9edf6;
     background:#191b21; border:1px solid #3a3e49; border-radius:15px; padding:0;
     box-shadow:0 20px 80px #0009; font:13px/1.5 system-ui,sans-serif; color-scheme:dark;
 }
@@ -9,14 +10,16 @@
 .ft-sfx header,.ft-sfx footer,.ft-sfx nav,.ft-sfx article>div,.ft-sfx article label,.ft-sfx .sx-results article{
     display:flex;align-items:center;gap:9px
 }
-.ft-sfx header,.ft-sfx footer{padding:14px 20px;flex-wrap:wrap;background:#20232b}
+.ft-sfx header,.ft-sfx footer{flex:none;padding:14px 20px;flex-wrap:wrap;background:#20232b}
 .ft-sfx header strong{font-size:17px}
 .ft-sfx header small{color:#94dfc6;font-weight:650;margin-right:auto}
-.ft-sfx section,.ft-sfx .sx-results{padding:16px 20px;overflow:auto;min-height:90px}
+.ft-sfx section,.ft-sfx .sx-results{padding:16px 20px;overflow:auto;min-height:0;overscroll-behavior:contain}
 .ft-sfx nav,.ft-sfx article>div,.ft-sfx .sx-results article{flex-wrap:wrap}
 .ft-sfx button{font:inherit;color:#d4d9e4;background:#303540;border:0;border-radius:7px;cursor:pointer;padding:6px 11px;white-space:nowrap}
 .ft-sfx button:hover:not(:disabled){filter:brightness(1.2)}
 .ft-sfx button[aria-pressed=true]{background:#2c4743;color:#9af2d8}
+.ft-sfx button[data-close]{width:34px;height:34px;padding:0;font-size:21px;line-height:1}
+.ft-sfx button[data-dismiss]{padding:9px 16px}
 .ft-sfx button[data-go]{background:#85ebcc;color:#102a23;font-weight:650;padding:9px 16px}
 .ft-sfx button:disabled{opacity:.48;cursor:default}
 .ft-sfx .sx-info,.ft-sfx footer span,.ft-sfx label{color:#b0b9ca;font-size:12px}
@@ -29,6 +32,11 @@
 .ft-sfx input[type=checkbox]{accent-color:#85ebcc;width:15px;height:15px}
 .ft-sfx input:focus,.ft-sfx textarea:focus,.ft-sfx button:focus-visible{outline:1px solid #85ebcc}
 .ft-sfx audio{width:100%;height:34px}
+@media(max-width:500px),(max-height:480px){
+    .ft-sfx header,.ft-sfx footer,.ft-sfx section,.ft-sfx .sx-results{padding:9px 12px}
+    .ft-sfx footer{justify-content:flex-end}
+    .ft-sfx footer span{flex-basis:100%}
+}
 
 /* 进度严格裁剪到事件区间，邻接的音效和原音频不随之闪动。 */
 .ft-simple .ft-st-lane :is(.ft-sfx-pulse,.ft-sfx-retry){

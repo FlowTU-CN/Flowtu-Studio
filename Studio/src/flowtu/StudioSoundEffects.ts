@@ -41,11 +41,11 @@ export function installSoundEffects(service:StudioService,root:HTMLElement,api:O
     const dialog=document.createElement('dialog')
     dialog.className='ft-sfx'
     dialog.setAttribute('data-no-i18n','')
-    dialog.ariaLabel='SkyAudio 音效'
-    dialog.innerHTML=`<header><strong>音效</strong><small>SkyAudio</small><button data-history>音效记录</button><button data-close aria-label="关闭">×</button></header>
+    dialog.ariaLabel='SkyAudio 音效设置'
+    dialog.innerHTML=`<header><strong>音效设置</strong><small>SkyAudio</small><button data-history>音效记录</button><button type="button" data-close aria-label="关闭音效设置" title="关闭音效设置（Esc）">×</button></header>
     <section><nav></nav><p class="sx-info"></p><div class="sx-list"></div>
     <button data-add>＋ 添加事件</button><label class="sx-consent"><input type="checkbox">同意将本次所选音频发送给 Mureka SkyAudio 处理</label></section>
-    <div class="sx-results" hidden></div><footer><span role="status"></span><button data-go>生成音效</button></footer>`
+    <div class="sx-results" hidden></div><footer><span role="status"></span><button type="button" data-dismiss>关闭</button><button data-go>生成音效</button></footer>`
     root.append(dialog)
     const get=<T extends HTMLElement=HTMLElement>(s:string)=>dialog.querySelector<T>(s)!
     const list=get('.sx-list'),results=get('.sx-results'),message=get('footer span'),nav=get('nav')
@@ -65,7 +65,22 @@ export function installSoundEffects(service:StudioService,root:HTMLElement,api:O
     }
     signal.addEventListener('abort',()=>{unsubscribe();releaseAudio();dialog.remove()},{once:true})
     dialog.onclose=()=>{releaseAudio();if(!busy)unsubscribe()}
-    get('[data-close]').onclick=()=>dialog.close()
+    get('[data-close]').onclick=get('[data-dismiss]').onclick=()=>dialog.close()
+    // 遮罩点击的目标也是 dialog。只在按下、松开都在框外时关闭，避免拖选文字时误关。
+    function outside(e:MouseEvent){
+        if(e.target!==dialog)return false
+        const rect=dialog.getBoundingClientRect()
+        return e.clientX<rect.left||e.clientX>=rect.right||e.clientY<rect.top||e.clientY>=rect.bottom
+    }
+    let backdropDown=false
+    dialog.onpointerdown=e=>{backdropDown=e.isPrimary&&e.button===0&&outside(e)}
+    dialog.onpointercancel=()=>{backdropDown=false}
+    dialog.onclick=e=>{
+        if(backdropDown&&outside(e))dialog.close()
+        backdropDown=false
+    }
+    // 保留原生对话框的 Esc 行为，避免同时关闭下面的工作台面板。
+    dialog.onkeydown=e=>{if(e.key==='Escape')e.stopPropagation()}
     const current=()=>!signal.aborted&&api.canEdit()&&service.hasProfile&&service.project===project&&
         session===portalSession()&&(!video||film===api.picture())
     const usingAudio=()=>mode==='base_audio'||mode==='reference_audio'
