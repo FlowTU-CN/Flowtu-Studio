@@ -4,6 +4,28 @@
 
 ## 调用入口
 
+在编曲窗口用选择工具单击音频块的波形，或从片段菜单选择“节奏校准台”，可打开当前片段的完整波形。标题栏仍可选中和移动片段，Shift + 单击波形只选中，拖动波形可框选。MIDI 片段沿用双击编辑。
+
+点“检测节奏”后，橙色标记表示主拍，灰白三角表示未对齐的输入拍点，薄荷绿竖线表示实际小节。双击波形新增小节线，拖动小节轨标记时与它对齐的拍点一同移动。点右下角“应用到工程”才会写入工程速度及拍号，关窗后可在工程中撤销。原有“校准速度”入口仍可使用 A/B 试听。
+
+### 平台测速接口
+
+官网的“检测节奏”和“校准速度”共用 [analysis-jobs.ts](../src/flowtu/analysis/analysis-jobs.ts)。选中音频块时，前端按片段完整范围渲染 44.1 kHz、16 位 PCM WAV。时间相对片段开头，单位为秒。请求前缀为 `/api/e/me/studio/`，成功响应从 `data` 里取值。
+
+| 请求 | 输入 | 输出和用途 |
+| --- | --- | --- |
+| GET `analysis-capabilities` | 当前登录会话 | 核实 `tempo`、`direct`、启用、免费及上传和时长上限 |
+| POST `analysis-audios` | `Content-Type: audio/wav`，请求体为 WAV 字节 | `audioKey`、`sha256`、`durationSeconds`、`expiresAt`。同一会话内校验过的相同音频可复用上传 |
+| POST `audio-analyses` | JSON，含 `audioKey`、`clientRequestId`（UUID）、`kind: "tempo"`、`mode: "direct"` | `analysisKey` 和任务状态 |
+| GET `audio-analyses/{analysisKey}` | 当前任务编号 | 等待 `status=succeeded`，从 `data.result` 读取完整结果 |
+| DELETE `audio-analyses/{analysisKey}` | 用户主动取消尚未完成的任务 | 取消该任务 |
+
+节拍点来自 `beats`，小节起点来自 `downbeats`，拍号来自 `meters`，速度来自 `tempos` 和 `bpm`。另有 `confidence`、`detector` 和 `warnings`。在校准台底部打开“原始 JSON”可核对 `result`。手动编辑、按拍号分组、局部倍速以及曲尾推算会影响实际网格。点击“应用到工程”时按编辑后的主拍写入速度轨。
+
+本地联调可在 Studio 的 `.env.local` 中将 `STUDIO_TEMPO_AUTH_FILE` 指向已有的测试环境登录配置文件，重启 Vite。开发服务只为这两个测速入口转发上述请求，目标固定为 `https://test0629.flowtu.cn`。登录信息留在服务端，前端仅取得本地临时会话编号。生产站使用网站自身的登录态。平台请求失败直接显示错误，校准台不自动改用浏览器估算或离线识别缓存。
+
+### 其他分析操作
+
 | 操作 | 使用的组件 | 结果 |
 | --- | --- | --- |
 | 单击 Chords | 本机 ChordFormer Full 和 OpenKeyScan 3，纯 MIDI 或无本机组件时使用浏览器内 StudioHarmony | 识别选区、片段、当前轨或完整工程，写入可编辑和弦轨。无有效和弦时不改动工程。 |

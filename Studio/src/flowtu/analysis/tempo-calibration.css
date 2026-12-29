@@ -1,5 +1,12 @@
 .ft-tempo-dialog { position:fixed; inset:0; margin:auto; width:min(560px,calc(100vw - 28px)); height:fit-content; max-height:min(88vh,760px); box-sizing:border-box; overflow:auto; padding:22px; border:1px solid #484849; border-radius:17px; background:#222223; color:#e6e9ee; box-shadow:0 16px 80px #08090c99; font:14px/1.5 system-ui,sans-serif; color-scheme:dark; }
 .ft-tempo-dialog[open] { transform:none; translate:none; }
+.ft-tempo-dialog.ft-grid-dialog {width:min(1530px,96vw);max-height:96dvh;padding:12px 16px}
+.ft-grid-dialog h2 {margin:0;font-size:18px}
+.ft-grid-dialog .ft-stages:empty {display:none}
+.ft-grid-dialog .ft-clip-grid > [hidden] {display:none}
+.ft-grid-dialog .ft-clip-grid iframe {width:100%;height:clamp(260px,75dvh,880px);border:1px solid #3f4544;display:block}
+.ft-grid-dialog .ft-clip-grid footer {justify-content:flex-end;padding-top:8px;gap:12px}
+.ft-grid-dialog .ft-clip-grid output {margin-right:auto}
 .ft-tempo-dialog::backdrop { background:#05050590; }
 .ft-tempo-dialog [hidden] { display:none!important; }
 .ft-tempo-dialog h2 { margin:0; font:600 18px/1.3 system-ui,sans-serif; }

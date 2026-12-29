@@ -283,6 +283,14 @@ assert.equal(hasTempoLane(p),false)
 const jittered={...beat,beats:beat.beats.map((s,i)=>s+.01+(i%2)*.004),
     downbeats:beat.downbeats.map(s=>s+.01),meters:[{...beat.meters[0],time:.01}]}
 const aligned=curve(p,jittered,7680,23040,10,0)
+// The waveform editor retains small hand-edited deviations and each beat's
+// written duration. Check the resulting project clock as well as undo.
+const userGrid={...beat,exactGrid:true,beats:beat.beats.map((s,i)=>s+(i%4===2?.012:0)),beatLengths:beat.beats.map(()=>1)}
+const manualPlan=await prepareCalibration({project:p,service,regions,anchor:0,end:19200,audio,analysis:userGrid,mode:'follow',signal:new AbortController().signal})
+await applyCalibration(manualPlan,()=>{})
+userGrid.beats.forEach((s,i)=>assert.ok(Math.abs(p.tempoMap.ppqnToSeconds(i*960)-s)<.001))
+p.editing.undo()
+assert.equal(p.tempoMap.getTempoAt(0),120)
 assert.deepEqual(aligned.tempos,[{tick:7680,value:96}])
 assert.equal(aligned.endTick,23040)
 assert.equal(aligned.sourceToTick(5),15360)

@@ -20,6 +20,7 @@ import type {BeginGeneration} from './GenerationPulse'
 import {labels,mountTempoCalibration,requestAnalysis} from './analysis/runtime.js'
 
 const actions=new Map([
+    ['edit-tempo-grid','音频节奏校准'],
     ['analyze-chords','分析和声'],['analyze-all-chords','分析全曲和声'],['calibrate-tempo','校准速度'],
     ['split-instruments','按乐器拆分'],['dettato','音频转多乐器 MIDI'],['match-instruments','自动匹配音色']
 ])
@@ -142,7 +143,7 @@ export function createStudioAnalysis(service:StudioService,options:Options){
         if(closeCurrent||!lastReport||!hasReport())return
         closeCurrent=showHarmonyReport(lastReport.report,()=>{closeCurrent=undefined})
     }
-    function run(action:string,sel=options.selection()){
+    function run(action:string,sel=options.selection(),clipOffset=0){
         const title=actions.get(action)
         if(!title)return false
         const chords=action.endsWith('chords')
@@ -165,6 +166,7 @@ export function createStudioAnalysis(service:StudioService,options:Options){
         }
         const dialog=document.createElement('dialog')
         dialog.className='ft-tempo-dialog'
+        if(action==='edit-tempo-grid')dialog.classList.add('ft-grid-dialog')
         if(chords)dialog.classList.add('ft-harmony-dialog')
         dialog.setAttribute('aria-label',title)
         dialog.innerHTML='<header><h2></h2><button type="button" aria-label="关闭" title="关闭">×</button></header><p class="ft-stages" role="status"></p><div class="ft-analysis-content"></div><div class="ft-analysis-choices"></div>'
@@ -306,7 +308,7 @@ export function createStudioAnalysis(service:StudioService,options:Options){
             const input=source(p,action==='analyze-all-chords'?{start:0,end:0}:sel,!chords)
             const {rows,start,end,area}=input
             if(action==='dettato'&&!hasAnalysisHost())throw Error('此功能需要本机 Studio 分析引擎。请在安装了分析组件的电脑上打开本机版本。')
-            if(action==='calibrate-tempo'){
+            if(action==='calibrate-tempo'||action==='edit-tempo-grid'){
                 const regions=rows[0].clips.flatMap(c=>c.region instanceof AudioRegionBoxAdapter?[c.region]:[])
                 // A short melodic stem often stresses offbeats. Match only drums covering
                 // the same span. They aid detection, never get stretched or added to playback.
@@ -318,6 +320,7 @@ export function createStudioAnalysis(service:StudioService,options:Options){
                     r.clips.some(c=>c.end>=right-.02&&c.start<right&&!c.region.mute)):undefined
                 stage.before(Object.assign(document.createElement('p'),{className:'ft-tempo-source',textContent:rows[0].label+' · '+regions.length+' 个完整片段'}))
                 await mountTempoCalibration(service,{region:sel.clipId?regions[0]:undefined,regions},panel,{
+                    editor:action==='edit-tempo-grid'?{name:regions[0]?.box.label.getValue() || rows[0].label,offset:clipOffset}:undefined,
                     guide:guide?.clips.filter(c=>c.start<right&&c.end>left&&!c.region.mute).map(c=>c.id),
                     nativeHost:hasAnalysisHost(),onApplied:options.onTempoApplied,
                     onDispose:fn=>cleanup.push(fn),onHide:fn=>cleanup.unshift(fn),canEdit:()=>canEdit()&&!changed,trace,lock:v=>{locked=v;button.disabled=v}

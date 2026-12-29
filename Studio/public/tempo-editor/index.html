@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN" data-studio-clip>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#111416">
+  <title>节奏校准台</title>
+  <link rel="stylesheet" href="./lab.css">
+  <script defer src="./grid.js"></script>
+  <script defer src="./lab.js"></script>
+<script defer src="./studio-clip.js"></script></head>
+<body>
+  <header class="topbar">
+    <div class="brand"><svg viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#bbeb90"/><path d="M8 19v-4m4 9V10m5 17V7m5 16V11m4 8v-5" fill="none" stroke="#172014" stroke-width="2.4" stroke-linecap="round"/></svg><h1>节奏校准台</h1></div>
+    <div class="filetools"><label class="selectwrap"><span data-icon="folder"></span><select id="library" aria-label="选择曲库音频"><option value="">本地曲库</option></select></label><button id="import"><span data-icon="import"></span>导入音频</button><input id="file" type="file" accept=".wav,.mp3,.m4a,.flac,.aac,.ogg,.opus,.aif,.aiff" hidden></div>
+  </header>
+  <main>
+    <section class="songhead">
+      <div class="songtitle"><div id="songName">选择音频</div><div id="songMeta" class="muted">本地曲库</div></div>
+      <div class="metrics"><div><span>模型速度</span><strong id="bpmTop">—</strong><small> BPM</small></div><div><span id="meterLabel">当前拍号</span><strong id="meterTop">—</strong></div><div><span>音频时长</span><strong id="durationTop">—</strong></div></div>
+      <div class="analyzearea"><button class="primary" id="detect" disabled><span data-icon="analyze"></span><span id="detectLabel">检测节奏</span></button><span id="state" role="status">准备中</span></div>
+    </section>
+    <div class="workspace">
+      <section class="editor" aria-label="轨道编辑器">
+        <div class="transport">
+          <div class="controls"><button class="iconbtn" id="home" title="回到开头" aria-label="回到开头"><span data-icon="home"></span></button><button class="playbtn" id="play" title="播放 / 暂停（空格）" aria-label="播放"><span data-icon="play"></span></button><span class="clock" id="clock">00:00.000</span></div>
+          <div class="options">
+            <select id="trackOrder" aria-label="轨道布局" title="切换轨道顺序，保留当前网格">
+              <option value="bottom">音频在下</option><option value="top">音频在上</option>
+            </select>
+            <select id="clickMode" title="节拍器试听来源" aria-label="节拍器试听来源"><option value="grid" selected>试听实际网格</option><option value="off">节拍器 · 关</option><option value="bars">试听小节线</option><option value="beats">试听节拍点</option><option value="tempos">试听速度轨</option></select><button id="snap" title="拖动或新增时吸附至最近节拍" aria-pressed="false"><span data-icon="snap"></span>吸附</button>
+          </div>
+        </div>
+        <div class="gridtools"><label>网格计时 <select id="gridMode"><option value="anchors">跟随小节与实拍</option><option value="tempo">按速度推演</option></select></label><label>小节轨 <select id="barView"><option value="score">实际小节</option><option value="anchors">小节标记</option></select></label><label>网格节拍器 <select id="gridDensity"><option value="main">只听主拍</option><option value="all">含拍内细分</option></select></label><output id="scorePosition" title="播放头的记谱位置">—</output></div>
+        <div id="trackMenu" role="group" aria-label="轨道显示">
+          <div id="trackChoices"></div>
+          <div class="trackPresets">
+            <button type="button" id="audioOnly">仅音频</button>
+            <button type="button" id="showAllTracks">全部展开</button>
+          </div>
+        </div>
+        <div id="rulerGrid" class="rulergrid"><div class="laneLabel rulerlabel">时间轴 <small>分:秒</small></div><canvas id="ruler" aria-label="时间标尺，点击跳转"></canvas></div>
+        <div id="tracks">
+          <section id="audioWindow" aria-label="音频波形与整曲识别">
+            <div id="audioMix">
+              <button type="button" id="audioMute" aria-label="原曲静音" aria-pressed="false"><span id="speakerIcon"></span><span id="volumeReadout"></span></button>
+              <input id="audioVolume" type="range" min="0" max="100" step="1" value="55" aria-label="原曲音量" title="原曲音量">
+            </div>
+            <form id="selectionTools" hidden aria-label="选区网格倍率">
+              <strong>选区</strong>
+              <label><input id="selectionStart" aria-label="选区起点（秒）" type="number" min="0" step="any" required></label>
+              <span>–</span>
+              <label><input id="selectionEnd" aria-label="选区终点（秒）" type="number" min="0" step="any" required></label>
+              <span>秒</span>
+              <button type="button" id="selectBars" title="向外扩展到完整小节">整小节</button>
+              <button type="button" data-scale="0.5" aria-label="选区网格减半">½×</button>
+              <button type="button" data-scale="2" aria-label="选区网格加倍">2×</button>
+              <input id="selectionFactor" type="text" placeholder="自定倍率" aria-label="选区自定义倍率" maxlength="32" autocomplete="off" title="输入小数或分数，如 1.5、3/2、2/3">
+              <button type="submit" id="applyScale">应用</button>
+              <button type="button" id="resetScale" title="只移除选区内的倍率">恢复选区</button>
+              <button type="button" id="clearSelection" aria-label="取消选区" title="取消选区（Esc），保留已应用的倍率">×</button>
+            </form>
+            <div id="waveTools">
+              <select id="gridPlacement" aria-label="实际网格位置" title="实际网格位置">
+                <option value="overlay">网格叠在波形上</option>
+                <option value="below">网格独立在下</option>
+              </select>
+              <select id="gridStyle" aria-label="网格线样式" title="切换实际网格轨、波形拍线和各轨时间辅助线的线型。波形上的实际小节始终用薄荷绿实线。">
+                <option value="solid">实线网格</option>
+                <option value="dashed">虚线网格</option>
+              </select>
+              <div role="group" aria-label="波形标记显示">
+                <button type="button" id="showWaveBeats" aria-pressed="true" title="橙色标签已对齐主拍，灰白三角为未对齐的拍点。两种都可以拖动。"><i></i>节拍标签</button>
+                <button type="button" id="showWaveBars" aria-pressed="true" title="实线标出实际网格每个小节的第一拍"><i></i>实际小节</button>
+                <button type="button" id="showWaveUnused" aria-pressed="false" title="虚线标出未成为实际小节线的标记"><i></i>未采用</button>
+              </div>
+              <span id="dragHint">双击波形添加小节线 · 拖选调整倍率</span>
+              <button id="dropAudio" type="button" title="拖入音频或点击选择文件，最长 15 分钟"><span data-icon="import"></span><strong>拖入音频，识别整曲</strong></button>
+            </div>
+          </section>
+        </div>
+        <div class="overviewrow"><div class="laneLabel overviewlabel">全曲导航</div><canvas id="overview" title="点击或拖动以移动视窗，双击定位播放头" aria-label="整曲波形导航"></canvas></div>
+        <div class="viewtools"><span id="rangeText" class="mono">—</span><div><button class="iconbtn" id="zoomOut" title="缩小" aria-label="缩小"><span data-icon="minus"></span></button><button class="iconbtn" id="zoomIn" title="放大" aria-label="放大"><span data-icon="plus"></span></button><button id="fit" title="显示完整音频">整曲</button></div></div>
+      </section>
+      <aside class="inspector">
+        <h2>标记检查器</h2>
+        <div class="tabs" aria-label="对照版本"><button id="editedTab" aria-pressed="true">编辑版本</button><button id="rawTab" aria-pressed="false">模型原始</button></div>
+        <a id="otherEdit" hidden></a>
+        <div id="markerPanel"></div>
+        <div class="history"><button id="undo" title="撤销（Ctrl+Z）"><span data-icon="undo"></span>撤销</button><button id="redo" title="重做（Ctrl+Shift+Z）"><span data-icon="redo"></span>重做</button></div>
+        <div id="saved" aria-live="polite">编辑保存在此浏览器</div>
+      </aside>
+    </div>
+    <section class="modelbox"><div class="modelbar"><div><span data-icon="signal"></span><h2>模型返回</h2><span id="modelName" class="muted"></span></div><button id="rawBtn" disabled><span data-icon="code"></span>原始 JSON</button></div><div id="modelInfo"></div></section>
+  </main>
+  <audio id="audio" preload="auto"></audio>
+  <datalist id="meterPresets"><option value="2/4"></option><option value="3/4"></option><option value="4/4"></option><option value="5/4"></option><option value="6/8"></option><option value="5/8"></option><option value="7/8"></option><option value="9/8"></option><option value="12/8"></option><option value="2/2"></option></datalist>
+  <section id="meterEditor" popover="auto" aria-label="在轨道上设置拍号"></section>
+  <dialog id="jsonDialog"><header><h2>模型原始响应</h2><button id="closeJson">关闭</button></header><pre id="jsonText"></pre></dialog>
+  <div id="toast" role="status"></div>
+</body>
+</html>

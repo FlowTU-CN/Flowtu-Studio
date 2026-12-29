@@ -1317,6 +1317,10 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             else choose(p,row,undefined,clip.start,clip.start)
         }
     }
+    function openClipGrid(row:Row,clip:Clip,hit:number){
+        const offset=hit>=clip.start&&hit<clip.end?hit-clip.start:0
+        analysis.run('edit-tempo-grid',{trackId:row.id,clipId:clip.id,start:clip.start,end:clip.end},offset)
+    }
     function clipMenu(p:Project,row:Row,clip:Clip,anchor:HTMLElement){
         if(source()!==p || !clip.region.box.isAttached())return
         const at=timelinePosition(p), play=p.tempoMap.ppqnToSeconds(at)
@@ -1329,6 +1333,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         const action=(name:string)=>()=>options.action?.(name)
         const audio=clip.region instanceof AudioRegionBoxAdapter
         const list:Choice[]=audio ? [
+            ['节奏校准台…',()=>openClipGrid(row,clip,play),'完整片段',svg('audio')],
             ['分析和声',()=>analysis.run('analyze-chords'),'',svg('chords')],
             ['校准速度…',()=>analysis.run('calibrate-tempo')],
             ['按乐器拆分为 MIDI',()=>analysis.run('dettato'),'自动匹配音色',glyph('midi')],
@@ -1388,6 +1393,9 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             list.push(['转换为 MIDI',()=>options.action?.('clip-midi'),'单旋律'],
                 ['音频分轨',()=>options.action?.('clip-stems'),'按来源分轨'],[])
         if(row.track.type===TrackType.Notes)list.unshift([caption('Piano Roll'),()=>piano(p,row),'P',glyph('midi')])
+        if(clip?.region instanceof AudioRegionBoxAdapter){
+            list.push(['节奏校准台…',()=>openClipGrid(row,clip,hit),'完整片段',svg('audio')])
+        }
         if(clip && !inRange){
             if(clip.region instanceof AudioRegionBoxAdapter)list.push(['转换为 MIDI',()=>options.action?.('clip-midi'),'单旋律'],['音频分轨',()=>options.action?.('clip-stems'),'按来源分轨'],[])
         }
@@ -1669,14 +1677,27 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
                 return
             }
             if (!g.moved) {
-                // Opening the editor restores only a range that preceded both clicks.
                 const previous=lastClick
                 lastClick=undefined
+                // Wait for pointer-up so a drag can still select a range or move the clip.
+                // The title and Shift+click remain available for selection without opening a dialog.
+                const audio=clip?.region instanceof AudioRegionBoxAdapter
+                const plainSelect=g.tool==='select'&&!audioTools.mode&&!g.adjust&&
+                    !e.altKey&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey
+                if(audio && clip && row && plainSelect && op==='range' &&
+                    options.canEdit?.()!==false && !p.engine.isRecording.getValue()){
+                    const hit=secondsAt(g.x)
+                    selectPoint(p,row,at,clip,hit)
+                    openClipGrid(row,clip,hit)
+                    return
+                }
+                // Double-clicking the title or a MIDI clip preserves a pre-existing range.
                 if(clip && previous?.id===clip.id && e.timeStamp-previous.time<380 &&
-                    Math.hypot(g.x-previous.x,g.y-previous.y)<6){
+                    Math.hypot(g.x-previous.x,g.y-previous.y)<6 && (!audio || (plainSelect && op==='move'))){
                     const area=previous.area??clip
                     choose(p,row,clip,area.start,area.end,g.adjust?area.start:at,!!previous.area)
-                    options.action?.(clip.region instanceof AudioRegionBoxAdapter?'inspector':'edit-notes')
+                    if(audio && row)openClipGrid(row,clip,secondsAt(g.x))
+                    else if(!audio)options.action?.('edit-notes')
                     return
                 }
                 if(g.adjust)return

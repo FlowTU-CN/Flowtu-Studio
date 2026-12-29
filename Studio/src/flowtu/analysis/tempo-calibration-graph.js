@@ -14,6 +14,17 @@ export async function prepareCalibration(options) {
   let rendered=audio, staged, clicks,duration
   try {
     clone.editing.modify(()=>writeConductor(clone,map,capture,native))
+    if(analysis.exactGrid){
+      const origin=clone.tempoMap.ppqnToSeconds(map.outputAnchor)
+      const firsts=new Set(analysis.downbeats)
+      for(const point of map.grid){
+        const seconds=clone.tempoMap.ppqnToSeconds(point.tick)-origin
+        if(Math.abs(seconds-point.sec)>.001 ||
+            (firsts.has(point.sec) && clone.timelineBoxAdapter.signatureTrack.floorToBar(point.tick)!==point.tick)){
+          throw Error('工程无法表示 '+point.sec.toFixed(3)+' 秒处的校准网格，请检查相邻拍点和小节长度。')
+        }
+      }
+    }
     duration=map.sourceToOutput(lengthOf(audio))
     clicks=projectClicks(clone,map.outputAnchor,map.endTick)
     if (mode === 'fixed' || regions.some(region => region.timeBase === native.musicalTime || !region.isPlayModeNoStretch)) {

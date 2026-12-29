@@ -17,20 +17,20 @@ export function curve(project, analysis, anchor, end, duration, fixed, firstDown
   const inputMeters = analysis.meters.length ? analysis.meters : [{time:0,numerator:existing.n,denominator:existing.d,beatQuarters:1}]
   const grid = []
   let pos = 0
-  for (const sec of analysis.beats) {
+  for (const [index,sec] of analysis.beats.entries()) {
     const meter = lastAt(inputMeters,sec+.010,'time')
     grid.push({sec,pos})
-    pos += (meter.beatQuarters ?? 1)*quarter
+    pos += (analysis.exactGrid ? analysis.beatLengths[index] : meter.beatQuarters ?? 1)*quarter
   }
   const meter0=inputMeters[0], first=nearest(grid, analysis.downbeats[0]??grid[0].sec,'sec')
   const bpm0=analysis.tempos[0]?.bpm??analysis.bpm
-  const phase=pickupPlan(a.signatureTrack,anchor,grid[0].sec,first.pos,bpm0,meter0.numerator,meter0.denominator)
+  const phase=pickupPlan(a.signatureTrack,anchor,grid[0].sec,first.pos,bpm0,meter0.numerator,meter0.denominator,analysis.exactGrid)
   const start=phase.start,offset=phase.firstBeat>start?grid[0].sec:0
   for(const p of grid)p.tick=phase.firstBeat+p.pos
   // Compare against the detected phase, not an artificial beat at file zero.
   // This keeps constant-tempo songs constant through the very last measure.
   const secondsAt=tick=>offset+(tick-phase.firstBeat)*60/(quarter*analysis.bpm)
-  const steady=analysis.tempos.every(t=>Math.abs(t.bpm-analysis.bpm)<.01)&&
+  const steady=!analysis.exactGrid && analysis.tempos.every(t=>Math.abs(t.bpm-analysis.bpm)<.01)&&
     grid.every(p=>Math.abs(p.sec-secondsAt(p.tick))<=.027)
   if(steady)for(const p of grid)p.sec=secondsAt(p.tick)
   const usable=grid.filter(p=>p.tick>start && p.sec>0 && p.sec<duration)
@@ -41,7 +41,8 @@ export function curve(project, analysis, anchor, end, duration, fixed, firstDown
   // Compress straight portions of the detected beat grid while retaining phase.
   const essential = new Set([0,points.length-1])
   if(offset&&usable.length)essential.add(1)
-  for(const section of analysis.tempos.slice(1))essential.add(points.indexOf(nearest(points,section.time,'sec')))
+  if(analysis.exactGrid)points.forEach((_,i)=>essential.add(i))
+  else for(const section of analysis.tempos.slice(1))essential.add(points.indexOf(nearest(points,section.time,'sec')))
   for(const section of inputMeters.slice(1))essential.add(points.indexOf(nearest(points,section.time,'sec')))
   const reduce=(a,b)=>{
     if(b<=a+1)return

@@ -1,5 +1,5 @@
 import {videoBriefPlugin} from './server/video-brief.mjs'
-import {defineConfig, type Plugin} from 'vite'
+import {defineConfig, loadEnv, type Plugin} from 'vite'
 import {resolve, dirname} from 'node:path'
 import {readFileSync,writeFileSync,cpSync,mkdirSync} from 'node:fs'
 import {createRequire} from 'node:module'
@@ -11,6 +11,7 @@ import {studioAgentPlugin} from './server/studio-agent.mjs'
 import {musicPlugin} from './server/music-provider.mjs'
 import {studioModelsPlugin} from './server/studio-models.mjs'
 import {studioAnalysisPlugin} from './analysis-local/studio-analysis.mjs'
+import {tempoPortalPlugin} from './analysis-local/tempo-portal.mjs'
 const require = createRequire(import.meta.url)
 const wasmEntry = require.resolve('@opendaw/studio-core-wasm')
 const wasmDist = dirname(wasmEntry)
@@ -64,9 +65,12 @@ function studioRouter():Plugin {
     }
   }
 }
-export default defineConfig(({command})=>({
+export default defineConfig(({command,mode})=>({
   base: command === 'build' ? '/studio-next/' : '/',
-  plugins:[studioRouter(), platformApi(), communityTemplatesPlugin(), studioModelsPlugin(), videoBriefPlugin(), studioRoomBridgePlugin(), studioRoomsPlugin(), musicPlugin(), studioAgentPlugin(), studioAnalysisPlugin(), {name:'external-optional-onnx-binary', generateBundle(_options, bundle) {
+  plugins:[studioRouter(), platformApi(), communityTemplatesPlugin(), studioModelsPlugin(), videoBriefPlugin(), studioRoomBridgePlugin(), studioRoomsPlugin(), musicPlugin(), studioAgentPlugin(),
+    studioAnalysisPlugin(),
+    command==='serve' && tempoPortalPlugin(loadEnv(mode,process.cwd(),'STUDIO_TEMPO_').STUDIO_TEMPO_AUTH_FILE),
+    {name:'external-optional-onnx-binary', generateBundle(_options, bundle) {
     for (const name of Object.keys(bundle)) if (/ort-wasm.*\.wasm$/.test(name)) delete bundle[name]
   }}],
   define:{'import.meta.env.BUILD_UUID':JSON.stringify(uuid),'import.meta.env.FLOWTU_STANDALONE':'true'},

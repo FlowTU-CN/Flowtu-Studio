@@ -1,4 +1,4 @@
-import {analysisStatus} from './analysis-jobs.ts'
+import {analysisStatus,analyzeWave,usePlatformTempo} from './analysis-jobs.ts'
 import {analysisEndpoint} from '../studio-transport.mjs'
 import { withFirstDownbeat } from './tempo-pickup.js'
 import { requestAnalysis } from './analysis-trace.js'
@@ -6,17 +6,23 @@ import { audioRegions, fingerprint } from './audio-source.js'
 import { applyCalibration, disposeCalibration, prepareCalibration } from './tempo-calibration-graph.js'
 import { auditionPlayer } from './tempo-calibration-audition.js'
 import { projectClicks } from './tempo-calibration-clicks.js'
+import { openTempoGrid } from './tempo-grid-editor.js'
 
 let native
 export function configureTempoCalibration(deps) { native = deps }
 
 async function analyzeBeats(session, wav, project, anchor, end, signal) {
+  if(usePlatformTempo()){
+    session.trace.step('正在确认平台测速能力')
+    return analyzeWave('beat-calibration',wav,signal,session.trace,true)
+  }
   if (session.nativeHost) {
     const status = await analysisStatus(signal)
       .then(r => r.ok ? r.json() : null).catch(() => null)
     signal.throwIfAborted()
     if (status?.['beat-calibration']) return requestAnalysis(analysisEndpoint+'beat-calibration', wav, signal, session.trace)
   }
+  if(session.editor)throw Error('未连接节奏分析服务，请检查平台登录或本机测速配置。')
   session.trace.step('beats', '浏览器本地分析')
   const bpm=project.tempoMap.getTempoAt(Math.max(anchor,native.pickupInfo(project).first))
   const ids=session.guide
@@ -308,6 +314,35 @@ export async function mountTempoCalibration(service, target, panel, session) {
     player.setOriginal(audio, projectClicks(project, anchor, end))
     const wav = native.wave.encodeInts16({ sampleRate: audio.sampleRate, length: audio.numberOfFrames,
       numberOfChannels: audio.frames.length, getChannelData: i => audio.frames[i] })
+    if (session.editor) {
+      panel.classList.add('ft-clip-grid');
+      for (const child of panel.children) child.hidden = true;
+      session.trace.finish();
+      await openTempoGrid({
+        panel, audio, wav, name:session.editor.name, offset:session.editor.offset, regionId:ids[0], signal:controller.signal, check,
+        meter:project.timelineBoxAdapter.signatureTrack.signatureAt(anchor), lock:session.lock,
+        platform:usePlatformTempo(),
+        detect:async () => {
+          try { return await analyzeBeats(session, wav, project, anchor, end, controller.signal) }
+          finally { session.trace.finish() }
+        },
+        commit:async candidate => {
+          check();
+          const plan = await prepareCalibration({project, service, regions, anchor, end, audio,
+            analysis:candidate, mode:'follow', signal:controller.signal});
+          try {
+            check();
+            committing = true;
+            await applyCalibration(plan, check);
+            service.timeline?.primaryVisibility?.tempo?.setValue(true);
+            service.timeline?.primaryVisibility?.signature?.setValue(true);
+            subscriptions.splice(0).forEach(subscription => subscription.terminate());
+            session.onApplied();
+          } finally { committing = false; disposeCalibration(plan); }
+        }
+      });
+      return;
+    }
     status('正在检测拍点、速度变化和拍号…')
     const result = await analyzeBeats(session, wav, project, anchor, end, controller.signal)
     check()

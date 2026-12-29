@@ -23,14 +23,14 @@ function appendSpan(result, from, to, unit) {
     }
   }
 }
-export function pickupPlan(track,anchor,onset,pickup,bpm,n,d) {
+export function pickupPlan(track,anchor,onset,pickup,bpm,n,d,exact=false) {
   const from=track.floorToBar(anchor)
   const [oldN,oldD]=track.signatureAt(from)
   // An audio clip can begin *between* the engine's smallest meter boundaries.
   // A short bridge just before it will preserve its exact elapsed time.
   const sourceTick=from+Math.round((anchor-from)/smallest)*smallest
   const start=anchor>from && sourceTick===from ? from+smallest : sourceTick
-  const lead=onset<=.018?0:Math.max(smallest,Math.round(onset*bpm*quarter/60/smallest)*smallest)
+  const lead=onset<=(exact?0:.018)?0:Math.max(smallest,Math.round(onset*bpm*quarter/60/smallest)*smallest)
   const firstBeat=start+lead, downbeat=firstBeat+pickup
   const meters=[]
   if(start!==from && start!==from+oldN*4*quarter/oldD)
