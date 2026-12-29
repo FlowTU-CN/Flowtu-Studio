@@ -71,6 +71,17 @@ function source(p:Project,selection:SimpleSelection,oneTrack:boolean):Source{
     return {area,start,end,rows}
 }
 
+// 音效编辑只渲染明确选中的一条音频轨，不把项目混音或其他轨交给供应商。
+export function effectSource(p:Project,selection:SimpleSelection){
+    if(!selection.trackId||selection.end<=selection.start||selection.placement)throw Error('请先在单条音频轨上选中 0.1 至 30 秒。')
+    const input=source(p,selection,true)
+    const length=input.area.end-input.area.start
+    if(length<.09999||length>30.00001)throw Error('编辑或参考的源音频仅支持 0.1 至 30 秒。')
+    const parts=input.rows[0].clips.map(c=>c.id)
+    return {area:input.area,parts,end:input.end,wav:(signal:AbortSignal)=>referenceWav(1,signal,async()=>
+        (await renderAsset(p,parts[0],referenceRate,signal,parts,{start:input.start,end:input.end},true)).frames)}
+}
+
 async function renderReference(p:Project,input:Source,signal:AbortSignal,trace:Trace){
     const {start,end,rows}=input
     return referenceWav(rows.length,signal,async i=>{

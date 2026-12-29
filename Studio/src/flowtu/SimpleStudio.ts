@@ -1,4 +1,5 @@
 import {canvasFiles,canvasSource} from './canvas-draft'
+import {installSoundEffects} from './StudioSoundEffects'
 import {installStudioPicture} from './StudioPicture'
 import type {PictureSource} from './StudioFilmstrip'
 import {createSampledInstrument} from './StudioInstruments'
@@ -174,7 +175,13 @@ export function installSimpleStudio(service:StudioService,api:API){
     const editNotes=()=>{
         if(project && selection.clipId)editStudioNotes(root,project,selection.clipId)
     }
+    const effects=installSoundEffects(service,root,{
+        area:()=>selection,canEdit:()=>!disposed&&!loading&&canEdit()&&!recorder.active,
+        position:()=>project?project.tempoMap.ppqnToSeconds(timelinePosition(project)):0,
+        picture:()=>api.picture()?.url,begin:timeline.beginGeneration,tell,changed:schedule
+    },controller.signal)
     const agent=createStudioAgent(service,{
+        effects:prompt=>effects.open(prompt),
         chat:open=>{
             if(open)drawer('agent')
             else if(active==='agent'){drawer('');ctrl('agent').focus({preventScroll:true})}
@@ -222,6 +229,7 @@ export function installSimpleStudio(service:StudioService,api:API){
     get('.fs-main').append(agent.element)
     side.append(agent.box)
     const picture=installStudioPicture(root,{
+        effects:effects.open,
         video:api.video,picture:api.picture,openFile:()=>run('video'),popout:()=>run('popout'),
         isDetached:api.isDetached,dock:api.dock,drop:file=>api.drop([file],0),tell,
         canEdit:()=>canEdit()&&!recorder.active,models:()=>agent.openModels(),
@@ -508,6 +516,7 @@ export function installSimpleStudio(service:StudioService,api:API){
             popup.open(action,anchor??get('.fs-bar [data-do=more]'));return
         }
         popup.close()
+        if(action==='sound-effects'){effects.open('');return}
         if(action==='models'){agent.openModels();return}
         if(action.startsWith('area-')){timeline.adjustArea(Number(action.slice(5)));return}
         if(action==='agent'){
@@ -673,7 +682,7 @@ export function installSimpleStudio(service:StudioService,api:API){
             const session=collab!.portalState()
             return {...session,blocked:session.blocked||disposed||loading,
                 recording:recorder.active||service.project.engine.isRecording.getValue(),
-                working:generation.working||agent.working||picture.working}
+                working:generation.working||agent.working||picture.working||effects.busy}
         },
         portalPending(pending:boolean){
             const button=ctrl('portal')

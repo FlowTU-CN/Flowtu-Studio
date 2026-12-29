@@ -13,6 +13,7 @@ import './studio-picture.css'
 
 type Picture=FilmSource
 type API={
+    effects:(text:string,video:{span:SimpleSelection,parts:FilmAnalysis[],draft:string})=>void,
     video:HTMLVideoElement, picture:()=>Picture|undefined, popout:()=>void, dock:()=>void,
     isDetached:()=>boolean, openFile:()=>void, drop:(file:File)=>void, play:()=>void, seek:(s:number)=>void,
     position:()=>number, models:()=>void, tell:(message:string)=>void,
@@ -57,7 +58,7 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
          <div class="sp-scope"><span></span><time data-no-i18n></time></div>
          <div class="sp-field"><textarea data-no-i18n rows="2"></textarea>
          <footer><label class="sp-provider"><select class="sp-model">
-            <option value="lyria">Lyria</option><option value="mureka">Mureka</option>
+            <option value="skyaudio" hidden>SkyAudio</option><option value="lyria">Lyria</option><option value="mureka">Mureka</option>
             <option value="flowtu">FlowTU 智能</option><option value="settings">模型与账号</option>
          </select></label>
          <button data-screen="sheet" type="button" title="Cue sheet">${icons.full}</button><button class="sp-run" type="submit">${glyph('spark')}<span></span></button></footer></div>
@@ -80,7 +81,7 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
         const saved=localStorage.getItem(modelKey)
         if(isModel(saved))scoreModel=saved
     }catch{/* Session-only preference in restricted browsers. */}
-    const provider=():ModeChoice=>fx?'lyria':scoreModel
+    const provider=()=>fx?'skyaudio' as const:scoreModel
     model.onchange=()=>{
         const picked=model.value
         model.value=provider()
@@ -204,17 +205,17 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
         text(get('.sp-scope time'),where&&!invalid?[time(where.start),time(where.end)].join(' – '):'')
         if(model.value!==provider())model.value=provider()
         model.disabled=!!task||fx
-        model.ariaLabel=caption('音乐模型')
-        model.title=caption(fx?'SFX uses Lyria':'Video score model')
+        model.ariaLabel=fx?'音效模型':caption('音乐模型')
+        model.title=fx?'SkyAudio':caption('Video score model')
         ctrl('music').ariaPressed=String(!fx)
         ctrl('fx').ariaPressed=String(fx)
         const placeholder=caption(fx?'Describe a sound, like rain on glass…':'Describe the mood and instruments…')
         if(input.placeholder!==placeholder)input.placeholder=input.ariaLabel=placeholder
         input.disabled=!!task
         ctrl('fx').disabled=ctrl('music').disabled=ctrl('replace').disabled=!!task
-        run.disabled=inspecting||!task&&(!api.canEdit()||invalid||fx&&!input.value.trim())
+        run.disabled=inspecting||!task&&(!api.canEdit()||invalid)
         run.classList.toggle('sp-busy',!!task)
-        text(get('.sp-run span'),caption(task&&!inspecting?jobLabel:fx?'Create SFX':'Create score'))
+        text(get('.sp-run span'),caption(task&&!inspecting?jobLabel:fx?'设置音效':'Create score'))
     }
     function toggle(on=!visible){
         if(api.isDetached()){api.dock();return}
@@ -247,7 +248,7 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
         try{
             const result=await analyzeFilm(clip,area,rate().numerator/rate().denominator,job.signal,(i,n)=>{
                 if(job===task){step=i+' / '+n;render()}
-            })
+            },fx)
             if(job.signal.aborted||task!==job||scope!==key||!api.canEdit()||api.picture()?.url!==clip.url)return
             parts=result
             for(let i=0;i<2;i++){
@@ -268,6 +269,10 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
         if(task){task.abort();api.tell('已停止等待，已提交的请求仍可能计费。');return}
         const clip=source,area=range(),music=provider()
         if(!clip||!area||!api.canEdit()||run.disabled)return
+        if(music==='skyaudio'){
+            api.effects(input.value,{span:area,parts,draft:generated[1]})
+            return
+        }
         const job=task=new AbortController()
         const current=()=>task===job&&!job.signal.aborted&&api.canEdit()&&music===provider()&&api.picture()?.url===clip.url
         const selection=api.area()
@@ -276,7 +281,7 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
             const hint=parts.length?'':await videoCueHint(clip.url,area.start-clip.offset,area.end-clip.offset,job.signal)
             if(!current()||selection.start!==api.area().start||selection.end!==api.area().end||selection.trackId!==api.area().trackId||selection.clipId!==api.area().clipId)
                 throw Error('工程或选区已变化，请核对后再创建。')
-            const brief=fx?'Isolated cinematic sound design only, no melody, percussion or vocals.':
+            const brief=
                 'Instrumental film underscore. Leave room for dialogue. Shape the dynamics to picture, resolving at the end of this cue. No vocals.'
             const limit=music==='mureka'?1024:11000
             const head=[brief,hint].filter(Boolean).join(' ')
@@ -289,7 +294,7 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
                 prompt=manual+compact
                 api.tell(caption('Shortened each cue for the model'))
             }
-            await api.generate(area,fx,[prompt,head].filter(Boolean).join('\n'),music,job.signal,current)
+            await api.generate(area,false,[prompt,head].filter(Boolean).join('\n'),music,job.signal,current)
             if(current())api.tell('已加入新轨，原轨保持不变。')
         }catch(error){
             if(!job.signal.aborted)api.tell(error instanceof Error?error.message:String(error))

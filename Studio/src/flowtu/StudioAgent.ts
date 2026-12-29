@@ -40,7 +40,7 @@ import {murekaMode} from './mureka-workbench'
 type Turn={role:'user'|'assistant',content:string}
 type Plan=DawPlan|MixPlan|{kind:'chat',message:string}|{kind:'lyria',prompt:string,message:string}|({kind:'midi',message:string}&StudioMidiModel)
 type API={
-    chat:(open:boolean)=>void,
+    effects:(prompt:string)=>void,chat:(open:boolean)=>void,
     currentArea:()=>SimpleSelection,run:(s:string)=>void,canEdit:()=>boolean,key:()=>string,select:(s:SimpleSelection)=>void,reveal:(id:string)=>void,
     begin:BeginGeneration,recording:()=>boolean,tell:(s:string)=>void,
     prepare:(s:SimpleSelection,text:string,kind:StudioAction,request:string,parts:string[],options:DirectCreation)=>Promise<void>,
@@ -194,7 +194,7 @@ export function createStudioAgent(service:StudioService,api:API){
     const freeSong=(text:string)=>freeSongPrompt(text)&&!wantsMidiWrite(text)&&!isBarCommand(text)
     const creation=createCreationBar(element,controller.signal,{freeSong,
         scoreLock:api.scoreLock,separation:api.separation,music:()=>models.music,
-        ready:()=>dismissMenus(),history:api.history,clearDraft:models.clearDraft,
+        ready:()=>dismissMenus(),effects:api.effects,history:api.history,clearDraft:models.clearDraft,
         details:kind=>{
             if(kind==='hum'&&creation.lyriaHum)models.preferForDraft('lyria')
             void api.settings(kind,creationPrompt(kind,creation.parts,input.value,models.music),creation.parts,

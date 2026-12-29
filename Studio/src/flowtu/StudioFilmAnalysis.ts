@@ -5,7 +5,7 @@ import {studioLanguage} from './studio-language'
 
 export type FilmSource=PictureSource & {fps?:string,variable?:boolean,file?:File}
 export type FilmAnalysis={
-    arc:string,soundscape:string,
+    arc:string,soundscape:string,events?:{name:string,prompt:string,start:number,end:number}[],
     speech:{status:'none'|'unavailable'|'uncertain'|'speech',lines:{start:number,end:number,text:string}[]},
     cues:{start:number,end:number,scene:string,emotion:string,music:string,sfx:string}[]
 }
@@ -95,7 +95,7 @@ async function storyFrames(url:string,start:number,duration:number,signal:AbortS
     }finally{video.removeAttribute('src');video.load()}
 }
 
-export async function analyzeFilm(source:FilmSource,area:Span,fps:number,signal:AbortSignal,progress:(part:number,total:number)=>void){
+export async function analyzeFilm(source:FilmSource,area:Span,fps:number,signal:AbortSignal,progress:(part:number,total:number)=>void,soundEvents=false){
     const span=area.end-area.start,total=Math.ceil(span/90)
     if(total>100||span<.0999)throw Error('Select a shorter video range')
     const language=studioLanguage()
@@ -110,7 +110,7 @@ export async function analyzeFilm(source:FilmSource,area:Span,fps:number,signal:
         const prior=parts.at(-1)
         const response=await studioFetch(studioRoutes['agent/video-brief'],{
             method:'POST',signal,headers:{'Content-Type':'application/json','x-flowtu-action':'video-brief'},
-            body:JSON.stringify({frames,...sound,language,duration,fps,sourceFps:source.fps?Number(source.fps):undefined,
+            body:JSON.stringify({frames,...sound,...(soundEvents?{soundEvents:true}:{}),language,duration,fps,sourceFps:source.fps?Number(source.fps):undefined,
                 variable:!!source.variable,part:i+1,total,previous:prior?[prior.arc,prior.cues.at(-1)?.music].join(' ').slice(0,900):''})
         })
         const value=await readStudioJson(response)
@@ -119,7 +119,7 @@ export async function analyzeFilm(source:FilmSource,area:Span,fps:number,signal:
             response.status===409?'Video analysis in progress':response.status===429?'Model rate limit reached':'Video analysis failed')
         if(!Array.isArray(value.cues)||!Array.isArray(value.speech?.lines))throw Error('Video analysis failed')
         const result:FilmAnalysis=value
-        for(const cue of [...result.cues,...result.speech.lines]){cue.start+=from;cue.end+=from}
+        for(const cue of [...result.cues,...result.speech.lines,...(result.events??[])]){cue.start+=from;cue.end+=from}
         parts.push(result)
     }
     return parts

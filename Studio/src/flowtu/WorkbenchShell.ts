@@ -111,7 +111,7 @@ export const workspace=`
         </aside>
     </div>
     <nav class="wb-rail" aria-label="创作工具">
-        ${b('library','Library','shelf')}${b('music-workbench','音乐工作台','musicBench')}${b('separate','Stem Separation','separateWave')}${b('stem','Stem Generation','addWave')}${b('sample','Sample Generation','snippet')}
+        ${b('library','Library','shelf')}${b('music-workbench','音乐工作台','musicBench')}${b('separate','Stem Separation','separateWave')}${b('stem','Stem Generation','addWave')}${b('sample','Sample Generation','snippet')}${b('sound-effects','音效生成','sample')}
         <hr>${b('voiceover','选区配音','dialogue')}${b('voice','Voice Conversion','timbre')}${b('amp','Amp Modeler','cabinet')}<hr>${b('community-template','发布工程模版到社区','community')}${b('remote','Remote','device')}
         <i></i><button data-do="agent" aria-label="OLA" aria-controls="ft-ola" aria-pressed="false" type="button"><img src="${(import.meta.env?.BASE_URL ?? '/')}ola-avatar.svg" alt="" draggable="false"></button>
     </nav>

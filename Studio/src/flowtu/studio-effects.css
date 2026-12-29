@@ -1,0 +1,31 @@
+.ft-simple dialog.ft-sfx{
+    box-sizing:border-box; width:min(680px,94vw); max-height:88vh; margin:auto; color:#e9edf6;
+    background:#191b21; border:1px solid #3a3e49; border-radius:15px; padding:0;
+    box-shadow:0 20px 80px #0009; font:13px/1.5 system-ui,sans-serif; color-scheme:dark;
+}
+.ft-sfx::backdrop{background:#07091199}
+.ft-sfx[open]{display:flex;flex-direction:column}
+.ft-sfx [hidden]{display:none!important}
+.ft-sfx header,.ft-sfx footer,.ft-sfx nav,.ft-sfx article>div,.ft-sfx article label,.ft-sfx .sx-results article{
+    display:flex;align-items:center;gap:9px
+}
+.ft-sfx header,.ft-sfx footer{padding:14px 20px;flex-wrap:wrap;background:#20232b}
+.ft-sfx header strong{font-size:17px}
+.ft-sfx header small{color:#94dfc6;font-weight:650;margin-right:auto}
+.ft-sfx section,.ft-sfx .sx-results{padding:16px 20px;overflow:auto;min-height:90px}
+.ft-sfx nav,.ft-sfx article>div,.ft-sfx .sx-results article{flex-wrap:wrap}
+.ft-sfx button{font:inherit;color:#d4d9e4;background:#303540;border:0;border-radius:7px;cursor:pointer;padding:6px 11px;white-space:nowrap}
+.ft-sfx button:hover:not(:disabled){filter:brightness(1.2)}
+.ft-sfx button[aria-pressed=true]{background:#2c4743;color:#9af2d8}
+.ft-sfx button[data-go]{background:#85ebcc;color:#102a23;font-weight:650;padding:9px 16px}
+.ft-sfx button:disabled{opacity:.48;cursor:default}
+.ft-sfx .sx-info,.ft-sfx footer span,.ft-sfx label{color:#b0b9ca;font-size:12px}
+.ft-sfx footer span,.ft-sfx .sx-results strong{flex:1;min-width:140px}
+.ft-sfx article{border:1px solid #333843;border-radius:10px;padding:12px;background:#21242b;margin-bottom:10px}
+.ft-sfx article input,.ft-sfx textarea{box-sizing:border-box;font:inherit;color:inherit;border-radius:6px;padding:6px 9px;background:#14161c;border:1px solid #3c424e}
+.ft-sfx textarea{margin-top:10px;width:100%;resize:vertical;display:block;min-height:60px}
+.ft-sfx input[aria-label="轨名"]{min-width:92px;width:125px;flex:1}
+.ft-sfx input[type=number]{width:86px}
+.ft-sfx input[type=checkbox]{accent-color:#85ebcc;width:15px;height:15px}
+.ft-sfx input:focus,.ft-sfx textarea:focus,.ft-sfx button:focus-visible{outline:1px solid #85ebcc}
+.ft-sfx audio{width:100%;height:34px}

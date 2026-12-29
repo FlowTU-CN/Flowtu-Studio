@@ -2,6 +2,7 @@ import './studio-rail.css'
 import {caption} from './workbench-copy'
 
 const tips:Record<string,[string,string]>={
+    'sound-effects':['音效 · SkyAudio','生成独立音效、编辑选区或试听最近的音效。'],
     mode:['FlowTU Studio','打开模型、分析工具和操作指南。'],
     open:['最近工程','查找最近保存的工程，继续上次的创作。'],
     'analyze-chords':['分析和弦','读取选区的和声，把分析结果标在和弦轨上。'],

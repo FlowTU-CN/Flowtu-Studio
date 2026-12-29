@@ -52,6 +52,7 @@ type Options={
     ready:()=>void
     clearDraft?:()=>void
     details:(kind:StudioAction)=>void
+    effects:(prompt:string)=>void
     history:()=>void
 }
 export function createCreationBar(host:HTMLElement,signal:AbortSignal,api:Options){
@@ -192,6 +193,7 @@ export function createCreationBar(host:HTMLElement,signal:AbortSignal,api:Option
                 if(isAudioMode(id))hint(b,partAction(id),id==='song-gen'&&!ranged?'从播放头开始创作完整歌曲，或框选时间范围。':
                     hum?lyriaHumTip:specialTask(id)?smartTasks[id][1]:mureka()?messages(id)[2]:actions[id][1])
             }
+            button('音效 · SkyAudio',glyph('sample'),()=>{close();api.effects(input.value)}).dataset.kind='sound-effects'
             button('生成设置',glyph('sliders'),()=>{close();api.details(preview()??(isAudioMode(mode)?mode:workbenchEntry(mureka()?'song-gen':'stem',occupied)))}).className='fa-secondary'
             button('生成记录',glyph('history'),()=>{close();api.history()}).className='fa-secondary'
         }else{
