@@ -42,7 +42,7 @@ export async function showScorePanel({name,scope,area,panel,choices,stage,trace,
             signal.throwIfAborted()
             trace.finish()
             stage.textContent='仅上传上述范围的音频用于制谱，生成 PDF，不修改工程。'
-            primary('生成五线谱',async()=>{
+            primary('生成功能谱',async()=>{
                 choices.replaceChildren()
                 choice('取消生成',close)
                 let download:Awaited<ReturnType<typeof generate>>

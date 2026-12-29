@@ -126,7 +126,7 @@ async function poll(session:string|null,key:string,kind:string,caps:Caps,signal:
         }else if(state.status==='running'){
             const {completed,total}=state
             const progress=Number.isInteger(total)&&total>0&&Number.isInteger(completed)&&completed>=0&&completed<=total
-            trace?.step(state.stage==='saving'?'正在保存结果':kind==='score_pdf'?'正在生成五线谱':state.stage||'正在分析',
+            trace?.step(state.stage==='saving'?'正在保存结果':kind==='score_pdf'?'正在生成功能谱':state.stage||'正在分析',
                 progress?completed+' / '+total:undefined,progress?{completed,total}:undefined)
         }else throw Error('未知分析任务状态。')
         await wait(interval,child)
@@ -151,7 +151,7 @@ export async function analyzeWave<T>(name:Analysis,wav:ArrayBuffer|Blob,signal:A
 // from the optional local analysis host and never pass an ACE token to the browser.
 export async function prepareScore(seconds:number,signal:AbortSignal){
     const session=portalSession()
-    if(!isPortalOrigin()||!session)throw Error('请从已登录的 FlowTU 工作台生成五线谱。')
+    if(!isPortalOrigin()||!session)throw Error('请从已登录的 FlowTU 工作台生成功能谱。')
     const caps=await request<Caps>(session,root+'analysis-capabilities',{signal})
     const capability=available(caps,'score_pdf')
     if(!capability){
@@ -160,7 +160,7 @@ export async function prepareScore(seconds:number,signal:AbortSignal){
         throw Error(item?'五线谱服务暂不可用，请稍后重试。未上传音频。':'当前环境尚未开通五线谱。未上传音频。')
     }
     const limit=Math.min(capability.maxDurationSeconds,caps.upload.maxDurationSeconds??capability.maxDurationSeconds)
-    if(!(seconds>0&&seconds<=limit))throw Error('请选取不超过 '+limit+' 秒的音频生成五线谱。')
+    if(!(seconds>0&&seconds<=limit))throw Error('请选取不超过 '+limit+' 秒的音频生成功能谱。')
     return async (wav:ArrayBuffer,trace?:Trace)=>{
         const task=await platformTask(session,'score_pdf',wav,signal,trace,caps)
         const result=task.result as {downloadPath?:string,contentType?:string,sizeBytes?:number}

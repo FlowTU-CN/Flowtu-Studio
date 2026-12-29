@@ -21,7 +21,7 @@ import type {BeginGeneration} from './GenerationPulse'
 import {labels,mountTempoCalibration,requestAnalysis} from './analysis/runtime.js'
 
 const actions=new Map([
-    ['score-pdf','生成五线谱'],
+    ['score-pdf','生成功能谱'],
     ['edit-tempo-grid','音频节奏校准'],
     ['analyze-chords','分析和声'],['analyze-all-chords','分析全曲和声'],['calibrate-tempo','校准速度'],
     ['split-instruments','按乐器拆分'],['dettato','音频转多乐器 MIDI'],['match-instruments','自动匹配音色']

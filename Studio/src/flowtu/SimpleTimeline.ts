@@ -1008,7 +1008,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         // Bind the command to the right-clicked lane, even when another track is selected.
         const span=range?{start:selection.start,end:selection.end}:
             clip?{clipId:clip.id,start:clip.start,end:clip.end}:{start:0,end:0}
-        return ['生成五线谱…',row.clips.length?()=>analysis.run('score-pdf',{trackId:row.id,...span}):undefined,
+        return ['生成功能谱…',row.clips.length?()=>analysis.run('score-pdf',{trackId:row.id,...span}):undefined,
             range?'选区 PDF':clip?'片段 PDF':'整轨 PDF']
     }
     const trackMenu = (p:Project,row:Row,x:number,y:number,rename:()=>void) => {
