@@ -148,10 +148,18 @@ const id = liteTracks(p)[0].clips[0].id
     const {fingerprint}=await import('../src/flowtu/analysis/audio-source.js')
     const {SampleStorage}=await import('@opendaw/studio-core')
     const previous=SampleStorage.get
-    Reflect.set(SampleStorage,'get',()=>({deleteItem:async (uuid:typeof sampleId)=>{samples.delete(UUID.toString(uuid))}}))
+    // Keep disk bytes separate from the live playback cache. Initially the
+    // original recording is only in memory.
+    const disk=new Map<string,ArrayBuffer>()
+    Reflect.set(SampleStorage,'get',()=>({
+        exists:async (uuid:typeof sampleId)=>disk.has(UUID.toString(uuid)),
+        load:async (uuid:typeof sampleId)=>[WavFile.decodeFloats(disk.get(UUID.toString(uuid))!)],
+        deleteItem:async (uuid:typeof sampleId)=>{samples.delete(UUID.toString(uuid));disk.delete(UUID.toString(uuid))}
+    }))
     const mock={hasProfile:true,project:p,sampleManager:{getAudioData:(id:typeof sampleId)=>samples.get(UUID.toString(id)),remove(){}},
         sampleService:{importFile:async({uuid,arrayBuffer,name}:{uuid:typeof sampleId;arrayBuffer:ArrayBuffer;name:string})=>{
             const decoded=WavFile.decodeFloats(arrayBuffer),key=UUID.toString(uuid)
+            disk.set(key,arrayBuffer)
             samples.set(key,decoded)
             return {uuid:key,duration:decoded.numberOfFrames/decoded.sampleRate,name}
         }}}
@@ -176,8 +184,24 @@ const id = liteTracks(p)[0].clips[0].id
     // destination time. Write only this clip's tempo, including on the last clip.
     const grid={...analysis,exactGrid:true,projectLead:0,beats:[0,.55],beatLengths:[1,1],
         tempos:[{time:0,bpm:60/.55},{time:.55,bpm:60/.45}]}
-    const warp=await prepareCalibration({project:p,service:mock,regions:[takeRegion(p,id)],anchor:2*Q,end:4*Q,
-        audio,analysis:grid,mode:'fixed',targetBpm:96,signal:AbortSignal.timeout(10000)})
+    const prepareWarp=(input:typeof audio,analysis:typeof grid,targetBpm:number)=>prepareCalibration({
+        project:p,service:mock,regions:[takeRegion(p,id)],anchor:2*Q,end:4*Q,
+        audio:input,analysis,mode:'fixed',targetBpm,signal:AbortSignal.timeout(10000)})
+    disk.set(sample.uuid,WavFile.encodeFloats(AudioData.create(48000,48000,2)))
+    await assert.rejects(prepareWarp(audio,grid,96),/原音频/)
+    assert.equal(fingerprint([takeRegion(p,id)]),source)
+    assert.equal(p.tempoMap.getTempoAt(2*Q),120)
+    disk.delete(sample.uuid)
+    const cannotSave={...mock,sampleService:{importFile:async()=>{throw Error('storage full')}}}
+    await assert.rejects(prepareCalibration({project:p,service:cannotSave,regions:[takeRegion(p,id)],
+        anchor:2*Q,end:4*Q,audio,analysis:grid,mode:'fixed',targetBpm:96,signal:AbortSignal.timeout(10000)}),/原音频/)
+    assert.equal(fingerprint([takeRegion(p,id)]),source)
+    assert.equal(p.tempoMap.getTempoAt(2*Q),120)
+    await assert.rejects(prepareWarp(AudioData.create(audio.sampleRate,audio.numberOfFrames,2),grid,96),/静音/)
+    assert.equal(fingerprint([takeRegion(p,id)]),source)
+    assert.equal(p.tempoMap.getTempoAt(2*Q),120)
+    const warp=await prepareWarp(audio,grid,96)
+    assert.deepEqual(WavFile.decodeFloats(disk.get(sample.uuid)!).frames,tone.frames)
     assert.equal(warp.sourceToOutput(.55),.625)
     assert.equal(warp.outputToSource(.625),.55)
     assert.equal(warp.duration,1.25)
@@ -191,10 +215,28 @@ const id = liteTracks(p)[0].clips[0].id
     const warped=takeRegion(p,id)
     assert.equal(warped.position,2*Q)
     assert(Math.abs(p.tempoMap.ppqnToSeconds(warped.complete)-2.25)<.001)
+    await disposeCalibration(warp)
+    const firstPrint=fingerprint([warped])
+    const second=await prepareWarp(warp.audio,{...grid,bpm:96,beats:[0,.625],
+        tempos:[{time:0,bpm:96}]},100)
+    await applyCalibration(second,()=>{})
+    await disposeCalibration(second)
+    assert.equal(p.tempoMap.getTempoAt(2*Q),100)
+    // Evict all decoded audio and reload only the retained sources.
+    for(const key of samples.keys())samples.set(key,WavFile.decodeFloats(disk.get(key)!))
+    p.editing.undo()
+    assert.equal(p.tempoMap.getTempoAt(2*Q),96)
+    assert.equal(fingerprint([takeRegion(p,id)]),firstPrint)
     p.editing.undo()
     assert.equal(p.tempoMap.getTempoAt(2*Q),120)
     assert.equal(fingerprint([takeRegion(p,id)]),source)
-    await disposeCalibration(warp)
+    const restored=await renderAsset(p,id,44100,AbortSignal.timeout(10000),[id],{start:2*Q,end:4*Q},true)
+    assert.deepEqual(restored.frames,audio.frames)
+    p.editing.redo()
+    assert.equal(fingerprint([takeRegion(p,id)]),firstPrint)
+    assert.equal(p.tempoMap.getTempoAt(2*Q),96)
+    p.editing.undo()
+    assert.equal(fingerprint([takeRegion(p,id)]),source)
     for(const key of samples.keys())if(key!==sample.uuid)samples.delete(key)
     Reflect.set(SampleStorage,'get',previous)
 }

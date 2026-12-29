@@ -24,12 +24,12 @@ function fileBox(native, project, sample) {
 function replaceSource(project, box, file, newMode) {
   const oldFile = box.file.targetVertex.unwrapOrNull()?.box;
   const oldMode = box.playMode.targetVertex.unwrapOrNull()?.box;
+  // Protect the source before detaching even when another clip still shares it.
+  if (oldFile && oldFile !== file) project.keepSampleInStorage(oldFile.address.uuid);
   box.file.refer(file);
   if (newMode) box.playMode.refer(newMode);
   else box.playMode.defer();
   if (oldFile && oldFile !== file && oldFile.pointerHub.isEmpty()) {
-    // Keep source contents available to the editor's undo history.
-    project.keepSampleInStorage(oldFile.address.uuid);
     oldFile.delete();
   }
   if (oldMode && oldMode !== newMode &&
@@ -56,6 +56,43 @@ function resetBakedControls(native, project, region) {
 function validAudio(audio) {
   return Number.isInteger(audio?.numberOfFrames) && audio.numberOfFrames > 0 &&
     audio.sampleRate > 0 && audio.frames?.length > 0 && audio.frames.every(ch => ch.length >= audio.numberOfFrames);
+}
+
+// Undo restores the original file UUID, including source offsets and loops. A
+// render of the visible selection cannot stand in for that full source file.
+async function ensureWarpSource(native, service, file, check) {
+  const uuid = file.address.uuid, storage = native.sampleStore.get();
+  try {
+    const original = await service.sampleManager.getAudioData(uuid);
+    check();
+    if (!validAudio(original)) throw Error('原素材不可用');
+    if (!await storage.exists(uuid)) {
+      check();
+      await service.sampleService.importFile({
+        uuid, name:file.fileName.getValue(), bpm:0, arrayBuffer:native.wave.encodeFloats(original)
+      });
+    }
+    check();
+    // Re-read from storage, bypassing the playback cache that can disappear
+    // when the last reference is replaced. Never overwrite a conflicting file.
+    const [saved] = await storage.load(uuid);
+    if (!validAudio(saved) || saved.sampleRate !== original.sampleRate ||
+        saved.numberOfFrames !== original.numberOfFrames || saved.frames.length !== original.frames.length)
+      throw Error('原素材长度或声道不一致');
+    for (let c = 0; c < saved.frames.length; c++) {
+      const a = original.frames[c], b = saved.frames[c];
+      for (let i = 0; i < saved.numberOfFrames; i++) {
+        if (a[i] !== b[i]) throw Error('原素材内容不一致');
+      }
+    }
+  } catch (cause) {
+    check();
+    throw Error('无法保存或核对 Warp 前的原音频，工程未修改。请检查原素材和本地存储空间。', {cause});
+  }
+}
+
+function hasSignal(audio) {
+  return audio.frames.some(channel => channel.some((value, i) => i < audio.numberOfFrames && Math.abs(value) > 1e-8));
 }
 
 function shapeAudio(audio, frameCount, skip = 0) {
@@ -145,6 +182,7 @@ async function prepareAudio({native, project, service, regions, audio, anchor, e
     region.box.timeBase.getValue() === native.musicalTime || region.box.playMode.targetVertex.nonEmpty()
   ) : regions;
   const sources = selected.map(region => ({
+    file:region.box.file.targetVertex.unwrapOrNull()?.box,
     carry:native.calibrationSource?.(project,region),
     id:native.uuid.toString(region.uuid), label:region.box.label.getValue(), position:region.position,
     end:region.complete, from:Math.max(0, project.tempoMap.ppqnToSeconds(region.position) - base),
@@ -182,6 +220,13 @@ async function prepareAudio({native, project, service, regions, audio, anchor, e
   }
   try {
     check();
+    if (warp) {
+      for (const file of new Set(sources.map(s => s.file))) {
+        if (!file) throw Error('找不到 Warp 前的原音频，工程未修改。');
+        await ensureWarpSource(native, service, file, check);
+        check();
+      }
+    }
     if (!follow) {
       copy = project.copy();
       copy.editing.modify(() => {
@@ -234,6 +279,7 @@ async function prepareAudio({native, project, service, regions, audio, anchor, e
       const frameStart = Math.round(start * secondsPerTick * rate);
       const frameEnd = Math.round(finish * secondsPerTick * rate);
       const pcm = shapeAudio(b, frameEnd - frameStart, render.skip);
+      if (warp && !hasSignal(pcm)) throw Error('Warp 结果为静音，已保留原音频和工程网格。');
       const sample = await store(pcm, s.label + ' · ' + Number(targetBpm.toFixed(2)) + ' BPM');
       const clock = local.map(({position,seconds}) => ({source:seconds, target:position*secondsPerTick}));
       clock.at(-1).target = sample.duration;
@@ -273,6 +319,8 @@ async function prepareAudio({native, project, service, regions, audio, anchor, e
     check();
     const targets = items.map(i => native.findRegion(project, i.id));
     if (targets.some(r => !r?.box.isAttached())) throw Error('选中的音频片段已变化。');
+    if (warp && targets.some((r, i) => r.box.file.targetVertex.unwrapOrNull()?.box !== sources[i].file))
+      throw Error('Warp 期间原素材已变化，请重新校准。');
     return targets;
   }
   function commit(current) {
