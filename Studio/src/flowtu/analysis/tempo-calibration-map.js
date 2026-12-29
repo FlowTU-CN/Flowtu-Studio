@@ -46,7 +46,11 @@ export function curve(project, analysis, anchor, end, duration, fixed, firstDown
   const points=[{tick:start,sec:0},...usable]
   const last=points.at(-1)
   const finalTempo=analysis.tempos.at(-1)?.bpm??analysis.bpm
-  points.push({tick:Math.max(last.tick+1,last.tick+Math.round((duration-last.sec)*finalTempo*quarter/60)),sec:duration})
+  // The native conductor knows the length of a partial last beat, including
+  // any tempo automation after its onset. Preserve it when flattening the grid.
+  const warp=Boolean(fixed && analysis.exactGrid)
+  const finish=warp && analysis.keepProjectLength ? end : last.tick+Math.round((duration-last.sec)*finalTempo*quarter/60)
+  points.push({tick:Math.max(last.tick+1,finish),sec:duration})
   // Compress straight portions of the detected beat grid while retaining phase.
   const essential = new Set([0,points.length-1])
   if(offset&&usable.length)essential.add(1)
@@ -96,6 +100,6 @@ export function curve(project, analysis, anchor, end, duration, fixed, firstDown
   const sourceToTick=s=>interpolate(points,'sec','tick',s)
   const sourceToOutput=s=>fixed?(sourceToTick(s)-start)*60/(fixed*quarter):s
   const outputToSource=s=>fixed?interpolate(points,'tick','sec',start+s*fixed*quarter/60):s
-  return {anchor,end,endTick,outputAnchor:start,meterStart:phase.from,tempoStart,firstBar:phase.downbeat,
+  return {anchor,end,endTick,warp,outputAnchor:start,meterStart:phase.from,tempoStart,firstBar:phase.downbeat,
     nominalBpm:analysis.bpm,knots,grid,points,tempos,meters,previousMeters,fixed,sourceToOutput,outputToSource,sourceToTick,measureTicks:barLength({n:meter0.numerator,d:meter0.denominator})}
 }

@@ -12,6 +12,15 @@ window.connectTempoClip = function connectTempoClip(clip) {
   $("songMeta").textContent = "选中的音频片段";
   $("durationTop").textContent = fmt(duration());
   $("barView").value = "anchors";
+  if (clip.seek) {
+    document.documentElement.classList.add("docked");
+    const find=selector=>document.querySelector(selector);
+    const inspector=find(".inspector"), transport=find(".transport");
+    inspector.prepend(find(".songhead"));
+    inspector.append(find(".gridtools"),find(".modelbox"));
+    transport.insertBefore($("trackMenu"),find(".options"));
+    find(".overviewrow").append(find(".viewtools"));
+  }
   for (const selector of [".topbar", "#otherEdit", "#dropAudio"]) {
     document.querySelector(selector).style.display = "none";
   }
@@ -30,6 +39,22 @@ window.connectTempoClip = function connectTempoClip(clip) {
     seek(clip.offset);
   }
   status(clip.platform?"已读工程网格 · 检测时上传完整片段":"已读取工程网格 · 可直接编辑");
+  onClipSeek=clip.seek;
+  if(clip.onPlay)audio.addEventListener("play",clip.onPlay);
+  let lastTime, draft;
+  const restore=document.createElement("button");
+  restore.textContent="恢复草稿";
+  restore.hidden=true;
+  restore.onclick=()=>{
+    if(!draft || busy)return;
+    const saved=draft;
+    draft=null;restore.hidden=true;
+    install(saved.analysis.key==="project"?{key:"project",result:clip.projectGrid}:saved.analysis);
+    edited=saved.edited;
+    invalidateGrid(true);syncGrid(true);refresh();
+    status("已恢复未应用的草稿，请核对拍点");
+  };
+  $("rawTab").after(restore);
   $("detect").onclick = async () => {
     if (busy || disposed) return;
     busy = true;
@@ -56,18 +81,44 @@ window.connectTempoClip = function connectTempoClip(clip) {
   };
   return {
     dispose() { disposed = true; audio.pause(); resetClicks(); },
-    snapshot() {
+    position:()=>audio.currentTime,
+    follow(time,playing){
+      if(disposed || !Number.isFinite(time) || time===lastTime)return;
+      lastTime=time;
+      if(playing && !audio.paused)audio.pause();
+      if(!audio.paused || gesture || time<0 || time>duration())return;
+      if(Math.abs(audio.currentTime-time)>(playing ? .033 : 1/44100)){
+        audio.currentTime=time;
+        if(time<start || time>start+span)view(time-span*(playing ? .12 : .5));
+        redraw();
+      }
+    },
+    syncProject(grid){
+      if(disposed)return;
+      if(!projectSource() || undoStack.length) {
+        draft={analysis,edited:structuredClone(edited)};
+        restore.hidden=false;
+      }
+      clip.projectGrid=grid;
+      $("gridMode").value="anchors";
+      install({key:"project",result:grid});
+      resetClicks();
+      status(draft?"已同步工程 · 可恢复草稿":"已同步工程网格");
+    },
+    pause() { audio.pause(); resetClicks(); },
+    snapshot({warp=false}={}) {
       if (busy || raw || !analysis) throw Error("请先回到本次校准，核对网格。");
       syncGrid();
       if (gridTempos.length < 2) throw Error("请先设置拍号，使实际网格至少包含两个主拍。");
       const project=projectSource();
       // Opening the editor and applying an unchanged grid must not replace
       // existing ramps with a series of step events.
-      if(project && scoreEvents.length===baselineEvents.length && scoreEvents.every((p,i)=>{
+      const unchanged=project && scoreEvents.length===baselineEvents.length && scoreEvents.every((p,i)=>{
         const old=baselineEvents[i];
         return p.time===old.time && p.beat===old.beat && p.sub===old.sub && p.bar===old.bar &&
           p.meter.numerator===old.meter.numerator && p.meter.denominator===old.meter.denominator;
-      }) && $("gridMode").value==="anchors")return null;
+      }) && $("gridMode").value==="anchors";
+      if(unchanged && !warp)return null;
       const meters = [];
       for (const [i, range] of gridRanges.entries()) {
         const head = scoreEvents[range.left];
@@ -83,6 +134,7 @@ window.connectTempoClip = function connectTempoClip(clip) {
       }
       return {
         exactGrid:true, bpm:gridTempos[0].quarterBpm,
+        keepProjectLength:!!unchanged,
         projectLead:project && gridTempos[0].time===project.beats[0] ? project.leadTicks : null,
         beats:gridTempos.map(p => p.time), beatLengths:gridTempos.map(p => p.quarters),
         downbeats:effectiveBars.map(p => p.time), meters,

@@ -19,7 +19,8 @@ export function createWorkbenchMenu(root:HTMLElement,service:StudioService,tell:
     const close=()=>{current?.setAttribute('aria-expanded','false');menu.hidden=true;menu.removeAttribute('data-id');current=undefined}
     const get=<T extends HTMLElement=HTMLElement>(s:string)=>menu.querySelector<T>(s)!
     const songLabel=root.querySelector<HTMLElement>('.wb-center [data-do="song-settings"] span')!
-    let lastBpm=NaN,lastMeter='',lastKey='',reading='',firstDownbeat=0
+    let lastBpm=NaN,lastMeter='',lastKey='',firstDownbeat=0
+    let reading={speed:'',meter:''}
     const songPosition=()=>Math.max(firstDownbeat,timelinePosition(service.project))
     function paint(tick:number){
         tick=Math.max(tick,firstDownbeat)
@@ -27,7 +28,7 @@ export function createWorkbenchMenu(root:HTMLElement,service:StudioService,tell:
         const meter=p.timelineBoxAdapter.signatureTrack.signatureAt(tick).join('/')
         if(bpm!==lastBpm||meter!==lastMeter){
             lastBpm=bpm;lastMeter=meter
-            reading=bpm+' BPM · '+meter
+            reading={speed:bpm+' BPM',meter}
             const summary=bpm+' bpm　'+meter+'　'+lastKey
             if(songLabel.textContent!==summary)songLabel.textContent=summary
             if(!menu.hidden&&menu.dataset.id==='song-settings'){

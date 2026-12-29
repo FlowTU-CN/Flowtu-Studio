@@ -59,13 +59,13 @@ export function updateBpm(p:Project,tick:number,bpm:number) {
     else p.editing.modify(()=>p.api.setBpm(bpm),true)
 }
 
-export function conductorPoints(p:Project,extent:number) {
+export function conductorPoints(p:Project,extent:number,includeMeters=true) {
     const meter=p.timelineBoxAdapter.signatureTrack
-    const ticks=new Set<number>([0])
+    const ticks=new Set<number>([includeMeters?0:pickupInfo(p).first])
     if(hasTempoLane(p)){
         for(const e of p.timelineBoxAdapter.tempoTrackEvents.unwrap().events.asArray())ticks.add(e.position)
     }
-    for(const e of meter.iterateAll())ticks.add(e.accumulatedPpqn)
+    if(includeMeters)for(const e of meter.iterateAll())ticks.add(e.accumulatedPpqn)
     return [...ticks].sort((a,b)=>a-b).flatMap(tick=>{
         const sec=p.tempoMap.ppqnToSeconds(tick)
         if(sec<0||sec>=extent)return []
@@ -81,6 +81,7 @@ export function conductorGrid(p:Project,from:number,to:number,pixelsPerSecond:nu
     const first=clock.secondsToPPQN(Math.max(0,from)),last=clock.secondsToPPQN(to)
     const meters=Array.from(track.iterateAll()), pickup=pickupInfo(p)
     const marks:{x:number;label:string}[]=[], lines:string[]=[]
+    const pulses:{tick:number,x:number,bar:number,beat:number}[]=[]
     let labeled=-Infinity,drawn=-Infinity
     const line=(x:number,major:boolean)=>{
         if(x<drawn+5)return
@@ -104,9 +105,15 @@ export function conductorGrid(p:Project,from:number,to:number,pixelsPerSecond:nu
                 labeled=x
             }
             line(x,true)
-            if(next-x>=n*10)for(let j=1;j<n;j++)line(clock.ppqnToSeconds(tick+j*unit)*pixelsPerSecond,false)
+            const number=bar+index+1-pickup.bars
+            if(x>=(pulses.at(-1)?.x??-Infinity)+7)pulses.push({tick,x,bar:number,beat:1})
+            if(next-x>=n*10)for(let j=1;j<n;j++){
+                const beatTick=tick+j*unit,bx=clock.ppqnToSeconds(beatTick)*pixelsPerSecond
+                line(bx,false)
+                pulses.push({tick:beatTick,x:bx,bar:number,beat:j+1})
+            }
         }
     }
     const gradient=lines.length?'linear-gradient(90deg,'+lines.join(',')+')':'none'
-    return {marks,gradient}
+    return {marks,gradient,pulses}
 }

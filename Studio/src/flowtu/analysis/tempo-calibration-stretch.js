@@ -58,15 +58,67 @@ function validAudio(audio) {
     audio.sampleRate > 0 && audio.frames?.length > 0 && audio.frames.every(ch => ch.length >= audio.numberOfFrames);
 }
 
-function shapeAudio(audio, frameCount) {
+function shapeAudio(audio, frameCount, skip = 0) {
   if (!validAudio(audio) || frameCount <= 0) throw Error('渲染器返回的音频为空。');
-  if (audio.numberOfFrames === frameCount) return audio;
+  if (!skip && audio.numberOfFrames === frameCount) return audio;
+  if (skip && audio.numberOfFrames < skip + frameCount - 1) throw Error('Warp 渲染长度不足，未修改工程。');
   const frames = audio.frames.map(channel => {
     const out = new Float32Array(frameCount);
-    out.set(channel.subarray(0, Math.min(audio.numberOfFrames, frameCount)));
+    out.set(channel.subarray(skip, skip + frameCount));
     return out;
   });
   return {sampleRate:audio.sampleRate, numberOfFrames:frameCount, numberOfChannels:frames.length, frames};
+}
+
+// Match the bundled openDAW Signalsmith preset (stretch.rs) and per-region
+// voice staggering (audio_region_player.rs). Keep this render-only clock out
+// of the project, the musical markers and the source timing used for undo.
+const block = 4096, hop = block / 4, quantum = 128;
+function padWarpSource(audio) {
+  const numberOfFrames = audio.numberOfFrames + 2 * block;
+  const frames = audio.frames.map(channel => {
+    const padded = new Float32Array(numberOfFrames);
+    padded.set(channel.subarray(0, audio.numberOfFrames), block);
+    return padded;
+  });
+  return {sampleRate:audio.sampleRate, numberOfChannels:frames.length, numberOfFrames, frames};
+}
+
+function warpRenderClock(local, uuid, rate, secondsPerTick) {
+  const phase = uuid.reduce((sum, byte) => sum + byte, 0) % (hop / quantum) * quantum;
+  const skip = block + phase;
+  const last = local.at(-1), duration = last.position * secondsPerTick;
+  const length = last.position + Math.ceil(skip / rate / secondsPerTick);
+  const secondsAt = frame => {
+    if (frame <= 0) return frame / rate;
+    if (frame / rate >= duration) return last.seconds + frame / rate - duration;
+    return interpolate(local, 'position', 'seconds', frame / rate / secondsPerTick);
+  };
+  // The engine advances its source cursor once per FFT hop. Integrate the
+  // exact source distance over each hop straddling a marker, including the
+  // transitions to and from the silent padding. Straight runs need no knots.
+  const changes = new Set();
+  for (const mark of local) {
+    const i = Math.floor(mark.position * secondsPerTick * rate / hop);
+    changes.add(i);
+    changes.add(i + 1);
+  }
+  const markers = [{position:0, seconds:0}];
+  let ratio = 1;
+  const append = position => {
+    const prev = markers.at(-1);
+    markers.push({position, seconds:prev.seconds + (position - prev.position) * secondsPerTick * ratio});
+  };
+  for (const i of changes) {
+    const next = (secondsAt((i+1)*hop) - secondsAt(i*hop)) * rate / hop;
+    if (Math.abs(next - ratio) < 1e-8) continue;
+    // The stream reads half a block ahead. Change the rate halfway between
+    // successive reads so rounding to PPQ cannot move it to an adjacent hop.
+    append(Math.round((skip + i*hop - block/2 - hop/2) / rate / secondsPerTick));
+    ratio = next;
+  }
+  append(length);
+  return {markers, length, skip};
 }
 
 function validateInputs(markers, duration) {
@@ -80,7 +132,7 @@ function validateInputs(markers, duration) {
   });
 }
 
-async function prepareAudio({native, project, service, regions, audio, anchor, end, markers, targetBpm, signal, outputAnchor = anchor, follow = false}) {
+async function prepareAudio({native, project, service, regions, audio, anchor, end, markers, targetBpm, signal, outputAnchor = anchor, follow = false, warp = false}) {
   if (!validAudio(audio) || !regions.length || (!follow && (!Number.isFinite(targetBpm) || targetBpm < 30 || targetBpm > 300)))
     throw Error('无效的速度校准选区。');
   const sourceDuration = audio.numberOfFrames / audio.sampleRate;
@@ -149,7 +201,7 @@ async function prepareAudio({native, project, service, regions, audio, anchor, e
         items.push({id:s.id, sample, start, finish});
         continue;
       }
-      const aSample = await store(a, s.label + ' · 校准参考');
+      const aSample = await store(warp ? padWarpSource(a) : a, s.label + ' · 校准参考');
       if (finish <= start) throw Error('片段短于一个音乐刻度。');
       const span = finish - start;
       const srcSeconds = a.numberOfFrames / a.sampleRate;
@@ -161,25 +213,27 @@ async function prepareAudio({native, project, service, regions, audio, anchor, e
         }
       }
       local.push({position:span, seconds:srcSeconds});
+      const render = warp ? warpRenderClock(local, native.uuid.parse(s.id), rate, secondsPerTick)
+        : {markers:local, length:span, skip:0};
       copy.editing.modify(() => {
         const r = native.findRegion(copy, s.id), graph = copy.boxGraph;
         if (!r) throw Error('无法在试听副本中定位片段。');
         const playMode = native.stretchBox.create(graph, native.uuid.generate(), mode => mode.transpose.setValue(0));
-        native.warpMarks.addWarpMarkers(graph, playMode, local);
+        native.warpMarks.addWarpMarkers(graph, playMode, render.markers);
         const box = r.box;
         resetBakedControls(native, copy, r);
         replaceSource(copy, box, fileBox(native, copy, aSample), playMode);
         box.timeBase.setValue(native.musicalTime);
         box.position.setValue(start);
-        box.duration.setValue(span);
-        box.loopDuration.setValue(span);
+        box.duration.setValue(render.length);
+        box.loopDuration.setValue(render.length);
       });
       // Render from a committed graph. render() internally snapshots it and isolates the selected region.
-      const b = await native.render(copy, s.id, rate, signal, [s.id], {start, end:finish}, true);
+      const b = await native.render(copy, s.id, rate, signal, [s.id], {start, end:start + render.length}, true);
       check();
       const frameStart = Math.round(start * secondsPerTick * rate);
       const frameEnd = Math.round(finish * secondsPerTick * rate);
-      const pcm = shapeAudio(b, frameEnd - frameStart);
+      const pcm = shapeAudio(b, frameEnd - frameStart, render.skip);
       const sample = await store(pcm, s.label + ' · ' + Number(targetBpm.toFixed(2)) + ' BPM');
       const clock = local.map(({position,seconds}) => ({source:seconds, target:position*secondsPerTick}));
       clock.at(-1).target = sample.duration;
@@ -278,7 +332,7 @@ export {fileBox, replaceSource, resetBakedControls};
 
 export function prepareFixed({plan, ...options}) {
   const markers = plan.points.map(({sec,tick}) => ({seconds:sec, position:tick - plan.outputAnchor}));
-  return prepareFixedAudio({...options, markers, outputAnchor:plan.outputAnchor, targetBpm:plan.fixed});
+  return prepareFixedAudio({...options, markers, outputAnchor:plan.outputAnchor, targetBpm:plan.fixed, warp:plan.warp});
 }
 
 export function prepareFollow({plan, ...options}) {

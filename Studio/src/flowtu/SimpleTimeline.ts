@@ -9,7 +9,8 @@ import {glyph} from './WorkbenchShell'
 import {meterFader} from './StudioMeters'
 import {Terminator,UUID} from '@opendaw/lib-std'
 import {PPQN,TimeBase} from '@opendaw/lib-dsp'
-import {AudioRegionBoxAdapter, AudioUnitBoxAdapter, MetaData, TrackType} from '@opendaw/studio-adapters'
+import {AudioRegionBoxAdapter, AudioUnitBoxAdapter, MetaData, TrackType, Validator} from '@opendaw/studio-adapters'
+import {setMeterPoint} from '../ui/timeline/tracks/primary/conductor-points'
 import {CaptureAudio, RegionsClipboard, type Project} from '@opendaw/studio-core'
 import type {StudioService} from '../service/StudioService'
 import {DragAndDrop} from '../ui/DragAndDrop'
@@ -63,7 +64,7 @@ import './simple-timeline.css'
 import {createStudioFilmstrip,type PictureSource} from './StudioFilmstrip'
 import './studio-filmstrip.css'
 import './studio-conductor.css'
-import {editTempoPoint,nearestTempoBeat,removeTempoPoint,tempoEvent} from './StudioTempoEdit'
+import {editTempoPoint,moveGridPulse,nearestTempoBeat,removeTempoPoint,tempoEvent} from './StudioTempoEdit'
 
 type Row = ReturnType<typeof liteTracks>[number]
 type Clip = Row['clips'][number]
@@ -156,7 +157,12 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
     const {snapping,followCursor,range:nativeRange} = service.timeline
     const automation = new Map<string,'volume'|'panning'>()
     let showTime = false, showChords = true, showArrangement = true
-    let showTempo:boolean|undefined, tempoReading:HTMLElement|undefined, tempoSelection:number|undefined
+    let showTempo=true,tempoReading:HTMLElement|undefined, meterReading:HTMLElement|undefined,tempoSelection:number|undefined
+    const guideNames={meter:'拍号',bar:'小节',beat:'节拍'}
+    const guideIcons={meter:'M4 5h6l-5 6h6m2 8 5-15m-1 11h4m-1-3v8',bar:'M5 20V4m1 1h13l-4 4 4 4H6',beat:'M4 8v8m5-12v16m5-12v8m5-10v12'}
+    type GridLane=keyof typeof guideNames
+    const gridLanes=Object.keys(guideNames) as GridLane[]
+    const visibleLanes=new Set(gridLanes), rhythmBodies=new Map<GridLane,HTMLElement>()
     let revealArea=false
     let lastClick:{id:string,time:number,x:number,y:number,area?:{start:number,end:number}}|undefined
     const views = new Map<string, HTMLElement>(), projectLife = new Terminator()
@@ -210,8 +216,10 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
     const pulseLayer=generationPulse(views,domain,empty,()=>extent)
     const recording=recordingLayer(element,views,empty)
     const analysis=createStudioAnalysis(service,{...options,selection:()=>selection,begin:pulseLayer.begin,refresh:()=>refresh(selection),
+        dock:()=>element.closest<HTMLElement>('.fs-main'),
+        seek:time=>{if(project&&!project.isRecording())seekTimeline(project,pulse(project,time))},
         onTempoApplied:()=>{
-            showTempo=undefined;tempoSelection=undefined;guidesDirty=true
+            tempoSelection=undefined;guidesDirty=true
             if(project){
                 const lead=pickupInfo(project).first
                 if(timelinePosition(project)<lead)seekTimeline(project,lead)
@@ -219,7 +227,6 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             refresh(selection)
         },
         onChordsApplied:()=>{showChords=true;guidesDirty=true}})
-    const tempoVisible=()=>showTempo??(!!project&&hasTempoLane(project))
     const runAnalysis=(action:string)=>{
         if(action==='analyze-chords'&&!showChords){showChords=true;refresh(selection)}
         return analysis.run(action)
@@ -308,7 +315,11 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         ['Keyboard & appearance…',()=>options.action?.('keyboard-settings')],
         ...heightChoices(project), [],
         ['Time only',()=>{showTime=!showTime;layout()},showTime?'✓':''],
-        ['速度轨 · BPM / 拍号',()=>{showTempo=!tempoVisible();guidesDirty=true;refresh(selection)},tempoVisible()?'✓':''],
+        ['速度轨',()=>{showTempo=!showTempo;guidesDirty=true;refresh(selection)},showTempo?'✓':''],
+        ...gridLanes.map((k):Choice=>[guideNames[k]+'轨',()=>{
+            if(visibleLanes.has(k))visibleLanes.delete(k);else visibleLanes.add(k)
+            guidesDirty=true;refresh(selection)
+        },visibleLanes.has(k)?'✓':'']),
         ['Chords',()=>{showChords=!showChords;refresh(selection)},showChords?'✓':''],
         ['Arrangement',()=>{showArrangement=!showArrangement;refresh(selection)},showArrangement?'✓':''],
         ['Follow playhead',()=>followCursor.setValue(!followCursor.getValue()),followCursor.getValue()?'✓':''],
@@ -352,9 +363,14 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         while(secondsMarks.length>labels.length)secondsMarks.pop()!.remove()
     }
     let rulerFrom=0, rulerTo=0, rulerSpacing=0, rulerStep=0, rulerUnit=0, rulerTime=false, rulerWidth=0
-    function tick(seconds: number,reading?:string) {
+    function tick(seconds: number,reading?:{speed:string,meter:string}) {
         if (!Number.isFinite(seconds) || disposed) return
-        if(tempoReading&&reading&&tempoReading.textContent!==reading)tempoReading.textContent=reading
+        if(reading){
+            const {speed,meter}=reading
+            if(tempoReading&&tempoReading.textContent!==speed)tempoReading.textContent=speed
+            if(meterReading&&meter&&meterReading.textContent!==meter)meterReading.textContent=meter
+        }
+        analysis.follow(seconds,!!project?.engine.isPlaying.getValue())
         latest = Math.max(0, seconds)
         const x = latest * width / extent, visible = x <= width
         if (line.hidden===visible) line.hidden=knob.hidden=!visible
@@ -373,7 +389,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
     let gridDirty=true, musicalGrid=false
     function drawRuler(left:number,bar:number) {
         const p=project
-        if(p&&!showTime&&(hasTempoLane(p)||p.timelineBoxAdapter.signatureTrack.enabled&&p.timelineBoxAdapter.signatureTrack.size>0)){
+        if(p&&!showTime&&(rhythmBodies.size||hasTempoLane(p)||p.timelineBoxAdapter.signatureTrack.enabled&&p.timelineBoxAdapter.signatureTrack.size>0)){
             if(!gridDirty&&musicalGrid&&rulerWidth===width&&left>=rulerFrom&&left+available<=rulerTo)return
             gridDirty=false;musicalGrid=true
             rulerWidth=width
@@ -381,6 +397,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             rulerTo=left+2*available
             const ratio=width/extent
             const grid=conductorGrid(p,rulerFrom/ratio,Math.min(extent,rulerTo/ratio),ratio)
+            paintRhythm(p,grid.pulses)
             drawSeconds(left)
             sheet.style.setProperty('--st-grid',grid.gradient)
             marks.style.background=grid.gradient+' left bottom / 100% 8px no-repeat'
@@ -419,6 +436,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         rulerFrom=Math.max(0,left-available)
         rulerTo=left+2*available
         drawSeconds(left)
+        if(p&&rhythmBodies.size)paintRhythm(p,conductorGrid(p,rulerFrom*extent/width,Math.min(extent,rulerTo*extent/width),width/extent).pulses)
         const first=Math.floor(rulerFrom/(spacing*step))*step
         let index=0
         for(let i=first; i*spacing<Math.min(width-15,rulerTo); i+=step){
@@ -560,26 +578,129 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         }
         element.focus({preventScroll:true})
     }
+    function editMeter(p:Project,at:number,x:number,y:number){
+        if(source()!==p||options.canEdit?.()===false)return
+        const track=p.timelineBoxAdapter.signatureTrack
+        const tick=track.floorToBar(Math.max(pickupInfo(p).first,Math.round(at)))
+        const point=Array.from(track.iterateAll()).find(m=>m.accumulatedPpqn===tick)
+        const number=track.toParts(tick).bars+1-pickupInfo(p).bars
+        popup.edit(x,y,'第 '+number+' 小节 · 拍号',track.signatureAt(tick).join('/'),value=>{
+            if(source()!==p||options.canEdit?.()===false)return
+            const match=/^(\d+)\s*\/\s*(\d+)$/.exec(value.trim())
+            if(!match||!Validator.isTimeSignatureValid(+match[1],+match[2]).isSuccess())throw Error('请输入有效拍号，例如 3/4。')
+            setMeterPoint(p,tick,+match[1],+match[2])
+        },['2/4','3/4','4/4','6/8','7/8'],point&&point.index>=0&&tick>pickupInfo(p).first?()=>{
+            if(source()===p&&options.canEdit?.()!==false){
+                const adapter=track.adapterAt(point.index).unwrap()
+                p.editing.modify(()=>track.deleteAdapter(adapter),true)
+            }
+        }:undefined)
+    }
+    function rhythmRow(p:Project,k:GridLane){
+        const row=el('div','guide'), body=el('div','guide-body')
+        row.classList.add('ft-st-rhythm','ft-st-'+k)
+        const name=guideNames[k],meter=k==='meter'
+        const label=button('guide-label',name+'轨','')
+        label.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="'+guideIcons[k]+'"/></svg>'
+        label.append(el('span','guide-name',name))
+        if(meter){
+            meterReading=el('span','meter-reading',p.timelineBoxAdapter.signatureTrack.signatureAt(timelinePosition(p)).join('/'))
+            label.append(meterReading)
+        }
+        label.append(el('span','plus','+'))
+        label.onclick=()=>{
+            const r=label.getBoundingClientRect()
+            if(meter)editMeter(p,timelinePosition(p),r.right,r.bottom)
+            else menuAt(label,[
+                [k==='bar'?'拖动小节线调整小节位置':'拖动拍点调整节拍位置',undefined],
+                ['隐藏'+name+'轨',()=>{visibleLanes.delete(k);guidesDirty=true;refresh(selection)}]
+            ])
+        }
+        const locate=(event:MouseEvent)=>{
+            const rect=body.getBoundingClientRect()
+            return pulse(p,extent*(event.clientX-rect.left)/rect.width)
+        }
+        body.onclick=e=>{if(!p.isRecording())seekTimeline(p,locate(e))}
+        if(meter){
+            const edit=(e:MouseEvent)=>{e.preventDefault();editMeter(p,locate(e),e.clientX,e.clientY)}
+            body.ondblclick=edit;body.oncontextmenu=edit
+        }
+        rhythmBodies.set(k,body)
+        row.append(label,body)
+        return row
+    }
+    function paintRhythm(p:Project,pulses:ReturnType<typeof conductorGrid>['pulses']){
+        if(!rhythmBodies.size)return
+        const first=pickupInfo(p).first
+        for(const [k,body] of rhythmBodies){
+            const nodes=document.createDocumentFragment()
+            const marker=(tick:number,title:string,value:string)=>{
+                const node=button('grid-point',title,value)
+                node.style.left=pct(p.tempoMap.ppqnToSeconds(tick)/extent)
+                node.dataset.tick=String(tick)
+                node.onclick=e=>{e.stopPropagation();if(!p.isRecording())seekTimeline(p,tick)}
+                nodes.append(node)
+                return node
+            }
+            if(k==='meter'){
+                for(const m of p.timelineBoxAdapter.signatureTrack.iterateAll()){
+                    const tick=m.accumulatedPpqn
+                    if(tick<first||p.tempoMap.ppqnToSeconds(tick)>=extent)continue
+                    const text=m.nominator+'/'+m.denominator
+                    const node=marker(tick,'双击修改拍号 · '+text,text)
+                    const edit=(e:MouseEvent)=>{e.preventDefault();e.stopPropagation();editMeter(p,tick,e.clientX,e.clientY)}
+                    node.ondblclick=edit;node.oncontextmenu=edit
+                }
+            }else{
+                const bar=k==='bar'
+                let labelAt=-Infinity
+                for(const [i,pt] of pulses.entries()){
+                    if(bar && pt.beat!==1)continue
+                    const {tick}=pt, next=pulses[i+1]
+                    const title='第 '+pt.bar+' 小节'+(bar?'':' · 第 '+pt.beat+' 拍')
+                    const text=bar?(pt.x-labelAt>=30?String(pt.bar):''):!next||next.x-pt.x>23?String(pt.beat):''
+                    if(text)labelAt=pt.x
+                    const node=marker(tick,title+(tick>first?' · 拖动调整位置':''),text)
+                    node.classList.toggle('downbeat',pt.beat===1)
+                    if(tick<=first)continue
+                    node.onpointerdown=e=>{
+                        if(e.button||options.canEdit?.()===false)return
+                        e.stopPropagation()
+                        const start=e.clientX,scale=extent/body.getBoundingClientRect().width
+                        const time=p.tempoMap.ppqnToSeconds(tick)
+                        node.setPointerCapture(e.pointerId)
+                        node.onpointermove=move=>{node.style.transform='translateX('+(move.clientX-start)+'px)'}
+                        node.onlostpointercapture=()=>{
+                            node.style.transform='';node.onpointermove=null;node.onpointerup=null
+                        }
+                        node.onpointerup=up=>{
+                            const dx=up.clientX-start
+                            if(Math.abs(dx)<3||source()!==p||options.canEdit?.()===false)return
+                            attempt(()=>moveGridPulse(p,tick,time+dx*scale,bar))
+                        }
+                    }
+                }
+            }
+            body.replaceChildren(nodes)
+        }
+    }
     function tempoRow(p:Project){
         const row=el('div','guide'),body=el('div','guide-body')
         row.classList.add('ft-st-tempo')
-        const label=button('guide-label','速度轨 · 校准速度','')
+        const label=button('guide-label','速度轨 · 编辑 BPM','')
         label.innerHTML=glyph('metro')
         const here=Math.max(pickupInfo(p).first,timelinePosition(p))
-        tempoReading=el('span','tempo-reading',tempoAt(p,here)+' BPM · '+p.timelineBoxAdapter.signatureTrack.signatureAt(here).join('/'))
+        tempoReading=el('span','tempo-reading',tempoAt(p,here)+' BPM')
         label.append(el('span','guide-name','速度'),tempoReading,el('span','plus','+'))
         label.onclick=()=>menuAt(label,[
-            ['校准速度…',()=>analysis.run('calibrate-tempo')],
             ['在播放头添加速度点…',()=>{
                 const r=label.getBoundingClientRect()
                 edit(r.right,r.bottom,Math.round(Math.max(original,timelinePosition(p))))
             }],
-            ['播放头速度与拍号…',()=>options.action?.('song-settings')],
-            ['节拍器设置…',()=>options.action?.('metro-settings')],[],
             ['隐藏速度轨',()=>{showTempo=false;guidesDirty=true;refresh(selection)}]
         ])
         const original=pickupInfo(p).first
-        const points=conductorPoints(p,extent).filter(pt=>pt.tick>=original)
+        const points=conductorPoints(p,extent,false).filter(pt=>pt.tick>=original)
         if(!points.length){row.append(label,body);return row}
         const low=Math.min(...points.map(pt=>pt.bpm)),high=Math.max(...points.map(pt=>pt.bpm))
         const y=(bpm:number)=>high===low?24:30-11*(bpm-low)/(high-low)
@@ -640,9 +761,9 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         body.ondblclick=insert
         body.oncontextmenu=e=>{e.preventDefault();insert(e)}
         body.onclick=e=>{if(project===p&&!p.isRecording())locate(atX(e.clientX,e.shiftKey))}
-        points.forEach(({tick,sec,bpm,meter},i)=>{
+        points.forEach(({tick,sec,bpm},i)=>{
             const point=tempoEvent(p,tick)
-            const text=bpm+' BPM'+(points[i-1]?.meter===meter?'':' · '+meter)
+            const text=bpm+' BPM'
             const marker=button('tempo-point',clock(sec,true)+' · '+text+' · 单击选中，双击编辑，拖动调速或移动','')
             marker.dataset.tempoTick=String(tick)
             marker.setAttribute('aria-pressed',String(tick===tempoSelection))
@@ -664,7 +785,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
                     [ramp?'至下一点保持恒速':'渐变到下一速度点',points[i+1]?()=>{
                         if(editable())editTempoPoint(p,tick,point?.value??bpm,tick,!ramp)
                     }:undefined],
-                    ['此小节速度与拍号…',()=>options.action?.('song-settings')],[],
+                    [],
                     ['删除速度点',point&&tick>original?()=>remove(tick):undefined,'Del']
                 ])
             }
@@ -1142,7 +1263,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             pending = false
             projectLife.terminate()
             tracks.clear()
-            showTempo=undefined
+            showTempo=true
             tempoSelection=undefined
             gridDirty=true
             guidesDirty=true
@@ -1200,7 +1321,11 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             guideArrangement=showArrangement
             guides.replaceChildren()
             tempoReading=undefined
-            if(p && tempoVisible())guides.append(tempoRow(p))
+            rhythmBodies.clear()
+            meterReading=undefined
+            gridDirty=true
+            if(p && showTempo)guides.append(tempoRow(p))
+            if(p)for(const k of gridLanes)if(visibleLanes.has(k))guides.append(rhythmRow(p,k))
             if(p && showChords)guides.append(guideRow(p,'Chords'))
             if(p && showArrangement)guides.append(guideRow(p,'Arrangement'))
         }
@@ -1680,24 +1805,24 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
                 const previous=lastClick
                 lastClick=undefined
                 // Wait for pointer-up so a drag can still select a range or move the clip.
-                // The title and Shift+click remain available for selection without opening a dialog.
+                // Shift+click remains available for selection without changing the editor.
                 const audio=clip?.region instanceof AudioRegionBoxAdapter
                 const plainSelect=g.tool==='select'&&!audioTools.mode&&!g.adjust&&
                     !e.altKey&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey
-                if(audio && clip && row && plainSelect && op==='range' &&
+                if(audio && clip && row && plainSelect && (op==='range'||op==='move') &&
                     options.canEdit?.()!==false && !p.engine.isRecording.getValue()){
                     const hit=secondsAt(g.x)
                     selectPoint(p,row,at,clip,hit)
                     openClipGrid(row,clip,hit)
                     return
                 }
-                // Double-clicking the title or a MIDI clip preserves a pre-existing range.
-                if(clip && previous?.id===clip.id && e.timeStamp-previous.time<380 &&
-                    Math.hypot(g.x-previous.x,g.y-previous.y)<6 && (!audio || (plainSelect && op==='move'))){
+                // Double-clicking a MIDI clip preserves a pre-existing range.
+                if(clip && !audio && previous?.id===clip.id && e.timeStamp-previous.time<380 &&
+                    Math.hypot(g.x-previous.x,g.y-previous.y)<6){
                     const area=previous.area??clip
                     choose(p,row,clip,area.start,area.end,g.adjust?area.start:at,!!previous.area)
-                    if(audio && row)openClipGrid(row,clip,secondsAt(g.x))
-                    else if(!audio)options.action?.('edit-notes')
+                    analysis.closeClip()
+                    options.action?.('edit-notes')
                     return
                 }
                 if(g.adjust)return
@@ -1815,7 +1940,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             e.stopImmediatePropagation()
             return
         }
-        if(target instanceof HTMLElement && target.closest('.ft-st-tempo-point') && ['Backspace','Delete','Enter'].includes(e.key))return
+        if(target instanceof HTMLElement && target.closest('.ft-grid-dialog,.ft-st-grid-point,.ft-st-tempo-point') && ['Backspace','Delete','Enter'].includes(e.key))return
         if(target instanceof HTMLElement && (target.isContentEditable ||
             target.closest('input,textarea,select,[role=textbox],[role=slider],[role=separator],[data-flowtu-menu],.fs-side,.fs-dock')))return
         const p=source(), key=e.key.toLowerCase()

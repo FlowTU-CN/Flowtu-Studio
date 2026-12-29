@@ -1,0 +1,53 @@
+/* Compact view inside the Studio arrangement. */
+html.docked {height:100%;--labels:110px;--panel:#1c1e20;--line:#323539;--green:#ffb465}
+.docked .tabs [hidden],.docked .metrics small {display:none}
+.docked .metrics>div {white-space:nowrap}
+.docked body,.docked main,.docked .workspace {height:100%;margin:0;max-width:none;padding:0;overflow:hidden}
+.docked .workspace {gap:0;grid-template-columns:minmax(0,1fr) 225px;grid-template-rows:minmax(0,1fr)}
+.docked .editor,.docked .inspector,.docked .modelbox {border:0;border-radius:0;min-height:0;min-width:0}
+.docked .editor {display:flex;flex-direction:column}
+.docked .editor .transport {height:34px;min-height:34px;padding:0 8px;flex-wrap:nowrap;gap:10px;overflow:auto;scrollbar-width:thin}
+.docked .controls,.docked .options,.docked #trackMenu,.docked #trackChoices {flex-wrap:nowrap;flex:none;gap:4px}
+.docked .transport :is(button,select),.docked #trackMenu button {font-size:11px;min-height:23px;height:24px;padding:2px 5px;white-space:nowrap}
+.docked .controls button {width:26px}
+.docked .clock {font-size:13px}
+.docked #trackMenu {padding:0;border:0;background:none}
+.docked .rulergrid {height:25px;min-height:0;flex:0 0 25px}
+.docked #tracks {flex:1 1 auto;min-height:0;overflow:auto;scrollbar-width:thin}
+.docked #tracks #audioWindow {position:relative;flex:1 0 auto}
+.docked #audioWindow .lane[data-lane=audio] {min-height:92px;flex:1 0 92px}
+.docked .laneLabel {padding-inline:8px;gap:5px}
+.docked .laneLabel strong {font-size:12px}
+.docked .laneLabel small {font-size:10px}
+.docked #waveTools {padding:2px 7px;flex-wrap:nowrap;overflow:auto;scrollbar-width:thin}
+.docked #waveTools [role=group] {flex-wrap:nowrap;flex:none}
+.docked #waveTools :is(button,select) {min-height:21px;font-size:11px;white-space:nowrap}
+.docked #dragHint,.docked #rangeText,.docked .inspector>h2,.docked .songtitle,.docked #saved {display:none}
+.docked .overviewrow {height:29px;flex:none;grid-template-columns:var(--labels) minmax(0,1fr) auto}
+.docked .viewtools {padding:0 3px;border:0;min-height:0}
+.docked .inspector {border-left:1px solid var(--line);padding:7px 10px;overflow:auto;scrollbar-width:thin}
+.docked .inspector>* {flex-shrink:0}
+.docked .inspector .songhead {display:flex;flex-direction:column-reverse;padding:0;gap:5px;align-items:stretch;min-height:0}
+.docked .metrics {justify-content:space-between;gap:4px}
+.docked .metrics strong {font-size:14px}
+.docked .metrics span {margin:0;font-size:10px}
+.docked .analyzearea {display:flex;align-items:center;gap:7px}
+.docked #detect {min-height:27px;padding:4px 8px;white-space:nowrap;font-size:12px}
+.docked .analyzearea #state {font-size:10px;line-height:1.3;text-align:left}
+.docked .tabs {margin:7px 0;padding:2px}
+.docked .tabs button,.docked .history button {font-size:11px;min-height:22px;padding:3px 4px}
+.docked #markerPanel h3 {font-size:13px;margin:0 0 5px}
+.docked #markerPanel p {margin:5px 0;font-size:11px;line-height:1.45}
+.docked .history,.docked .modelbox,.docked .gridtools {margin:7px 0 0;padding:7px 0 0;gap:5px}
+.docked .gridtools label {display:flex;justify-content:space-between;width:100%}
+.docked .gridtools select {max-width:120px}
+.docked .modelbar {flex-wrap:wrap}
+@media(max-width:1100px){
+  .docked #trackChoices svg,.docked .trackPresets,.docked #trackOrder {display:none}
+  .docked .workspace {grid-template-columns:minmax(0,1fr) 190px}
+}
+@media(max-width:760px){
+  .docked .workspace {display:flex;flex-direction:column;overflow:auto}
+  .docked .editor {flex:none;height:100%}
+  .docked .inspector {flex:none;overflow:visible}
+}

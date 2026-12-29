@@ -275,7 +275,7 @@ export async function mountTempoCalibration(service, target, panel, session) {
   }
   try {
     if (project.engine.isRecording.getValue()) throw new Error('请先结束录音，再校准速度。')
-    if (project.engine.isPlaying.getValue()) project.engine.stop()
+    if (!session.editor && project.engine.isPlaying.getValue()) project.engine.stop()
     span = audioRegions(target)
     regions = target.region ? span : span.filter(region => !region.mute)
     if (!regions.length) throw new Error('请选中含音频的片段或轨道。')
@@ -284,11 +284,35 @@ export async function mountTempoCalibration(service, target, panel, session) {
     anchor = Math.round(Math.min(...span.map(region => region.position)))
     end = Math.round(Math.max(...span.map(region => region.complete)))
     let observing = false
-    const change = () => { if (observing) invalidate() }
+    let gridView, pendingFrame, version=0
+    const content=fingerprint(span,true)
+    const change = () => {
+      if (!observing || finished || invalid || committing) return
+      if (!session.editor) return invalidate()
+      // One edit can emit several notifications before the new tempo map and
+      // seconds-based region endpoints agree. Read them after the transaction.
+      version++
+      if (pendingFrame) return
+      pendingFrame=requestAnimationFrame(()=>{
+        pendingFrame=0
+        if (finished || invalid || committing || !audioRegions(target).length) return
+        anchor=Math.round(regions[0].position)
+        end=Math.round(regions[0].complete)
+        const duration=project.tempoMap.intervalToSeconds(anchor,end)
+        if (!gridView || content!==fingerprint(span,true) || !regions[0].isPlayModeNoStretch ||
+            Math.abs(duration-originalSeconds)>.002) {
+          session.editor.reload(gridView?.position()??session.editor.offset)
+          return
+        }
+        signature=fingerprint(span)
+        gridView.sync(projectGrid(project,anchor,end,native.pickupInfo(project)),project.tempoMap.getTempoAt(end-1))
+      })
+    }
+    if(session.editor)session.onDispose(()=>cancelAnimationFrame(pendingFrame))
     subscriptions.push(project.tempoMap.subscribe(change), project.timelineBoxAdapter.signatureTrack.subscribe(change))
     for (const region of span) {
       if (region.subscribeChange) subscriptions.push(region.subscribeChange(() => {
-        if (observing && !invalid && !committing && fingerprint(audioRegions(target)) !== signature) invalidate()
+        if (fingerprint(audioRegions(target)) !== signature) change()
       }))
     }
     observing = true
@@ -318,30 +342,40 @@ export async function mountTempoCalibration(service, target, panel, session) {
       panel.classList.add('ft-clip-grid');
       for (const child of panel.children) child.hidden = true;
       session.trace.finish();
-      await openTempoGrid({
+      gridView=await openTempoGrid({
         panel, audio, wav, name:session.editor.name, offset:session.editor.offset, regionId:ids[0], signal:controller.signal, check,
+        seek:time=>session.editor.seek(project.tempoMap.ppqnToSeconds(anchor)+time),
+        onPlay:()=>{if(project.engine.isPlaying.getValue())project.engine.stop()},
         projectGrid:projectGrid(project,anchor,end,native.pickupInfo(project)),
+        lastBpm:project.tempoMap.getTempoAt(Math.max(anchor,end-1)),
         meter:project.timelineBoxAdapter.signatureTrack.signatureAt(anchor), lock:session.lock,
         platform:usePlatformTempo(),
         detect:async () => {
           try { return await analyzeBeats(session, wav, project, anchor, end, controller.signal) }
           finally { session.trace.finish() }
         },
-        commit:async candidate => {
+        commit:async (candidate,targetBpm,onWrite) => {
           check();
+          const before=version
+          if(pendingFrame)throw Error('正在同步工程网格，请稍后再应用。')
           const plan = await prepareCalibration({project, service, regions, anchor, end, audio,
-            analysis:candidate, mode:'follow', signal:controller.signal});
+            analysis:candidate, mode:targetBpm==null?'follow':'fixed', targetBpm, signal:controller.signal});
           try {
             check();
+            if(version!==before)throw Error('工程网格已变动，请核对后重新应用。')
+            onWrite();
             committing = true;
-            await applyCalibration(plan, check);
+            await applyCalibration(plan, ()=>{check();if(version!==before)throw Error('工程已变化，请重新应用。')});
             service.timeline?.primaryVisibility?.tempo?.setValue(true);
             service.timeline?.primaryVisibility?.signature?.setValue(true);
             subscriptions.splice(0).forEach(subscription => subscription.terminate());
             session.onApplied();
+            session.editor.reload(gridView.position())
+            return plan.duration;
           } finally { committing = false; disposeCalibration(plan); }
         }
       });
+      session.editor.bind((seconds,playing)=>gridView.follow(seconds-project.tempoMap.ppqnToSeconds(anchor),playing))
       return;
     }
     status('正在检测拍点、速度变化和拍号…')

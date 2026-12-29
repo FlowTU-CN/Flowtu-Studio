@@ -171,6 +171,31 @@ const id = liteTracks(p)[0].clips[0].id
     // Retained for redo, only the temporary bounce should have been released.
     assert.equal(samples.size,2)
     for(const key of samples.keys())if(key!==sample.uuid)samples.delete(key)
+
+    // A manually corrected off-centre beat is a source marker, not the
+    // destination time. Write only this clip's tempo, including on the last clip.
+    const grid={...analysis,exactGrid:true,projectLead:0,beats:[0,.55],beatLengths:[1,1],
+        tempos:[{time:0,bpm:60/.55},{time:.55,bpm:60/.45}]}
+    const warp=await prepareCalibration({project:p,service:mock,regions:[takeRegion(p,id)],anchor:2*Q,end:4*Q,
+        audio,analysis:grid,mode:'fixed',targetBpm:96,signal:AbortSignal.timeout(10000)})
+    assert.equal(warp.sourceToOutput(.55),.625)
+    assert.equal(warp.outputToSource(.625),.55)
+    assert.equal(warp.duration,1.25)
+    assert.equal(warp.audio.numberOfFrames,Math.round(1.25*warp.audio.sampleRate))
+    assert(warp.audio.frames[0].some((x:number)=>Math.abs(x)>.05))
+    await applyCalibration(warp,()=>{})
+    assert.equal(p.tempoMap.getTempoAt(2*Q-1),120)
+    assert.equal(p.tempoMap.getTempoAt(2*Q),96)
+    assert.equal(p.tempoMap.getTempoAt(4*Q-1),96)
+    assert.equal(p.tempoMap.getTempoAt(4*Q),120)
+    const warped=takeRegion(p,id)
+    assert.equal(warped.position,2*Q)
+    assert(Math.abs(p.tempoMap.ppqnToSeconds(warped.complete)-2.25)<.001)
+    p.editing.undo()
+    assert.equal(p.tempoMap.getTempoAt(2*Q),120)
+    assert.equal(fingerprint([takeRegion(p,id)]),source)
+    await disposeCalibration(warp)
+    for(const key of samples.keys())if(key!==sample.uuid)samples.delete(key)
     Reflect.set(SampleStorage,'get',previous)
 }
 

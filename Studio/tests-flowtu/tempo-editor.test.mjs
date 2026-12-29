@@ -19,7 +19,7 @@ test('Clip grid starts on the current project, edits waveform boundaries offline
     const origin='https://tempo.invalid/'
     await page.route('**/*',route=>{
         const file=route.request().url().slice(origin.length)
-        if(!['index.html','grid.js','lab.js','studio-clip.js','lab.css'].includes(file))return route.abort()
+        if(!['index.html','grid.js','lab.js','studio-clip.js','lab.css','dock.css'].includes(file))return route.abort()
         return route.fulfill({path:fileURLToPath(new URL('../public/tempo-editor/'+file,import.meta.url))})
     })
     const open=async()=>{
@@ -51,6 +51,13 @@ test('Clip grid starts on the current project, edits waveform boundaries offline
     }
     await open()
     assert.deepEqual(await read(),{snapshot:null,ready:true,calls:0})
+    const forWarp=()=>page.evaluate(()=>window.editor.snapshot({warp:true}))
+    const initialWarp=await forWarp()
+    assert.equal(initialWarp.keepProjectLength,true)
+    assert.equal(initialWarp.projectLead,480)
+    assert.deepEqual(initialWarp.beats,[.25,.75,1.25,2.25,3.25,4.25,5.25,6.25])
+    assert.deepEqual(initialWarp.beatLengths,Array(8).fill(1))
+    assert.equal((await read()).calls,0)
     assert.equal(await page.locator('#count-beats').innerText(),'8 拍')
     assert.equal(await page.locator('#detectLabel').innerText(),'检测节奏')
     const grid=page.locator('#c-grid')
@@ -70,6 +77,8 @@ test('Clip grid starts on the current project, edits waveform boundaries offline
     const before=await inputs()
     await gridGesture(4.25,4.55)
     const dragged=(await read()).snapshot
+    assert.equal(dragged.keepProjectLength,false)
+    assert.deepEqual(await forWarp(),dragged)
     assert.equal(dragged.downbeats.length,2)
     assert.ok(Math.abs(dragged.downbeats[1]-4.55)<.012)
     assert.equal(dragged.downbeats[0],1.25)
@@ -121,6 +130,17 @@ test('Clip grid starts on the current project, edits waveform boundaries offline
     assert.deepEqual(await read(),{...merged,calls:1})
     await page.locator('#detect').click()
     assert.equal(await page.locator('#rawTab').innerText(),'模型原始')
+    assert.equal((await read()).snapshot.bpm,90)
+    // Project edits must replace the viewed grid without uploading audio or
+    // erasing the unapplied detection. The original draft remains recoverable.
+    await page.evaluate(()=>window.editor.syncProject({
+        bpm:96,beats:Array.from({length:12},(_,i)=>i*.625),downbeats:[0,1.875,3.75,5.625],
+        firstBeat:1,firstBar:1,leadTicks:0,nextBeatTime:7.5,tempos:[{time:0,bpm:96}],
+        meters:[{time:0,numerator:3,denominator:4,beatQuarters:1,groups:[1,1,1]}]
+    }))
+    assert.deepEqual(await read(),{snapshot:null,ready:true,calls:2})
+    assert.deepEqual((await forWarp()).downbeats,[0,1.875,3.75,5.625])
+    await page.getByRole('button',{name:'恢复草稿'}).click()
     assert.equal((await read()).snapshot.bpm,90)
     assert.deepEqual(errors,[])
 })

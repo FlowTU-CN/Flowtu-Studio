@@ -1764,10 +1764,13 @@ function draw(){
   drawOverview();
   $("rangeText").textContent=track ? fmt(start)+" – "+fmt(start+span)+"  /  "+fmt(duration()) : "—";
   $("clock").textContent=fmt(audio.currentTime,true);
-  const at=scoreEvents[lower(scoreEvents,audio.currentTime+1e-7)-1];
-  const local=activeTempoPlan[lower(activeTempoPlan,audio.currentTime+1e-7)-1];
+  // Browser seeks are sample-quantized. A locate on a tempo boundary can
+  // come back a fraction of a sample before the requested beat.
+  const cursor=audio.currentTime+(projectSource()?1/44100:1e-7);
+  const at=scoreEvents[lower(scoreEvents,cursor)-1];
+  const local=activeTempoPlan[lower(activeTempoPlan,cursor)-1];
   if(projectSource()){
-    const tempo=original.tempos[lower(original.tempos,audio.currentTime+1e-7)-1];
+    const tempo=original.tempos[lower(original.tempos,cursor)-1];
     const label=(tempo?.bpm??projectSource().bpm).toFixed(2);
     if($("bpmTop").textContent!==label)$("bpmTop").textContent=label;
   }
@@ -1779,9 +1782,11 @@ function draw(){
 }
 function redraw(){if(!drawing){drawing=true;requestAnimationFrame(draw);}}
 new ResizeObserver(redraw).observe($("tracks"));
+let onClipSeek;
 function seek(t){
   if(!track)return;
   audio.currentTime=clamp(t,0,duration());resetClicks();redraw();
+  onClipSeek?.(audio.currentTime);
 }
 function hit(k,t,y,w){
   if(k==="beats" && y<=17 && isCorrectedAt(t)){
