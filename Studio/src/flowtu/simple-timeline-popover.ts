@@ -73,7 +73,7 @@ export function timelinePopover(run: (fn: () => void) => void) {
         open(x,y,'dialog')
     }
     const edit = (x: number, y: number, title: string, value: string, save: (value:string) => void,
-                  presets: string[] = [], remove?: () => void) => {
+                  presets: string[] = [], remove?: () => void, extra?: {label:string,action:()=>void}) => {
         close()
         const label = document.createElement('label'), input = document.createElement('input')
         label.textContent = title
@@ -91,6 +91,11 @@ export function timelinePopover(run: (fn: () => void) => void) {
         }
         if (presets.length) panel.append(list)
         const bar = document.createElement('div')
+        if(extra){
+            const action=document.createElement('button')
+            action.type='button';action.textContent=extra.label
+            action.onclick=()=>{close();run(extra.action)};bar.append(action)
+        }
         if (remove) {
             const del=document.createElement('button');del.type='button';del.textContent='Delete'
             del.onclick=()=>{close();run(remove)};bar.append(del)

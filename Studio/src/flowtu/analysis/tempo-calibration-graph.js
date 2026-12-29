@@ -8,19 +8,39 @@ export async function prepareCalibration(options) {
   const {project,service,regions,anchor,end,audio,analysis,mode,targetBpm,signal}=options
   signal.throwIfAborted()
   if (!Number.isFinite(anchor)||!(end>anchor)||!regions.length) throw Error('请选择有效的参考音频。')
+  if(mode==='fixed' && (!Number.isFinite(targetBpm)||targetBpm<30||targetBpm>300))
+    throw Error('目标速度需要在 30 到 300 BPM 之间。')
   const map=curve(project,analysis,anchor,end,lengthOf(audio),mode==='fixed'?targetBpm:0,native.pickupInfo(project).first)
   const capture=captureConductor(project)
   const clone=project.copy()
   let rendered=audio, staged, clicks,duration
   try {
     clone.editing.modify(()=>writeConductor(clone,map,capture,native))
+    if(analysis.exactGrid){
+      const origin=clone.tempoMap.ppqnToSeconds(map.outputAnchor)
+      const firsts=new Set(analysis.downbeats)
+      for(const point of map.grid){
+        const seconds=clone.tempoMap.ppqnToSeconds(point.tick)-origin
+        // In Warp the source beat moves to the fixed-tempo destination.
+        // Follow mode instead keeps every source timestamp unchanged.
+        const expected=map.warp ? map.sourceToOutput(point.sec) : point.sec
+        if(Math.abs(seconds-expected)>.001 ||
+            (firsts.has(point.sec) && clone.timelineBoxAdapter.signatureTrack.floorToBar(point.tick)!==point.tick)){
+          throw Error('工程无法表示 '+point.sec.toFixed(3)+' 秒处的校准网格，请检查相邻拍点和小节长度。')
+        }
+      }
+    }
     duration=map.sourceToOutput(lengthOf(audio))
+    if(map.warp && Math.abs(clone.tempoMap.intervalToSeconds(map.outputAnchor,map.endTick)-duration)>.001)
+      throw Error('目标速度与片段区间不匹配，未修改工程。')
     clicks=projectClicks(clone,map.outputAnchor,map.endTick)
     if (mode === 'fixed' || regions.some(region => region.timeBase === native.musicalTime || !region.isPlayModeNoStretch)) {
       const stretch = await import('./tempo-calibration-stretch.js')
       const prepareAudio = mode === 'fixed' ? stretch.prepareFixed : stretch.prepareFollow
       staged=await prepareAudio({native,project,service,regions,anchor,end,audio,signal,clone,plan:map})
       rendered=staged.audio
+      if(map.warp && Math.abs(lengthOf(rendered)-duration)>.001)
+        throw Error('拉伸后的音频长度与工程网格不匹配，未修改工程。')
     }
     signal.throwIfAborted()
   } catch (error) {

@@ -20,10 +20,12 @@ import type {BeginGeneration} from './GenerationPulse'
 import {labels,mountTempoCalibration,requestAnalysis} from './analysis/runtime.js'
 
 const actions=new Map([
+    ['edit-tempo-grid','音频节奏校准'],
     ['analyze-chords','分析和声'],['analyze-all-chords','分析全曲和声'],['calibrate-tempo','校准速度'],
     ['split-instruments','按乐器拆分'],['dettato','音频转多乐器 MIDI'],['match-instruments','自动匹配音色']
 ])
 type Options={selection:()=>SimpleSelection;select:(area:SimpleSelection)=>void;canEdit?:()=>boolean;tell:(msg:string)=>void;begin:BeginGeneration;
+    dock:()=>HTMLElement|null;seek:(seconds:number)=>void
     action?:(action:string)=>void;refresh:()=>void;onTempoApplied:()=>void;onChordsApplied:()=>void}
 type Row=ReturnType<typeof liteTracks>[number]
 type Trace=Parameters<typeof requestAnalysis>[3]
@@ -143,6 +145,8 @@ async function detectChords(service:StudioService,p:Project,input:Source,signal:
 
 export function createStudioAnalysis(service:StudioService,options:Options){
     let closeCurrent:(()=>void)|undefined
+    let clipDock:{id:string,follow?:(time:number,playing:boolean)=>void}|undefined
+    let dockHeight=0
     let lastReport:{project:Project,report:HarmonyReport}|undefined
     let harmony:{project:Project,action:string,validate:()=>void,interrupt:()=>void}|undefined
     let retryAt=0
@@ -153,10 +157,12 @@ export function createStudioAnalysis(service:StudioService,options:Options){
         if(closeCurrent||!lastReport||!hasReport())return
         closeCurrent=showHarmonyReport(lastReport.report,()=>{closeCurrent=undefined})
     }
-    function run(action:string,sel=options.selection()){
+    function run(action:string,sel=options.selection(),clipOffset=0){
         const title=actions.get(action)
         if(!title)return false
         const chords=action.endsWith('chords')
+        const dock=action==='edit-tempo-grid'?options.dock():null
+        if(dock&&clipDock&&clipDock.id===sel.clipId)return true
         if(!service.hasProfile||options.canEdit?.()===false){options.tell('请在可编辑且未录音时打开分析工具。');return true}
         if(chords&&harmony?.project===service.project&&harmony.action===action)return true
         if(chords&&service.project.engine.isRecording.getValue()){options.tell('请在可编辑且未录音时打开分析工具。');return true}
@@ -171,11 +177,13 @@ export function createStudioAnalysis(service:StudioService,options:Options){
         const invalidated='工程、录音状态或权限已变化，请重新分析。'
         const check=()=>{
             signal.throwIfAborted()
-            if(chords&&!dialog.open){close();signal.throwIfAborted()}
+            if(chords&&!modal?.open){close();signal.throwIfAborted()}
             if(!canEdit()||changed)throw Error(invalidated)
         }
-        const dialog=document.createElement('dialog')
+        const modal=dock?undefined:document.createElement('dialog')
+        const dialog=modal??document.createElement('section')
         dialog.className='ft-tempo-dialog'
+        if(action==='edit-tempo-grid')dialog.classList.add('ft-grid-dialog')
         if(chords)dialog.classList.add('ft-harmony-dialog')
         dialog.setAttribute('aria-label',title)
         dialog.innerHTML='<header><h2></h2><button type="button" aria-label="关闭" title="关闭">×</button></header><p class="ft-stages" role="status"></p><div class="ft-analysis-content"></div><div class="ft-analysis-choices"></div>'
@@ -186,18 +194,36 @@ export function createStudioAnalysis(service:StudioService,options:Options){
         if(display)cleanup.push(display.pause)
         const close=()=>{
             if(signal.aborted)return
-            if(closeCurrent===close){closeCurrent=undefined;harmony=undefined}
+            if(closeCurrent===close){closeCurrent=undefined;harmony=undefined;clipDock=undefined}
             controller.abort()
             for(const fn of cleanup)fn()
-            dialog.close()
+            modal?.close()
             dialog.remove()
         }
         closeCurrent=close
         button.onclick=close
-        if(chords)dialog.onclose=close
-        dialog.oncancel=e=>{e.preventDefault();if(!locked)close()}
-        document.body.append(dialog)
-        dialog.showModal()
+        if(modal){
+            if(chords)modal.onclose=close
+            modal.oncancel=e=>{e.preventDefault();if(!locked)close()}
+            document.body.append(modal)
+            modal.showModal()
+        }else if(dock){
+            clipDock={id:sel.clipId!}
+            const grip=dialog.querySelector('header')!
+            grip.title='上下拖动调整高度'
+            if(dockHeight)dialog.style.height=dockHeight+'px'
+            grip.onpointerdown=e=>{
+                if(e.button||button.contains(e.target as Node))return
+                const bottom=dialog.getBoundingClientRect().bottom
+                grip.setPointerCapture(e.pointerId)
+                grip.onpointermove=move=>{
+                    dockHeight=Math.max(220,Math.min(bottom-move.clientY,dock.clientHeight*.7))
+                    dialog.style.height=dockHeight+'px'
+                }
+                grip.onlostpointercapture=()=>grip.onpointermove=null
+            }
+            dock.append(dialog)
+        }
         const interrupt=()=>{
             if(signal.aborted||writing)return
             close()
@@ -205,6 +231,9 @@ export function createStudioAnalysis(service:StudioService,options:Options){
         }
         const watch=p.editing.subscribe(()=>{
             changed=true
+            if(dock)queueMicrotask(()=>{
+                if(!signal.aborted&&(!canEdit()||!liteTracks(p).some(r=>r.clips.some(c=>c.id===sel.clipId))))close()
+            })
             if(chords)interrupt()
         })
         cleanup.push(()=>watch.terminate())
@@ -317,7 +346,7 @@ export function createStudioAnalysis(service:StudioService,options:Options){
             const input=source(p,action==='analyze-all-chords'?{start:0,end:0}:sel,!chords)
             const {rows,start,end,area}=input
             if(action==='dettato'&&!hasAnalysisHost())throw Error('此功能需要本机 Studio 分析引擎。请在安装了分析组件的电脑上打开本机版本。')
-            if(action==='calibrate-tempo'){
+            if(action==='calibrate-tempo'||action==='edit-tempo-grid'){
                 const regions=rows[0].clips.flatMap(c=>c.region instanceof AudioRegionBoxAdapter?[c.region]:[])
                 // A short melodic stem often stresses offbeats. Match only drums covering
                 // the same span. They aid detection, never get stretched or added to playback.
@@ -327,11 +356,22 @@ export function createStudioAnalysis(service:StudioService,options:Options){
                     r.id!==rows[0].id&&drums.test(r.label)&&r.track.enabled.getValue()&&!r.unit.box.mute.getValue()&&
                     r.clips.some(c=>c.start<=left+.02&&c.end>=left&&!c.region.mute)&&
                     r.clips.some(c=>c.end>=right-.02&&c.start<right&&!c.region.mute)):undefined
-                stage.before(Object.assign(document.createElement('p'),{className:'ft-tempo-source',textContent:rows[0].label+' · '+regions.length+' 个完整片段'}))
+                const name=regions[0]?.box.label.getValue() || rows[0].label
+                if(dock)dialog.querySelector('h2')!.textContent='音频编辑  /  '+name
+                else stage.before(Object.assign(document.createElement('p'),{className:'ft-tempo-source',textContent:rows[0].label+' · '+regions.length+' 个完整片段'}))
                 await mountTempoCalibration(service,{region:sel.clipId?regions[0]:undefined,regions},panel,{
+                    editor:dock?{name,offset:clipOffset,seek:options.seek,tell:options.tell,
+                        bind:fn=>{if(clipDock&&!signal.aborted)clipDock.follow=fn},
+                        reload:offset=>requestAnimationFrame(()=>{
+                            if(signal.aborted)return
+                            const row=liteTracks(p).find(r=>r.clips.some(c=>c.id===sel.clipId))
+                            const clip=row?.clips.find(c=>c.id===sel.clipId)
+                            close()
+                            if(row&&clip)run(action,{trackId:row.id,clipId:clip.id,start:clip.start,end:clip.end},offset)
+                        })}:undefined,
                     guide:guide?.clips.filter(c=>c.start<right&&c.end>left&&!c.region.mute).map(c=>c.id),
                     nativeHost:hasAnalysisHost(),onApplied:options.onTempoApplied,
-                    onDispose:fn=>cleanup.push(fn),onHide:fn=>cleanup.unshift(fn),canEdit:()=>canEdit()&&!changed,trace,lock:v=>{locked=v;button.disabled=v}
+                    onDispose:fn=>cleanup.push(fn),onHide:fn=>cleanup.unshift(fn),canEdit:()=>canEdit()&&(!!dock||!changed),trace,lock:v=>{locked=v;button.disabled=v}
                 })
                 return
             }
@@ -460,5 +500,7 @@ export function createStudioAnalysis(service:StudioService,options:Options){
         void start().catch(error)
         return true
     }
-    return {run,dispose,hasReport,showReport,validateHarmony:()=>harmony?.validate(),cancelHarmony:()=>harmony?.interrupt()}
+    return {run,dispose,hasReport,showReport,validateHarmony:()=>harmony?.validate(),cancelHarmony:()=>harmony?.interrupt(),
+        follow:(time:number,playing:boolean)=>clipDock?.follow?.(time,playing),
+        closeClip:()=>{if(clipDock)closeCurrent?.()}}
 }

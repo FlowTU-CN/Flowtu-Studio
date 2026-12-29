@@ -13,16 +13,33 @@ type Task={analysisKey:string,kind:string,status:string,stage?:string,queuePosit
 type Pending={audioKey:string,clientRequestId:string,analysisKey?:string,created:number}
 const assetKey=/^au-[0-9a-f]{16}$/,jobKey=/^aa-[0-9a-f]{16}$/
 const active=new Set<string>()
+// Only tempo uses the opt-in dev bridge. The UUID is local, short-lived,
+// and scoped to the server's current account. It is never a platform token.
+const devTempo=()=>import.meta.env?.DEV===true && import.meta.env?.FLOWTU_DEV_TEMPO===true &&
+    ['127.0.0.1','localhost','[::1]'].includes(globalThis.location?.hostname)
+export const usePlatformTempo=()=>isPortalOrigin()||devTempo()
+let devSession:string|undefined
+async function beginDevSession(signal:AbortSignal){
+    const response=await fetch('/api/flowtu/analysis/tempo-session',{
+        headers:{'X-FlowTU-Tempo':'start'},cache:'no-store',mode:'same-origin',redirect:'error',signal
+    })
+    const data=await response.json().catch(()=>null)
+    if(!response.ok||!/^[-a-f0-9]{36}$/.test(data?.id))throw Error(data?.message||'本机未连接 FlowTU 测速接口。')
+    devSession=String(data.id)
+    return devSession
+}
 
 function checkLogin(session:string|null):asserts session is string{
-    if(!session||portalSession()!==session)throw Object.assign(Error('登录状态已变化，请重新登录后分析。'),{status:401})
+    if(!session||(devTempo()?devSession:portalSession())!==session)throw Object.assign(Error('登录状态已变化，请重新登录后分析。'),{status:401})
 }
 async function request<T>(session:string|null,url:string,init:RequestInit,ms=15000):Promise<T>{
     checkLogin(session)
     const timeout=AbortSignal.timeout(ms)
     const signal=init.signal?AbortSignal.any([init.signal,timeout]):timeout
     signal.throwIfAborted()
-    const response=await platformFetch(url,{...init,signal})
+    const headers=new Headers(init.headers)
+    if(devTempo())headers.set('X-FlowTU-Tempo',session)
+    const response=await platformFetch(url,{...init,headers,signal})
     checkLogin(session)
     const status=response.status,retryAfter=response.headers.get('Retry-After')
     if(status===401||status===403||status===429){
@@ -116,15 +133,16 @@ async function poll(session:string|null,key:string,kind:string,caps:Caps,signal:
     }
 }
 
-export async function analyzeWave<T>(name:Analysis,wav:ArrayBuffer|Blob,signal:AbortSignal,trace?:Trace):Promise<T>{
+export async function analyzeWave<T>(name:Analysis,wav:ArrayBuffer|Blob,signal:AbortSignal,trace?:Trace,tempoEditor=false):Promise<T>{
     signal.throwIfAborted()
     const headers={'Content-Type':'audio/wav'}
-    if(!isPortalOrigin()){
+    const local=tempoEditor&&name==='beat-calibration'&&devTempo()
+    if(!isPortalOrigin()&&!local){
         const response=await platformFetch(analysisEndpoint+name,{method:'POST',headers,body:wav,signal})
         if(!response.ok)throw Error('分析服务暂不可用。')
         return response.json()
     }
-    const session=portalSession(),kind=kinds[name]
+    const session=local?await beginDevSession(signal):portalSession(),kind=kinds[name]
     checkLogin(session)
     if(!kind)throw Error('不支持的音频分析类型。')
     const bytes=wav instanceof Blob?wav.size:wav.byteLength

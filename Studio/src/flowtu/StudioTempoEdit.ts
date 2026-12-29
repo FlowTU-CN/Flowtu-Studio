@@ -22,7 +22,7 @@ export function editTempoPoint(p:Project,tick:number,bpm:number,moveTo=tick,ramp
     if(!Number.isSafeInteger(tick)||tick<first||!Number.isSafeInteger(moveTo)||moveTo<first)throw Error('请选择首拍以后的速度点。')
     const adapter=p.timelineBoxAdapter,collection=adapter.tempoTrackEvents.unwrap(),point=tempoEvent(p,tick)
     if(moveTo!==tick){
-        if(tick===first||!point)throw Error('首拍和拍号点的位置固定。')
+        if(tick===first||!point)throw Error('首拍的速度点位置固定。')
         if(moveTo===first||tempoEvent(p,moveTo))throw Error('这里已经有速度点。')
     }
     const curve=ramp===undefined?undefined:ramp?Interpolation.Curve(.5):Interpolation.None
@@ -42,6 +42,32 @@ export function editTempoPoint(p:Project,tick:number,bpm:number,moveTo=tick,ramp
 
 export function removeTempoPoint(p:Project,tick:number){
     const point=tempoEvent(p,tick)
-    if(!point||tick<=pickupInfo(p).first)throw Error('首拍和拍号不能作为速度点删除。')
+    if(!point||tick<=pickupInfo(p).first)throw Error('不能删除首拍的速度点。')
     p.editing.modify(()=>point.box.delete(),true)
+}
+
+// A dragged ruler mark keeps its musical tick. Scale the two adjoining
+// intervals in seconds and resume the existing clock at the right boundary.
+export function moveGridPulse(p:Project, tick:number, seconds:number, bar:boolean) {
+    const track=p.timelineBoxAdapter.signatureTrack, clock=p.tempoMap
+    if(tick<=pickupInfo(p).first)throw Error('首拍固定，不能移动。')
+    const left=bar?track.floorToBar(tick-1):tick-PPQN.Bar/track.signatureAt(tick-1)[1]
+    const right=tick+(bar?track.barLengthAt(tick):PPQN.Bar/track.signatureAt(tick)[1])
+    const a=clock.ppqnToSeconds(left),b=clock.ppqnToSeconds(tick),c=clock.ppqnToSeconds(right)
+    if(!(seconds>a&&seconds<c))throw Error('不能越过相邻的网格线。')
+    const t=p.timelineBoxAdapter,events=t.tempoTrackEvents.unwrap()
+    const points=[left,tick,right,...events.events.asArray().map(e=>e.position).filter(at=>at>left&&at<right&&at!==tick)]
+    const edits=points.map(at=>{
+        const value=clock.getTempoAt(at)*(at===right?1:at<tick?(b-a)/(seconds-a):(c-b)/(c-seconds))
+        if(!Number.isFinite(value)||value<30||value>1000)throw Error('移动幅度过大，局部速度超出范围。')
+        return {at,value,existing:tempoEvent(p,at)}
+    })
+    p.editing.modify(()=>{
+        prepareTempoPoint(t,left)
+        for(const {at,value,existing} of edits){
+            if(existing)existing.box.value.setValue(value)
+            else events.createEvent({position:at,index:0,value,interpolation:Interpolation.None})
+        }
+        if(left===0)t.box.bpm.setValue(edits[0].value)
+    },true)
 }

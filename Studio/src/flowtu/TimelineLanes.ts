@@ -41,8 +41,9 @@ function mountClip(p:Project,clip:Clip,activate:(clip:Clip)=>void,more:(clip:Cli
     const repaint=paintLiteClip(node,canvas,p,region,owner)
     const state={node,handle,menu,clip,repaint,caption:'',level:-1,extent:0,rebind:false,tint:undefined as string|undefined,
         setHint(hint?:string){
-            const tip=region instanceof AudioRegionBoxAdapter?hint:undefined
-            node.title=handle.getAttribute('aria-label')+' · '+(tip??'单击选中片段，拖选自定范围，双击编辑')
+            const audio=region instanceof AudioRegionBoxAdapter, tip=audio?hint:undefined
+            node.title=handle.getAttribute('aria-label')+' · '+(tip??(audio?
+                '单击波形打开节奏校准台，拖选范围，按住 Shift 单击只选中片段':'单击选中片段，拖选自定范围，双击编辑'))
             handle.title=tip??'单击标题选中整个片段，拖动可移动，按住 Option / Alt 拖动可复制'
         },
         terminate(){owner.terminate();node.remove()}}

@@ -17,31 +17,45 @@ export function curve(project, analysis, anchor, end, duration, fixed, firstDown
   const inputMeters = analysis.meters.length ? analysis.meters : [{time:0,numerator:existing.n,denominator:existing.d,beatQuarters:1}]
   const grid = []
   let pos = 0
-  for (const sec of analysis.beats) {
+  for (const [index,sec] of analysis.beats.entries()) {
     const meter = lastAt(inputMeters,sec+.010,'time')
     grid.push({sec,pos})
-    pos += (meter.beatQuarters ?? 1)*quarter
+    pos += (analysis.exactGrid ? analysis.beatLengths[index] : meter.beatQuarters ?? 1)*quarter
   }
   const meter0=inputMeters[0], first=nearest(grid, analysis.downbeats[0]??grid[0].sec,'sec')
   const bpm0=analysis.tempos[0]?.bpm??analysis.bpm
-  const phase=pickupPlan(a.signatureTrack,anchor,grid[0].sec,first.pos,bpm0,meter0.numerator,meter0.denominator)
+  // A project-derived clip may start on e.g. beat 3, or between two ticks of
+  // the signature grid. Keep that phase instead of inserting pickup bars.
+  const lead=analysis.projectLead??-1
+  const firstTick=anchor+lead, downbeat=firstTick+first.pos
+  const keepPhase=analysis.exactGrid && Number.isInteger(lead) && lead>=0 &&
+    (!analysis.downbeats.length || a.signatureTrack.floorToBar(downbeat)===downbeat)
+  const phase=keepPhase
+    ? {from:downbeat,start:anchor,firstBeat:firstTick,downbeat,
+      meters:analysis.downbeats.length?[{tick:downbeat,n:meter0.numerator,d:meter0.denominator}]:[]}
+    : pickupPlan(a.signatureTrack,anchor,grid[0].sec,first.pos,bpm0,meter0.numerator,meter0.denominator,analysis.exactGrid)
   const start=phase.start,offset=phase.firstBeat>start?grid[0].sec:0
   for(const p of grid)p.tick=phase.firstBeat+p.pos
   // Compare against the detected phase, not an artificial beat at file zero.
   // This keeps constant-tempo songs constant through the very last measure.
   const secondsAt=tick=>offset+(tick-phase.firstBeat)*60/(quarter*analysis.bpm)
-  const steady=analysis.tempos.every(t=>Math.abs(t.bpm-analysis.bpm)<.01)&&
+  const steady=!analysis.exactGrid && analysis.tempos.every(t=>Math.abs(t.bpm-analysis.bpm)<.01)&&
     grid.every(p=>Math.abs(p.sec-secondsAt(p.tick))<=.027)
   if(steady)for(const p of grid)p.sec=secondsAt(p.tick)
   const usable=grid.filter(p=>p.tick>start && p.sec>0 && p.sec<duration)
   const points=[{tick:start,sec:0},...usable]
   const last=points.at(-1)
   const finalTempo=analysis.tempos.at(-1)?.bpm??analysis.bpm
-  points.push({tick:Math.max(last.tick+1,last.tick+Math.round((duration-last.sec)*finalTempo*quarter/60)),sec:duration})
+  // The native conductor knows the length of a partial last beat, including
+  // any tempo automation after its onset. Preserve it when flattening the grid.
+  const warp=Boolean(fixed && analysis.exactGrid)
+  const finish=warp && analysis.keepProjectLength ? end : last.tick+Math.round((duration-last.sec)*finalTempo*quarter/60)
+  points.push({tick:Math.max(last.tick+1,finish),sec:duration})
   // Compress straight portions of the detected beat grid while retaining phase.
   const essential = new Set([0,points.length-1])
   if(offset&&usable.length)essential.add(1)
-  for(const section of analysis.tempos.slice(1))essential.add(points.indexOf(nearest(points,section.time,'sec')))
+  if(analysis.exactGrid)points.forEach((_,i)=>essential.add(i))
+  else for(const section of analysis.tempos.slice(1))essential.add(points.indexOf(nearest(points,section.time,'sec')))
   for(const section of inputMeters.slice(1))essential.add(points.indexOf(nearest(points,section.time,'sec')))
   const reduce=(a,b)=>{
     if(b<=a+1)return
@@ -86,6 +100,6 @@ export function curve(project, analysis, anchor, end, duration, fixed, firstDown
   const sourceToTick=s=>interpolate(points,'sec','tick',s)
   const sourceToOutput=s=>fixed?(sourceToTick(s)-start)*60/(fixed*quarter):s
   const outputToSource=s=>fixed?interpolate(points,'tick','sec',start+s*fixed*quarter/60):s
-  return {anchor,end,endTick,outputAnchor:start,meterStart:phase.from,tempoStart,firstBar:phase.downbeat,
+  return {anchor,end,endTick,warp,outputAnchor:start,meterStart:phase.from,tempoStart,firstBar:phase.downbeat,
     nominalBpm:analysis.bpm,knots,grid,points,tempos,meters,previousMeters,fixed,sourceToOutput,outputToSource,sourceToTick,measureTicks:barLength({n:meter0.numerator,d:meter0.denominator})}
 }

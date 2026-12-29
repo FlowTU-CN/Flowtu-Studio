@@ -14,6 +14,25 @@
     border-radius:5px;
 }
 .ft-st-scroll .ft-st-tempo {height:37px}
+.ft-st-scroll .ft-st-rhythm {height:24px;--pulse:#c0a6ed}
+.ft-st-scroll .ft-st-meter {--pulse:#e9a5c6}
+.ft-st-scroll .ft-st-beat {--pulse:#8ac8e7}
+.ft-st-rhythm .ft-st-guide-label svg {color:var(--pulse)}
+.ft-st-meter-reading {font-size:11px;color:var(--pulse);font-variant-numeric:tabular-nums}
+.ft-st-rhythm .ft-st-guide-body {overflow:hidden}
+.ft-st-scroll .ft-st-grid-point {
+    position:absolute;top:0;height:100%;border:0;padding:0 4px 0 6px;min-width:9px;
+    font:11px/1.2 system-ui;font-variant-numeric:tabular-nums;color:var(--pulse);
+    cursor:ew-resize;touch-action:none;justify-content:start;background:transparent
+}
+.ft-st-scroll .ft-st-grid-point:before {content:"";position:absolute;top:4px;bottom:4px;left:0;width:1px;background:currentColor}
+.ft-st-scroll .ft-st-meter .ft-st-grid-point {cursor:pointer;background:#e9a5c61a;font-weight:600}
+.ft-st-scroll .ft-st-meter .ft-st-grid-point:before {top:0;bottom:0}
+.ft-st-bar .ft-st-grid-point:after {content:"";position:absolute;top:4px;left:0;width:4px;height:4px;background:currentColor}
+.ft-st-scroll .ft-st-beat .ft-st-grid-point {color:#82a1ae;font-size:10px}
+.ft-st-scroll .ft-st-beat .ft-st-grid-point.downbeat {color:var(--pulse)}
+.ft-st-beat .ft-st-grid-point:after {content:"";position:absolute;top:10px;left:-1.5px;width:4px;height:4px;border-radius:50%;background:currentColor}
+.ft-st-scroll .ft-st-grid-point:is(:hover,:active) {z-index:2;background:#414244;color:#fff}
 .ft-st-scroll .ft-st-tempo .ft-st-guide-body {overflow:hidden;background-color:#faad5710;cursor:crosshair}
 .ft-st-scroll .ft-st-tempo .ft-st-guide-label {gap:9px}
 .ft-st-tempo .ft-st-guide-label svg {color:#f6b672}
