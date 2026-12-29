@@ -162,6 +162,29 @@ test('Clip grid starts on the current project, edits waveform boundaries offline
     assert.deepEqual((await forWarp()).downbeats,[0,1.875,3.75,5.625])
     await page.getByRole('button',{name:'恢复草稿'}).click()
     assert.equal((await read()).snapshot.bpm,90)
+    await page.evaluate(()=>window.editor.syncProject({
+        bpm:98,beats:Array.from({length:12},(_,i)=>i*.625),downbeats:[0,2.5,5],
+        firstBeat:1,firstBar:1,leadTicks:0,nextBeatTime:7.5,
+        tempos:[98,96.77,100,93.75,150,98].map((bpm,time)=>({time,bpm})),
+        meters:[{time:0,numerator:4,denominator:4,beatQuarters:1,groups:[1,1,1,1]}]
+    }))
+    if(await page.locator('#showAllTracks').isEnabled())await page.locator('#showAllTracks').click()
+    await page.locator('#tempoView').selectOption('input')
+    const ranges=page.locator('#tempoActions select')
+    const speeds=()=>page.evaluate(()=>edited.tempos.map(t=>t.bpm))
+    await ranges.locator('option').nth(2).waitFor({state:'attached'})
+    assert.equal(await ranges.locator('option').count(),3)
+    await ranges.selectOption({index:0})
+    await page.locator('#tempoActions [data-factor="2"]').click()
+    assert.deepEqual(await speeds(),[196,193.54,200,187.5,150,98])
+    await page.locator('#tempoActions [data-factor=".5"]').click()
+    assert.deepEqual(await speeds(),[98,96.77,100,93.75,150,98])
+    await ranges.selectOption({index:1})
+    await page.locator('#tempoActions input').fill('2/3')
+    await page.locator('#tempoActions form button').click()
+    assert.deepEqual(await speeds(),[98,96.77,100,93.75,100,98])
+    await undo()
+    assert.deepEqual(await speeds(),[98,96.77,100,93.75,150,98])
     assert.deepEqual(errors,[])
 })
 

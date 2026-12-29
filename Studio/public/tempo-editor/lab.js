@@ -1044,7 +1044,7 @@ function panel() {
     }
   } else {
     const desc=document.createElement("p");
-    desc.textContent=raw?"点击标记查看原始位置和数值。":kind==="tempos"?"双击速度轨输入 BPM。在速度点旁输入倍率（如 3/2、2/3 或 1.5），按回车应用。":kind==="meters"?"双击轨道设置拍号，拖动换拍线可调整生效时间。":"点左侧 + 在播放头添加，或双击轨道空白处。拖动标记可调整位置。";area.append(desc);
+    desc.textContent=raw?"点击标记查看原始位置和数值。":kind==="tempos"?"连续速度点的最高 BPM 比最低值高出不超过 8% 时合为一段。选择范围可批量调整倍率，双击速度点可单独编辑。":kind==="meters"?"双击轨道设置拍号，拖动换拍线可调整生效时间。":"点左侧 + 在播放头添加，或双击轨道空白处。拖动标记可调整位置。";area.append(desc);
   }
   if(!raw && track){
     const el=document.createElement("button");el.className="addMark";
@@ -1434,45 +1434,44 @@ function drawSelection(c,w,h,k){
     }
   }
 }
-function factorPreview(form,bpm){
-  const input=form.elements.ratio,submit=form.querySelector("button"),text=input.value.trim();
-  const factor=readTempoFactor(text),result=bpm*factor;
-  let error="";
-  if(!Number.isFinite(factor) || factor<=0)error="请输入正数或分数，例如 1.5 或 2/3，分母须大于零。";
-  else if(!Number.isFinite(result) || result<1 || result>999)error="换算后的速度须在 1 至 999 BPM 之间。";
-  input.setCustomValidity(error);
-  input.setAttribute("aria-invalid",String(Boolean(text && error)));
-  const preview=!error?String(Number(result.toFixed(4))):"";
-  submit.textContent=preview?"→ "+preview:"应用";
-  submit.title=preview?"应用到当前速度点："+Number(bpm.toFixed(4))+" × "+text+" = "+preview+" BPM":text?error:"输入倍率后应用";
-  submit.setAttribute("aria-label",submit.title);
-  return error?null:result;
-}
-function makeTempoChip(id){
-  const group=document.createElement("div");group.className="tempoChip";group.dataset.point=id;
-  const current=()=>edited.tempos.find(n=>n.id===id);
-  const edit=document.createElement("button");group.append(edit);
-  edit.onclick=()=>{const n=current();if(n){const r=edit.getBoundingClientRect();openTempoEditor(n.time,n,r.left,r.bottom);}};
-  for(const [factor,label] of [[.5,"½×"],[2,"2×"]]){
-    const btn=document.createElement("button");btn.dataset.factor=factor;btn.textContent=label;
-    btn.onclick=()=>{const n=current();if(n)applyTempo(n,n.time,n.bpm*factor);};group.append(btn);
+// Bound the spread of the whole run so a gradual tempo ramp cannot join distant speeds.
+function tempoRuns(points){
+  const runs=[];
+  for(const point of points){
+    let run=runs.at(-1);
+    if(!run || Math.max(run.max,point.bpm)>Math.min(run.min,point.bpm)*1.08){
+      run={time:point.time,min:point.bpm,max:point.bpm,points:[]};
+      runs.push(run);
+    }
+    run.points.push(point);
+    run.min=Math.min(run.min,point.bpm);
+    run.max=Math.max(run.max,point.bpm);
   }
-  const form=document.createElement("form");form.className="tempoFactor";
-  form.innerHTML='<input type="text" name="ratio" aria-label="自定义速度倍率" placeholder="自定倍率" maxlength="32" autocomplete="off" required><button type="submit">应用</button>';
-  const input=form.elements.ratio;
-  input.title="输入正数或分数，如 1.5、3/2、2/3。按回车应用到此速度点。";
-  input.oninput=()=>{const n=current();if(n)factorPreview(form,n.bpm);};
-  form.onkeydown=e=>e.stopPropagation();
-  form.onsubmit=e=>{
-    e.preventDefault();
-    const n=current();if(!n || raw || opening)return;
-    const bpm=factorPreview(form,n.bpm);
-    if(bpm===null){input.reportValidity();return;}
-    if(applyTempo(n,n.time,bpm)){form.reset();factorPreview(form,bpm);}
-  };
-  group.append(form);return group;
+  return runs;
 }
-let actionsKey="",actionsContext="";
+tempoActions.innerHTML='<div class="tempoChip"><select aria-label="输入速度范围" title="连续速度点的最高与最低 BPM 相差不超过 8% 时归为一段"></select><button data-factor=".5">½×</button><button data-factor="2">2×</button><form class="tempoFactor"><input name="ratio" aria-label="自定义速度倍率" placeholder="自定倍率" maxlength="32" autocomplete="off" required><button>应用</button></form></div>';
+const runSelect=tempoActions.querySelector("select"),ratioForm=tempoActions.querySelector("form");
+const ratioInput=ratioForm.elements.ratio;
+let renderedTempoPlan,runs=[];
+runSelect.onchange=()=>{
+  const run=runs[runSelect.selectedIndex];
+  if(run){select("tempos",run.points[0].id);seek(run.time);}
+};
+function scaleTempoRun(factor){
+  if(!track || raw || opening || showingGridTempo())return;
+  const points=edited.tempos,run=tempoRuns(points)[runSelect.selectedIndex];
+  if(!run || run.points[0].id!==runSelect.value)return;
+  if(!(factor>0) || !Number.isFinite(factor)){notify("请输入正数或分数，例如 1.5 或 2/3");return;}
+  if(run.min*factor<1 || run.max*factor>999){notify("整段速度须在 1 至 999 BPM 之间");return;}
+  if(factor===1)return;
+  const before=structuredClone(edited);
+  for(const point of run.points)point.bpm*=factor;
+  kind="tempos";selectedId=run.points[0].id;
+  ratioInput.blur();ratioForm.reset();remember(before);
+  notify("已调整 "+run.points.length+" 个速度点 · "+factorName(factor));
+}
+for(const btn of tempoActions.querySelectorAll("[data-factor]"))btn.onclick=()=>scaleTempoRun(Number(btn.dataset.factor));
+ratioForm.onsubmit=e=>{e.preventDefault();scaleTempoRun(readTempoFactor(ratioInput.value));};
 function syncTempoView(){
   const auto=showingGridTempo();
   tempoView.disabled=raw || !gridTempos.length;
@@ -1512,39 +1511,19 @@ function drawTempoActions(){
     gridTempoReadout().forEach((s,i)=>{const el=tempoReadout.children[i];if(el.textContent!==s)el.textContent=s;});
     return;
   }
-  const points=data().tempos,w=tempoActions.clientWidth,bw=Math.min(242,w);
-  const first=Math.max(0,lower(points,start)-1),items=[];
-  for(let i=first;i<points.length && points[i].time<=start+span;i++){
-    if(points[i+1]?.time<=start)continue;
-    const n=points[i],x=Math.round(clamp(xpos(n.time,w),0,w-bw));
-    items.push({n,x});
+  const points=data().tempos;
+  if(renderedTempoPlan!==activeTempoPlan){
+    renderedTempoPlan=activeTempoPlan;runs=tempoRuns(points);
+    runSelect.replaceChildren(...runs.map((r,i)=>{
+      const bpm=+r.min.toFixed(2)+(r.min===r.max?"":"–"+(+r.max.toFixed(2)));
+      return new Option(fmt(r.time,true)+" – "+fmt(runs[i+1]?.time??duration(),true)+" · "+bpm+" BPM · "+r.points.length+" 点",r.points[0].id);
+    }));
+    for(const el of tempoActions.querySelectorAll("select,button,input"))el.disabled=raw||!runs.length;
+    ratioForm.reset();
   }
-  const context=JSON.stringify([track?.id,analysis?.key,raw]);
-  const key=JSON.stringify([context,opening,w,items.map(({n,x})=>[n.id,n.time,n.bpm,x])]);
-  if(key===actionsKey)return;
-  if(context!==actionsContext){tempoActions.replaceChildren();actionsContext=context;}
-  actionsKey=key;const ends=[];
-  const unused=new Map([...tempoActions.children].map(el=>[el.dataset.point,el]));
-  for(const {n,x} of items){
-    let row=ends.findIndex(end=>end+3<=x);
-    if(row<0)row=ends.length;
-    ends[row]=x+bw;
-    const group=unused.get(n.id) || makeTempoChip(n.id);unused.delete(n.id);
-    if(!group.isConnected)tempoActions.append(group);
-    group.style.left=x+"px";group.style.top=(row*28+2)+"px";group.style.width=bw+"px";
-    const stamp=fmt(n.time,true),edit=group.firstElementChild;
-    edit.textContent=String(+n.bpm.toFixed(4));edit.title=stamp+" · 手动设置 BPM";edit.disabled=raw||opening;
-    for(const btn of group.querySelectorAll("[data-factor]")){
-      const factor=Number(btn.dataset.factor),value=n.bpm*factor;
-      btn.title=stamp+" · "+(factor===2?"加倍":"减半")+"至 "+Number(value.toFixed(5))+" BPM";
-      btn.setAttribute("aria-label",btn.title);btn.disabled=raw||opening||value<1||value>999;
-    }
-    const form=group.querySelector("form");form.elements.ratio.disabled=form.querySelector("button").disabled=raw||opening;
-    form.elements.ratio.setAttribute("aria-label",stamp+" 自定义速度倍率");
-    factorPreview(form,n.bpm);
-  }
-  for(const group of unused.values())group.remove();
-  tempoActions.style.height=(Math.max(1,Math.min(ends.length,3))*28+4)+"px";
+  const time=(kind==="tempos"?chosen()?.time:null)??audio.currentTime;
+  const index=Math.max(0,lower(runs,time+1e-7)-1);
+  if(runs.length && runSelect.selectedIndex!==index)runSelect.selectedIndex=index;
 }
 function drawBeatFlags(c,w,h){
   c.fillStyle="#202426";c.fillRect(0,0,w,h);
