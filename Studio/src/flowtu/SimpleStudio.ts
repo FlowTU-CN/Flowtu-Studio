@@ -54,13 +54,14 @@ import './studio-meters.css'
 import './studio-brand.css'
 import {installStudioAudit} from './StudioAudit'
 import {createStudioAgent} from './StudioAgent'
+import type {EditorView,FilmMemory} from './film-memory'
 import {preferredMusic,type Music} from './StudioModels'
 import {murekaModes,workbenchEntry} from './studio-creation'
 import {editStudioNotes} from './StudioNotes'
 
 type API={
     trigger:(name:string)=>void; status:HTMLElement; video:HTMLVideoElement
-    picture:()=>PictureSource & {fps?:string,file?:File,variable?:boolean}|undefined; isDetached:()=>boolean; dock:()=>void
+    picture:()=>PictureSource & {fps?:string,file?:File,variable?:boolean,filmId:string,notes:FilmMemory}|undefined; filmChanged:(flush:boolean)=>void; isDetached:()=>boolean; dock:()=>void
     hasVideo:()=>boolean; importVideo:()=>void; openVideoWindow:()=>void
     drop:(files:File[],seconds:number,trackId?:string)=>void; importClips:()=>void
     newProject:()=>void,canLoadDemo:()=>boolean
@@ -229,7 +230,7 @@ export function installSimpleStudio(service:StudioService,api:API){
     get('.fs-main').append(agent.element)
     side.append(agent.box)
     const picture=installStudioPicture(root,{
-        effects:effects.open,
+        effects:effects.open,filmChanged:api.filmChanged,
         video:api.video,picture:api.picture,openFile:()=>run('video'),popout:()=>run('popout'),
         isDetached:api.isDetached,dock:api.dock,drop:file=>api.drop([file],0),tell,
         canEdit:()=>canEdit()&&!recorder.active,models:()=>agent.openModels(),
@@ -696,7 +697,30 @@ export function installSimpleStudio(service:StudioService,api:API){
             durationLabel.dataset.autosave=state
             durationLabel.title=message
         },
-        analyzeVideo(){refresh();void picture.analyze()},
+        analyzeVideo(){refresh();void picture.analyze(true)},
+        captureView():EditorView|undefined{
+            if(!project||project!==service.project)return
+            const range=service.timeline.range
+            return {position:timelinePosition(project),left:range.unitMin,right:range.unitMax,selection:{...selection},...picture.view()}
+        },
+        restoreView(view:EditorView){
+            const p=project
+            if(!p||p!==service.project)return
+            const range=service.timeline.range
+            const s=view.selection
+            const row=s.trackId?liteTracks(p).find(r=>r.id===s.trackId):undefined
+            selection={...s,trackId:row?.id,clipId:row?.clips.find(c=>c.id===s.clipId)?.id}
+            if(selection.clipId)select(selection)
+            if(s.end>s.start){
+                const start=Math.round(p.tempoMap.secondsToPPQN(s.start)),end=Math.round(p.tempoMap.secondsToPPQN(s.end))
+                if(start>=0&&end>start&&end<=0x7fffffff)setTimelineSelection(p,{start,end},row?.track)
+            }
+            seekTimeline(p,Math.min(range.maxUnits,Math.round(view.position)))
+            refresh()
+            picture.restore(view)
+            if(view.right>view.left&&view.left<range.maxUnits)range.showUnitInterval(view.left,Math.min(range.maxUnits,view.right))
+            schedule()
+        },
         videoChanged:picture.detached,toggleVideo:()=>run('picture'),togglePlayback:()=>run('play'),openMusic:(kind:'separate'|'inspire')=>drawer(kind),dispose(){
         disposed=true;cancelAnimationFrame(queued);unsubscribeTime();controller.abort();life.terminate();cancelAnimationFrame(frame);clearTimeout(timer)
         releaseRecordingRange()

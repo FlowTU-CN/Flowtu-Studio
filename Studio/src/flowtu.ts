@@ -1,3 +1,6 @@
+import {FilmMemory,type EditorView,type FilmState} from './flowtu/film-memory'
+import {studioResume} from './flowtu/studio-resume'
+import {hasPendingRoomLink} from './flowtu/room-link'
 import type {openDeckTransfer} from './flowtu/FlowDeckTransfer'
 import {createProjectAutosave, type AutosaveState} from './flowtu/ProjectAutosave'
 import {portalTarget,returnToPortal} from './flowtu/portal-navigation'
@@ -66,6 +69,10 @@ export function installFlowtu(service: StudioService) {
     let videoRevision = 0, cancelVideoLoad: (() => void) | undefined
     let pendingPlay: HTMLVideoElement | undefined
     const tell = (message: string) => {status.textContent = message; status.title = message}
+    let notes=new FilmMemory()
+    let resume:Awaited<ReturnType<typeof studioResume>>|undefined
+    let initialView:EditorView|undefined
+    let noteTimer=0
     let workbench:ReturnType<typeof installSimpleStudio>|undefined
     const togglePlayback=()=>workbench?.togglePlayback()
     const videoWindow = installVideoWindow({
@@ -250,6 +257,7 @@ export function installFlowtu(service: StudioService) {
         service.projectProfileService.setValue(Option.wrap(new ProjectProfile(UUID.generate(), project, ProjectMeta.init('Flowtu Session'), Option.None)))
         offset = 0; await setVideo()
         checkpoint()
+        if(workbench)resume?.forget()
         tell('新建空白工程')
     }
     type ImportOptions = {assetsFirst?: boolean; trackId?: string; position?: number; quickTimeline?:boolean}
@@ -310,7 +318,7 @@ export function installFlowtu(service: StudioService) {
     let editSubscription: {terminate():void} | undefined, coverSubscription: {terminate():void} | undefined
     let lastLocation:SaveLocation|undefined, lastProjectFile:FileSystemFileHandle|undefined
     let savedState: {profile: ProjectProfile; metadata: string; cover: unknown; videoRevision: number} | undefined
-    const stateStamp = () => JSON.stringify([service.profile.meta, offset, timeSettings, backgroundReportRevision(service.project), collabRevision(service.project)])
+    const stateStamp = () => JSON.stringify([service.profile.meta, offset, timeSettings, notes.revision, backgroundReportRevision(service.project), collabRevision(service.project)])
     function checkpoint() {
         service.project.editing.markSaved()
         savedState = {profile: service.profile, metadata: stateStamp(), cover: service.profile.cover.unwrapOrNull(), videoRevision}
@@ -331,13 +339,14 @@ export function installFlowtu(service: StudioService) {
         // The player may still be unloading a removed reference. Save the film book's selection.
         const activeFile = activeId ? files.get(activeId) : files.size===0 ? videoFile : undefined
         const originals=collectLyriaAssets(service.project)
+        const workspace={notes,view:workbench?.captureView()}
         if(incremental){
-            const items=projectAttachments(position,settings,assets,activeId,activeFile,title)
+            const items=projectAttachments(position,settings,assets,activeId,activeFile,title,workspace)
             for(const [id,blob] of originals)items.set('lyria/'+id,blob)
             return projectResources(service.profile,items)
         }
         const odb = await encodeStudioBundle(service.profile, Progress.Empty)
-        return encodeProjectArchive(odb, position, settings, assets, activeId, activeFile,title,originals)
+        return encodeProjectArchive(odb, position, settings, assets, activeId, activeFile,title,originals,workspace)
     }
     const labels = {
         idle: '', pending: 'Waiting to autosave', saving: 'Autosaving on this device…',
@@ -363,7 +372,7 @@ export function installFlowtu(service: StudioService) {
         // Keep the manual undo checkpoint intact. Even undoing to it after a draft was
         // written must replace that draft with the user's latest arrangement.
         revision: draftRevision,
-        available: () => (!busy || returning && busy.kind==='export') && service.hasProfile && !!workbench?.canAutosave(),
+        available: () => (!busy || returning && busy.kind==='export') && service.hasProfile && !!workbench?.canAutosave() && !!resume?.current(),
         status: showAutosave,
         failed: error => {
             console.warn('Device autosave failed', error)
@@ -371,22 +380,44 @@ export function installFlowtu(service: StudioService) {
         },
         async write(current) {
             const profile = service.profile, name = profile.meta.name, owner = draftOwner
-            const valid = () => current() && service.hasProfile && service.profile === profile && workbench?.canAutosave()
+            const valid = () => current() && resume?.current() && service.hasProfile && service.profile === profile && workbench?.canAutosave()
             const blob = await snapshot({name, modified: new Date().toISOString()},true)
             if (!valid()) return false
             let written: ProjectEntry
-            try {written = await saveDeviceProject(owner, name, blob, draft, true)}
+            try {written = await saveDeviceProject(owner,name,blob,draft,{autosaved:true,source:shelfEntry})}
             catch (error) {
                 // A second tab may have promoted the same draft to a manual save.
                 if (!(error instanceof ProjectConflict) || !valid()) throw error
-                written = await saveDeviceProject(owner, name, blob, undefined, true)
+                written = await saveDeviceProject(owner,name,blob,undefined,{autosaved:true,source:shelfEntry})
             }
             if (!current() || !service.hasProfile || service.profile !== profile) return false
             draft = written
             drafted = true
+            resume?.clearPending()
+            rememberWorkspace()
             return true
         }
     })
+    function rememberWorkspace(leaving=false){
+        const entry=draft??shelfEntry
+        if(!entry||!service.hasProfile||!workbench?.canAutosave()||workbench.portalState().room)return
+        const view=workbench.captureView()
+        resume?.remember(entry,view)
+        if(leaving&&notes.revision&&atRisk())
+            resume?.pending(entry,notes.snapshot(listProjectVideos().map(v=>v.id),view))
+    }
+    function filmChanged(flush:boolean){
+        clearTimeout(noteTimer)
+        const book=notes
+        const save=()=>{
+            if(book!==notes)return
+            if(autosave.active){
+                void autosave.active.then(()=>{if(book===notes)autosave.poll(true)})
+            }else autosave.poll(true)
+        }
+        if(flush)save()
+        else noteTimer=window.setTimeout(save,450)
+    }
     let approvedExit:{profile:ProjectProfile,revision:string|undefined}|undefined
     const atRisk = () => (drafted || dirty()) && !autosave.covered() &&
         !(approvedExit && service.hasProfile && approvedExit.profile===service.profile && approvedExit.revision===draftRevision())
@@ -451,6 +482,7 @@ export function installFlowtu(service: StudioService) {
     async function saveProject(copy = false) {
         if (!service.hasProfile) throw new Error('Create a project first.')
         if (!workbench?.canSave()) return
+        if(resume?.owner&&!resume.current())throw Error('当前登录已变化，请先导出工程副本，再重新登录。')
         const profile = service.profile, stillOpen=()=>service.hasProfile && service.profile===profile && workbench?.canSave()
         let base = copy ? undefined : shelfEntry ?? draft
         const account=cloudLibrary()
@@ -464,7 +496,7 @@ export function installFlowtu(service: StudioService) {
         if (base && location!=='file' && base.owner!==guestOwner &&
             (cloud?.kind==='guest' || cloud?.kind==='online' && accountOwner(cloud.library.accountId)!==base.owner))
             throw new Error(tr('Switch back to the original account, or save as a copy.'))
-        const owner = choice.location==='cloud' ? accountOwner(choice.account) : base?.owner ?? guestOwner
+        const owner = choice.location==='cloud' ? accountOwner(choice.account) : base?.owner ?? draftOwner
         if (base && base.owner !== owner) base=undefined
         const title={name,modified:new Date().toISOString()}
         const stamp = stateStamp(), revision = videoRevision, cover=profile.cover.unwrapOrNull()
@@ -483,6 +515,8 @@ export function installFlowtu(service: StudioService) {
             draft = undefined; drafted = !same; autosave.reset()
             if (same) {
                 checkpoint()
+                rememberWorkspace()
+                resume?.clearPending()
                 if (!copy && superseded && shelfEntry && superseded.id !== shelfEntry.id)
                     void retireDraft(superseded).catch(error => console.warn('Kept earlier recovery draft', error))
             }
@@ -515,7 +549,7 @@ export function installFlowtu(service: StudioService) {
                     base=await resumeSync(base,progress)
                     if(!stillOpen())return
                     shelfEntry=base
-                    if(!dirty()&&name===base.name&&!drafted){
+                    if(!dirty()&&name===base.name&&!drafted&&!draft){
                         projectStatus(tr('Project saved to your account.'))
                         return
                     }
@@ -548,7 +582,7 @@ export function installFlowtu(service: StudioService) {
             }
             if(!stillOpen())return
             let local: ProjectEntry
-            try {local = await saveDeviceProject(owner, name, blob, base,false,choice.location==='cloud')} catch (error) {
+            try {local = await saveDeviceProject(owner,name,blob,base,{destination:choice.location})} catch (error) {
                 if (!(error instanceof ProjectConflict)) throw error
                 projectStatus(tr('Your edits are still open in this tab.'))
                 if (await chooseConflictCopy(false)) await saveProject(true)
@@ -560,7 +594,7 @@ export function installFlowtu(service: StudioService) {
                 projectStatus(tr('Saved on this device · Syncing…'))
                 try {
                     const synced = await syncProject(local, blob,progress)
-                    if (stillOpen()) shelfEntry = synced
+                    if (stillOpen()){shelfEntry=synced;rememberWorkspace()}
                     projectStatus(tr('Project saved to your account.'))
                 } catch (error) {
                     if (error instanceof ProjectConflict) {
@@ -576,7 +610,7 @@ export function installFlowtu(service: StudioService) {
             throw error
         } finally {observer.terminate()}
     }
-    async function openProject(file: Blob, native = false, entry?: ProjectEntry, prepare?: (project:Project)=>Promise<void>) {
+    async function openProject(file: Blob|Map<string,Blob>, native = false, entry?: ProjectEntry, prepare?: (project:Project)=>Promise<void>,recovery?:{view?:EditorView;pending?:FilmState}) {
         projectStatus(tr('Opening project…'))
         const data = await decodeProjectArchive(file, native)
         const profile = await ProjectBundle.decode(service, data.odb)
@@ -590,16 +624,32 @@ export function installFlowtu(service: StudioService) {
             try{await prepare(profile.project)}
             catch(error){profile.project.terminate();throw error}
         }
+        if(recovery&&!resume?.current()){
+            profile.project.terminate()
+            throw Error('Studio session changed')
+        }
         service.engine.stop(true)
         service.projectProfileService.setValue(Option.wrap(profile))
+        notes=new FilmMemory(recovery?.pending??data.workspace,data.bindings)
         if(data.timeSettings)setTimeSettings(data.timeSettings)
         offset = data.offset
         await restoreProjectVideos(data.videos, data.nextVideo)
-        shelfEntry = entry?.autosaved ? undefined : entry
+        shelfEntry = entry?.autosaved ? entry.source : entry
         draft = entry?.autosaved ? entry : undefined
-        draftOwner = entry?.owner ?? guestOwner
-        lastLocation=entry ? entry.owner===guestOwner ? 'device' : 'cloud' : file instanceof File ? 'file' : undefined
+        draftOwner = entry?.owner ?? resume?.owner ?? guestOwner
+        lastLocation=entry ? entry.owner===guestOwner||entry.deviceOnly||shelfEntry?.deviceOnly ? 'device' : 'cloud' : file instanceof File ? 'file' : undefined
         checkpoint()
+        const view=recovery?.view??data.workspace?.view
+        if(workbench){
+            if(view)workbench.restoreView(view)
+            rememberWorkspace()
+        }else initialView=view
+        if(recovery?.pending)notes.revision++
+        // An imported archive has no library entry until we create its first local draft.
+        if(!entry&&!prepare){
+            drafted=true
+            void busy?.done.then(()=>{if(service.hasProfile&&service.profile===profile)autosave.poll(true)})
+        }
         projectStatus(tr('Project restored · Ready to edit'))
     }
     async function openDeckProject(archive: Blob|undefined,name:string,prepare:(project:Project)=>Promise<void>){
@@ -704,6 +754,9 @@ export function installFlowtu(service: StudioService) {
             const detail = error instanceof Error ? error.message : String(error)
             tell(`Video ready · No audio track added: ${detail}. If this codec is unsupported, import its audio as WAV.`)
         }
+        // Start the first recovery checkpoint as soon as the import transaction releases the writer.
+        const imported=service.profile
+        void busy?.done.then(()=>{if(service.hasProfile&&service.profile===imported)autosave.poll(true)})
         if (options.analyze && service.hasProfile && service.project===project && file===videoFile)
             workbench?.analyzeVideo()
     }
@@ -743,7 +796,8 @@ export function installFlowtu(service: StudioService) {
         if (next !== mediaProject) {
             if(deck&&next!==deck.project)deck=undefined
             shelfEntry = undefined; savedState = undefined; lastLocation=undefined; lastProjectFile=undefined
-            draft = undefined; draftOwner = guestOwner; drafted = false; autosave.reset(); observeEdits()
+            notes=new FilmMemory();clearTimeout(noteTimer)
+            draft = undefined; draftOwner = resume?.owner??guestOwner; drafted = false; autosave.reset(); observeEdits()
             mediaProject = next; offset = 0
             void setVideo()
             bindFilms()
@@ -775,22 +829,44 @@ export function installFlowtu(service: StudioService) {
             if(value&&!url.searchParams.has(key))url.searchParams.set(key,value)
         }
         const demo=nightVersion(url.searchParams)
-        // A template link is a one-shot request. Refresh must not duplicate
-        // the import, and an automatic restore always wins over this link.
+        // A transfer or template takes precedence over any previous tab state.
         const templates=(launchSearch.has('template')?launchSearch:url.searchParams).getAll('template')
         const transfers=launchSearch.getAll('flowdeck')
+        const blank=url.searchParams.has('new')
+        url.searchParams.delete('new')
         url.searchParams.delete('flowdeck')
         url.searchParams.delete('template')
         url.searchParams.delete('mode')
         if(!demo)url.searchParams.delete('example')
         history.replaceState(history.state,'','/'+url.search)
         const fresh=!service.hasProfile
-        if(fresh)await newProject()
+        resume=await studioResume()
+        draftOwner=resume.owner??guestOwner
+        const previous=resume.previous()
+        const explicit=transfers.length||templates.length||hasPendingRoomLink()||demo||blank
+        let restoreFailed=false
+        if(fresh&&!explicit&&previous&&resume.owner){
+            try{
+                const {entry,blob}=await readDeviceProject(resume.owner,previous.id)
+                if(!resume.current()||service.hasProfile)throw Error('Studio session changed')
+                const remote=resume.status?.kind==='online'?resume.status.library.projects.find(item=>item.id===entry.id):undefined
+                if(!entry.pending&&remote&&remote.revision!==entry.revision){
+                    const updated=await readCloudProject(entry.owner,remote)
+                    if(!resume.current()||service.hasProfile)throw Error('Studio session changed')
+                    const next=await cacheCloudProject(entry.owner,remote,updated,entry)
+                    await openProject(updated,false,next,undefined,{})
+                }else{
+                    const view=entry.version===previous.version?previous.view:undefined
+                    await openProject(blob,false,entry,undefined,{view,pending:resume.recover(entry)})
+                }
+            }catch{restoreFailed=true}
+        }
+        if(!service.hasProfile)await newProject()
         const studio=workbench=installSimpleStudio(service,{
-        trigger, status, importVideo, video,
+        trigger, status, importVideo, video,filmChanged,
         hasVideo:()=>!!videoFile, openVideoWindow, isDetached:videoWindow.isOpen, dock:videoWindow.dock,
         picture:()=>videoFile&&videoUrl&&videoSource&&Number.isFinite(video.duration)&&video.duration>0?
-            {url:videoUrl,duration:video.duration,offset,name:videoFile.name,fps:videoSource.frameRate,variable:videoSource.variable,file:videoFile}:undefined,
+            {filmId:getActiveVideoId()??'',notes,url:videoUrl,duration:video.duration,offset,name:videoFile.name,fps:videoSource.frameRate,variable:videoSource.variable,file:videoFile}:undefined,
         newProject:()=>void run(()=>newProject(), true),
         canLoadDemo:()=>service.hasProfile&&savedState?.profile===service.profile&&!lastLocation&&!dirty()&&!busy,
         importClips:()=>pickMedia({quickTimeline:true,position:service.hasProfile?timelinePosition(service.project):0}),
@@ -801,6 +877,13 @@ export function installFlowtu(service: StudioService) {
             void placeFiles(files,{quickTimeline:true,trackId,position:Math.round(service.project.tempoMap.secondsToPPQN(seconds))})
         },
     })
+        if(initialView){
+            studio.restoreView(initialView)
+            initialView=undefined
+        }
+        if(blank)resume.forget()
+        if(!resume.owner)tell('暂时无法确认项目账号，自动恢复和自动保存暂停。请重新登录或导出工程副本。')
+        if(restoreFailed)tell('未能自动恢复上次工程，请从工程菜单打开本机草稿或云端版本。')
         if(transfers.length){
             const valid=templateTarget(fresh,true)
             await run(async()=>{
@@ -811,6 +894,7 @@ export function installFlowtu(service: StudioService) {
                     if(!service.hasProfile||result.project!==service.project)return
                     deck=result
                     draftOwner=accountOwner(result.account)
+                    drafted=true
                     tell('已导入主站音轨 '+result.count+' 条')
                     studio.fitTransferred()
                 }catch(error){
@@ -823,11 +907,22 @@ export function installFlowtu(service: StudioService) {
                 importCommunityTemplate(service,templates.length===1?templates[0]:'',valid,tell)
             ).catch(()=>tell(caption('模板载入失败，请从社区重试。')))
         }else if(fresh&&demo)void studio.example(demo)
-        else if(url.searchParams.get('tool')==='video')studio.toggleVideo()
+        else if(url.searchParams.get('tool')==='video'&&!studio.captureView()?.visible)studio.toggleVideo()
         else if(url.searchParams.get('tool')==='stems')studio.openMusic('separate')
         else if(url.searchParams.get('tool')==='inspire')studio.openMusic('inspire')
-        const timer = window.setInterval(() => autosave.poll(), 500)
-        const visibility = () => {if (document.hidden) autosave.poll(true)}
+        if(notes.revision||drafted)filmChanged(true)
+        const timer = window.setInterval(() => {
+            autosave.poll()
+            if(!document.hidden){
+                rememberWorkspace()
+                if(resume&&!resume.current())void resume.revalidate().then(owner=>{
+                    if(!owner)return
+                    if(!shelfEntry&&!draft)draftOwner=owner
+                    autosave.poll(true)
+                })
+            }
+        },500)
+        const visibility = () => {if (document.hidden){rememberWorkspace(true);autosave.poll(true)}}
         const beforeClose = (event: BeforeUnloadEvent) => {
             if (!studio.canAutosave() || !atRisk()) return
             autosave.poll(true)
@@ -839,6 +934,7 @@ export function installFlowtu(service: StudioService) {
         if (Browser.isLocalHost()) window.addEventListener('beforeunload', beforeClose)
         window.addEventListener('pagehide',event=>{
             if(event.persisted)return
+            rememberWorkspace(true);clearTimeout(noteTimer)
             clearInterval(timer); stopLanguage()
             document.removeEventListener('visibilitychange', visibility)
             window.removeEventListener('beforeunload', beforeClose)

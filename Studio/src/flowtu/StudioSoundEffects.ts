@@ -1,5 +1,6 @@
 import type {StudioService} from '../service/StudioService'
 import type {SimpleSelection} from './simple-types'
+import type {EffectDraft} from './film-memory'
 import type {FilmAnalysis} from './StudioFilmAnalysis'
 import {effectTracks} from './sfx-tracks'
 import type {BeginEffectPulses} from './sfx-pulses'
@@ -14,7 +15,7 @@ import './studio-effects.css'
 const base='/api/e/me/studio/sound-effects'
 type Options={area:()=>SimpleSelection,position:()=>number,canEdit:()=>boolean,begin:BeginGeneration,beginEffects:BeginEffectPulses,
     picture:()=>string|undefined,tell:(s:string)=>void,changed:()=>void}
-type Video={span:SimpleSelection,parts:FilmAnalysis[],draft:string}
+type Video={span:SimpleSelection,parts:FilmAnalysis[],draft:string,prompt:string,settings?:EffectDraft,store:(d:EffectDraft)=>void}
 type Mode='single'|'layers'|'base_audio'|'reference_audio'
 type Batch={events:EffectItem[],enabled?:boolean}
 type Source=ReturnType<typeof effectSource>
@@ -98,6 +99,10 @@ export function installSoundEffects(service:StudioService,root:HTMLElement,api:O
             start.textContent=mode==='base_audio'?'生成试听版':'生成 '+events.length+' 条音效'
         }catch(e){message.textContent=errorText(e);start.disabled=true}
     }
+    function saveSettings(){
+        if(!video||!current()||(mode!=='single'&&mode!=='layers'))return
+        video.store({mode,single:structuredClone(single),layers:structuredClone(layers),prompt:video.prompt})
+    }
     function draw(){
         review=false
         releaseAudio()
@@ -109,7 +114,7 @@ export function installSoundEffects(service:StudioService,root:HTMLElement,api:O
         for(const [id,name] of modes){
             const button=document.createElement('button')
             button.textContent=name;button.dataset.mode=id;button.ariaPressed=String(mode===id)
-            button.onclick=()=>{mode=id;consent.checked=false;draw()}
+            button.onclick=()=>{mode=id;consent.checked=false;saveSettings();draw()}
             nav.append(button)
         }
         get('.sx-consent').hidden=!usingAudio()
@@ -133,10 +138,10 @@ export function installSoundEffects(service:StudioService,root:HTMLElement,api:O
             prompt.placeholder=mode==='base_audio'?'例如，降低风声，保留近处脚步声':'例如，雨滴落在车窗上，近景，轻柔且连续'
             offset.value=String(d.offset);length.value=String(d.length)
             offset.disabled=mode!=='layers';length.disabled=usingAudio()
-            remove.onclick=()=>{layers.splice(layers.indexOf(d),1);draw()}
+            remove.onclick=()=>{layers.splice(layers.indexOf(d),1);saveSettings();draw()}
             row.oninput=()=>{
                 Object.assign(d,{enabled:check.checked,name:name.value,offset:offset.valueAsNumber,length:length.valueAsNumber,prompt:prompt.value})
-                summary()
+                saveSettings();summary()
             }
             list.append(row)
         }
@@ -144,13 +149,13 @@ export function installSoundEffects(service:StudioService,root:HTMLElement,api:O
     }
     add.onclick=()=>{
         layers.push({enabled:true,name:'拟音 '+(layers.length+1),prompt:'',offset:0,length:Math.min(2,duration)})
-        draw();list.querySelector<HTMLTextAreaElement>('article:last-child textarea')?.focus()
+        saveSettings();draw();list.querySelector<HTMLTextAreaElement>('article:last-child textarea')?.focus()
     }
     consent.onchange=summary
-    function open(prompt:string,picture?:Video){
+    function open(prompt:string,picture?:Omit<Video,'prompt'>){
         if(!api.canEdit()||!service.hasProfile)return
         if(busy){if(!current())return api.tell('上一批音效仍在收尾，请稍候。');dialog.showModal();show(live);return}
-        serial++;unsubscribe();session=portalSession();if(project!==service.project)inserted=new Set();project=service.project;film=api.picture();video=picture
+        serial++;unsubscribe();session=portalSession();if(project!==service.project)inserted=new Set();project=service.project;film=api.picture();video=picture?{...picture,prompt}:undefined
         range={...(picture?.span??api.area())}
         const selected=range.end>range.start
         origin=selected?range.start:api.position()
@@ -160,6 +165,15 @@ export function installSoundEffects(service:StudioService,root:HTMLElement,api:O
         layers=suggestedEffects(picture?.parts??[],duration)
         mode=layers.length&&picture?.draft.trim()===prompt.trim()?'layers':'single'
         if(!layers.length)layers=[{...single[0]}]
+        if(picture?.settings){
+            const saved=structuredClone(picture.settings)
+            for(const d of [...saved.single,...saved.layers]){
+                if(d.offset===null)d.offset=NaN
+                if(d.length===null)d.length=NaN
+            }
+            layers=saved.layers
+            if(prompt===saved.prompt){single=saved.single;mode=saved.mode}
+        }
         source=undefined
         let changed=false
         const rev=collabRevision(project)

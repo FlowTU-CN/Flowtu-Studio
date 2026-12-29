@@ -6,14 +6,18 @@ import {timeSettings,setTimeSettings,subscribeTimeSettings} from './time-setting
 import {scoringSpan,stepPicture} from './picture-bounds'
 import {videoCueHint} from './StudioVideoCues'
 import {analyzeFilm,type FilmSource,type FilmAnalysis} from './StudioFilmAnalysis'
+import {filmScope,type FilmMemory,type EffectDraft} from './film-memory'
+import {videoFingerprint} from './project-blocks'
+import {studioLanguage} from './studio-language'
 import {filmDraft,filmTime,fitFilmDraft} from './film-draft'
 import type {SimpleSelection} from './simple-types'
 import type {ModeChoice} from './smart-music'
 import './studio-picture.css'
 
-type Picture=FilmSource
+type Picture=FilmSource & {filmId:string;notes:FilmMemory}
 type API={
-    effects:(text:string,video:{span:SimpleSelection,parts:FilmAnalysis[],draft:string})=>void,
+    effects:(text:string,video:{span:SimpleSelection,parts:FilmAnalysis[],draft:string;settings?:EffectDraft;store:(d:EffectDraft)=>void})=>void,
+    filmChanged:(flush:boolean)=>void,
     video:HTMLVideoElement, picture:()=>Picture|undefined, popout:()=>void, dock:()=>void,
     isDetached:()=>boolean, openFile:()=>void, drop:(file:File)=>void, play:()=>void, seek:(s:number)=>void,
     position:()=>number, models:()=>void, tell:(message:string)=>void,
@@ -99,7 +103,14 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
     fps.onchange=()=>{if(api.canEdit()){setTimeSettings({fps:fps.value});api.changed()}}
     let inspecting=false,step='',scope='',parts:FilmAnalysis[]=[]
     const generated=['','']
-    const cache=new Map<string,{drafts:string[],generated:string[],parts:FilmAnalysis[]}>()
+    let fingerprint='',identifying=false
+    function remember(flush=false,clearSettings=false){
+        if(!source||!scope||!api.canEdit())return
+        const notes=source.notes
+        const effects=clearSettings?undefined:notes.get(scope)?.effects
+        notes.set(scope,{drafts:[...drafts],generated:[...generated],parts,effects})
+        api.filmChanged(flush)
+    }
     const dialog=document.createElement('dialog')
     dialog.className='sp-sheet'
     dialog.innerHTML='<header><strong></strong><button type="button">×</button></header><div class="sp-notes" data-no-i18n></div><textarea data-no-i18n></textarea><footer><small></small><button type="button"></button></footer>'
@@ -107,7 +118,7 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
     const editor=dialog.querySelector('textarea')!
     dialog.querySelector<HTMLButtonElement>('header button')!.onclick=()=>dialog.close()
     dialog.querySelector<HTMLButtonElement>('footer button')!.onclick=()=>{
-        input.value=drafts[Number(fx)]=editor.value
+        input.value=drafts[Number(fx)]=editor.value;remember(true)
         dialog.close()
         render()
     }
@@ -140,20 +151,16 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
     }
     function clearDrafts(){
         if(dialog.open)dialog.close()
-        cache.clear();scope='';parts=[];generated.fill('');drafts.fill('');input.value=''
+        fingerprint='';identifying=false;scope='';parts=[];generated.fill('');drafts.fill('');input.value=''
     }
     function syncScope(){
         const span=range()
-        const next=span?[span.start.toFixed(3),span.end.toFixed(3),source?.offset].join('/'):''
+        const next=span&&source&&fingerprint?filmScope(fingerprint,source.offset,span.start,span.end,rate().numerator/rate().denominator,studioLanguage()):''
         if(next===scope)return
         if(dialog.open)dialog.close()
         if(inspecting)task?.abort()
-        if(scope&&(drafts.some(Boolean)||parts.length)){
-            cache.set(scope,{drafts:[...drafts],generated:[...generated],parts})
-            if(cache.size>12)cache.delete(cache.keys().next().value!)
-        }
         scope=next
-        const entry=cache.get(scope)
+        const entry=source?.notes.get(scope)
         parts=entry?.parts??[]
         for(let i=0;i<2;i++){drafts[i]=entry?.drafts[i]??'';generated[i]=entry?.generated[i]??''}
         input.value=drafts[Number(fx)]
@@ -196,10 +203,12 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
         const invalid=!where||where.end-where.start>300.002||where.end-where.start<.09999
         const label=!source?'Import video to start':!where?'Select a range inside the video':invalid?'Select 0.1–300 seconds':
             selected?'Selection':'Entire video'
-        ctrl('analyze').disabled=inspecting?false:!!task||!api.canEdit()||!where||where.end-where.start<.09999||where.end-where.start>9000
+        ctrl('analyze').disabled=inspecting?false:identifying||!!task||!api.canEdit()||!where||where.end-where.start<.09999||where.end-where.start>9000
         ctrl('analyze').title=caption(inspecting?'Cancel':'Send sample frames and audio to GPT · Billed per use')
-        text(ctrl('analyze').querySelector('span')!,caption(inspecting?'Cancel':'Analyze video'))
-        ctrl('sheet').disabled=!!task
+        const again=parts.length>0&&!inspecting
+        if(again)ctrl('analyze').title='已恢复此选区的分析结果。重新分析会再次调用模型。'
+        text(ctrl('analyze').querySelector('span')!,identifying?'正在匹配视频…':again?'重新分析':caption(inspecting?'Cancel':'Analyze video'))
+        ctrl('sheet').disabled=!!task||identifying
         ctrl('sheet').ariaLabel=ctrl('sheet').title=caption('Cue sheet')
         text(get('.sp-scope span'),inspecting?caption('Analyzing video')+' '+step:caption(task?(fx?'Creating SFX…':'Scoring…'):label))
         text(get('.sp-scope time'),where&&!invalid?[time(where.start),time(where.end)].join(' – '):'')
@@ -211,9 +220,9 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
         ctrl('fx').ariaPressed=String(fx)
         const placeholder=caption(fx?'Describe a sound, like rain on glass…':'Describe the mood and instruments…')
         if(input.placeholder!==placeholder)input.placeholder=input.ariaLabel=placeholder
-        input.disabled=!!task
+        input.disabled=!!task||identifying
         ctrl('fx').disabled=ctrl('music').disabled=ctrl('replace').disabled=!!task
-        run.disabled=inspecting||!task&&(!api.canEdit()||invalid)
+        run.disabled=identifying||inspecting||!task&&(!api.canEdit()||invalid)
         run.classList.toggle('sp-busy',!!task)
         text(get('.sp-run span'),caption(task&&!inspecting?jobLabel:fx?'设置音效':'Create score'))
     }
@@ -225,7 +234,22 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
     function refresh(){
         source=api.picture()
         if(lastURL&&lastURL!==source?.url){task?.abort();clearDrafts()}
-        if(source&&source.url!==lastURL)visible=true
+        if(source&&source.url!==lastURL){
+            visible=true
+            const film=source
+            if(film.file){
+                identifying=true
+                void videoFingerprint(film.file).then(hash=>{
+                    if(source?.url!==film.url)return
+                    film.notes.bind(film.filmId,hash)
+                    fingerprint=hash
+                },()=>{
+                    if(source?.url===film.url)api.tell('无法校验视频，分析结果暂时无法随工程保存。')
+                }).finally(()=>{
+                    if(source?.url===film.url){identifying=false;render()}
+                })
+            }
+        }
         lastURL=source?.url??''
         render()
         // Hiding the monitor frees space without removing the reference track.
@@ -234,10 +258,18 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
     function reset(){
         task?.abort();task=undefined
         inspecting=false;clearDrafts();fx=false
-        visible=false;lastURL='';source=undefined;render()
+        visible=false;lastURL='';source=undefined;height=0;panel.style.removeProperty('--picture-height');render()
     }
-    async function analyze(){
+    async function analyze(automatic=false){
         if(task){if(inspecting)task.abort();return}
+        if(identifying){
+            if(!automatic||!source?.file)return
+            const film=source
+            try{await videoFingerprint(source.file)}catch{return}
+            if(source?.url!==film.url)return
+            syncScope()
+        }
+        if(parts.length&&(automatic||!window.confirm('此选区已有分析结果。重新分析会再次调用模型，成功后将替换原音效事件设置。继续吗？')))return
         const clip=source,area=range(),key=scope
         if(!clip||!area||!api.canEdit()||area.end-area.start<.09999||area.end-area.start>9000){
             if(clip&&api.canEdit())api.tell(caption('Select a range inside the video'))
@@ -248,7 +280,7 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
         try{
             const result=await analyzeFilm(clip,area,rate().numerator/rate().denominator,job.signal,(i,n)=>{
                 if(job===task){step=i+' / '+n;render()}
-            },fx)
+            },true)
             if(job.signal.aborted||task!==job||scope!==key||!api.canEdit()||api.picture()?.url!==clip.url)return
             parts=result
             for(let i=0;i<2;i++){
@@ -258,6 +290,7 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
                 drafts[i]=[manual,generated[i]].filter(Boolean).join('\n\n')
             }
             input.value=drafts[Number(fx)]
+            remember(true,true)
             input.scrollTop=0
             api.tell(caption(parts.some(p=>p.speech.status==='unavailable')?'Dialogue unavailable':'Music and SFX prompts ready'))
         }catch(error){
@@ -270,7 +303,13 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
         const clip=source,area=range(),music=provider()
         if(!clip||!area||!api.canEdit()||run.disabled)return
         if(music==='skyaudio'){
-            api.effects(input.value,{span:area,parts,draft:generated[1]})
+            const key=scope
+            api.effects(input.value,{span:area,parts,draft:generated[1],settings:clip.notes.get(key)?.effects,
+                store:effects=>{
+                    if(!key||source?.url!==clip.url||scope!==key||!api.canEdit())return
+                    clip.notes.set(key,{drafts:[...drafts],generated:[...generated],parts,effects})
+                    api.filmChanged(false)
+                }})
             return
         }
         const job=task=new AbortController()
@@ -301,7 +340,7 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
         }finally{if(task===job){task=undefined;render()}}
     }
     get('form').onsubmit=e=>{e.preventDefault();void submit()}
-    input.oninput=()=>{drafts[Number(fx)]=input.value;render()}
+    input.oninput=()=>{drafts[Number(fx)]=input.value;remember();render()}
     input.onkeydown=e=>{
         if(e.key==='Enter'&&(e.metaKey||e.ctrlKey)&&!e.isComposing){e.preventDefault();if(!task&&!run.disabled)void submit()}
     }
@@ -346,13 +385,19 @@ export function installStudioPicture(root:HTMLElement,api:API,signal:AbortSignal
         grip.onpointermove=event=>{if(grip.hasPointerCapture(event.pointerId))resize(event.clientY-top)}
     }
     grip.onlostpointercapture=()=>{grip.onpointermove=null}
-    grip.ondblclick=()=>{panel.style.removeProperty('--picture-height');grip.removeAttribute('aria-valuenow')}
+    grip.ondblclick=()=>{height=0;panel.style.removeProperty('--picture-height');grip.removeAttribute('aria-valuenow')}
     grip.onkeydown=e=>{
         if(!['ArrowUp','ArrowDown'].includes(e.key))return
         e.preventDefault();e.stopPropagation();resize(panel.clientHeight+(e.key==='ArrowUp'?-16:16))
     }
     const unsubscribe=subscribeTimeSettings(()=>{if(source)render()})
     signal.addEventListener('abort',()=>{unsubscribe();task?.abort();dialog.remove();panel.remove()},{once:true})
-    return {refresh,tick,toggle,reset,analyze,cancel:()=>task?.abort(),get open(){return visible},get working(){return !!task},
+    return {refresh,tick,toggle,reset,analyze,
+        view:()=>({visible,fx,height}),
+        restore(state:{visible:boolean;fx:boolean;height:number}){
+            visible=state.visible;fx=state.fx
+            if(state.height>0)resize(state.height)
+            render();input.value=drafts[Number(fx)]
+        },cancel:()=>task?.abort(),get open(){return visible},get working(){return !!task},
         detached(on:boolean){visible=on||!!api.picture();render();api.changed()}}
 }

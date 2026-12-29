@@ -5,6 +5,7 @@ function takeFragment(){
     return invite
 }
 let pending=takeFragment()
+export function hasPendingRoomLink(){return !!pending}
 export function consumeRoomLink(){
     const value=takeFragment()??pending
     pending=undefined

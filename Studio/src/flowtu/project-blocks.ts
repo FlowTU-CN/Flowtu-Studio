@@ -32,10 +32,34 @@ export async function describeFiles(files:Map<string,Blob>):Promise<BlockSnapsho
     return {files:index,size,blobs}
 }
 
-// Only used to open a local snapshot with the existing ODB decoder. Cloud reads retain
-// the original GET + If-Match download path. Neither manual nor automatic saves run this.
+// Reuse the exact ordered 8 MiB block digests already computed for incremental saves.
+const videoKeys=new WeakMap<Blob,Promise<string>>()
+export function videoFingerprint(file:Blob){
+    let key=videoKeys.get(file)
+    if(!key){
+        key=describeFiles(new Map([['video',file]])).then(async snapshot=>{
+            const contents=new TextEncoder().encode(snapshot.files[0].blocks.join(''))
+            const digest=await crypto.subtle.digest('SHA-256',contents)
+            return Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
+        })
+        videoKeys.set(file,key)
+        key.catch(()=>videoKeys.delete(file))
+    }
+    return key
+}
+
+// Only call for a File that wraps this exact local Blob, without any transformation.
+export function videoFromBlob(blob:Blob,name:string,options:FilePropertyBag){
+    const file=new File([blob],name,options)
+    const hashes=identities.get(blob)
+    if(hashes)identities.set(file,hashes)
+    return file
+}
+
+// The engine still needs an ODB. Keep large reference videos as Blob slices, without
+// assembling an outer ZIP and then loading it back into a contiguous ArrayBuffer.
 export async function restoreSnapshot(snapshot:BlockSnapshot) {
-    const inner = new JSZip(), outer = new JSZip()
+    const inner=new JSZip(),outer=new Map<string,Blob>()
     for(const {path,blocks,size} of snapshot.files){
         const blob=new Blob(blocks.map(d=>{
             const part=snapshot.blobs.get(d)
@@ -44,10 +68,13 @@ export async function restoreSnapshot(snapshot:BlockSnapshot) {
         }))
         if(blob.size!==size)throw Error('Incomplete project data.')
         if(path.startsWith('odb/'))inner.file(path.slice(4),blob)
-        else outer.file(path,blob)
+        else {
+            identities.set(blob,blocks)
+            outer.set(path,blob)
+        }
     }
-    outer.file('project.odb',await inner.generateAsync({type:'blob',compression:'STORE'}))
-    return outer.generateAsync({type:'blob',compression:'STORE'})
+    outer.set('project.odb',await inner.generateAsync({type:'blob',compression:'STORE'}))
+    return outer
 }
 
 // Keep the original compressed archive path for projects outside the server's

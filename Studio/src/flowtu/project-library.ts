@@ -2,12 +2,12 @@ import {blockSync,restoreSnapshot,SaveError,type Manifest,type BlockSnapshot,typ
 import {projectEndpoint, platformFetch} from './studio-transport.mjs'
 export type CloudProject = {id: string; name: string; revision: string; updatedAt: string; size: number}
 export type ProjectEntry = Omit<CloudProject, 'revision'> & {
-    owner: string; version: string; revision?: string; pending: boolean; autosaved?: true; requestId?:string
+    owner: string; version: string; revision?: string; pending: boolean; deviceOnly?:true; source?:ProjectEntry; autosaved?: true; requestId?:string
 }
 export type CloudLibrary = {accountId: string; projects: CloudProject[]; capabilities?: {incrementalSaveV1?:boolean; blockBytes?:number; maxIncrementalBytes?:number}}
 export type LibraryStatus = {kind: 'online'; library: CloudLibrary} | {kind: 'guest' | 'offline'}
 
-type LocalRecord = {entry: ProjectEntry; blob: Blob}
+type LocalRecord = {entry: ProjectEntry; blob: Blob|Map<string,Blob>}
 const dbName = 'flowtu.project-library.v1'
 const entries = 'projects', contents = 'archives'
 export const guestOwner = 'device'
@@ -94,11 +94,20 @@ async function write(entry: ProjectEntry, version: string | undefined, blob?: Co
         }
     })
 }
-export async function saveDeviceProject(owner: string, name: string, blob: Contents, base?: ProjectEntry, autosaved = false, upload = false): Promise<ProjectEntry> {
+type SaveOptions={autosaved:true;source?:ProjectEntry}|{destination:'device'|'cloud'}
+export async function saveDeviceProject(owner:string,name:string,blob:Contents,base:ProjectEntry|undefined,options:SaveOptions):Promise<ProjectEntry>{
+    const autosaved='autosaved' in options
+    const source=autosaved?options.source:undefined
+    const upload=!autosaved&&options.destination==='cloud'
+    const deviceOnly=!autosaved&&options.destination==='device'
     // A background write can only replace its own recovery draft, never a manual checkpoint.
     if (base && (base.owner !== owner || (autosaved && !base.autosaved))) throw conflict()
+    if(source&&(source.owner!==owner||source.autosaved||!autosaved))throw conflict()
     const entry = {owner, id: base?.id ?? crypto.randomUUID(), name, size: blob.size, updatedAt: new Date().toISOString(),
-        version: crypto.randomUUID(), revision: base?.revision, pending: true, ...(upload && !(blob instanceof Blob)?{requestId:crypto.randomUUID()}:{}), ...(autosaved ? {autosaved: true as const} : {})}
+        version: crypto.randomUUID(), revision: base?.revision, pending: true,
+        ...(upload && !(blob instanceof Blob)?{requestId:crypto.randomUUID()}:{}),
+        ...(deviceOnly ? {deviceOnly:true as const}:{}),
+        ...(autosaved ? {autosaved:true as const,source} : {})}
     await write(entry, base?.version, blob)
     return entry
 }
