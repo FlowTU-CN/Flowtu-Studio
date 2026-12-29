@@ -24,8 +24,25 @@
 .ft-sfx article{border:1px solid #333843;border-radius:10px;padding:12px;background:#21242b;margin-bottom:10px}
 .ft-sfx article input,.ft-sfx textarea{box-sizing:border-box;font:inherit;color:inherit;border-radius:6px;padding:6px 9px;background:#14161c;border:1px solid #3c424e}
 .ft-sfx textarea{margin-top:10px;width:100%;resize:vertical;display:block;min-height:60px}
-.ft-sfx input[aria-label="轨名"]{min-width:92px;width:125px;flex:1}
+.ft-sfx input[aria-label="音效名称"]{min-width:92px;width:125px;flex:1}
 .ft-sfx input[type=number]{width:86px}
 .ft-sfx input[type=checkbox]{accent-color:#85ebcc;width:15px;height:15px}
 .ft-sfx input:focus,.ft-sfx textarea:focus,.ft-sfx button:focus-visible{outline:1px solid #85ebcc}
 .ft-sfx audio{width:100%;height:34px}
+
+/* 进度严格裁剪到事件区间，邻接的音效和原音频不随之闪动。 */
+.ft-simple .ft-st-lane :is(.ft-sfx-pulse,.ft-sfx-retry){
+    top:4px;height:calc(var(--st-row) - 8px);overflow:hidden;white-space:nowrap;
+    position:absolute;z-index:4;border-radius:5px;font-size:11px;
+}
+.ft-simple .ft-st-lane .ft-sfx-pulse{
+    color:#b7f7e6;background:#20312e;box-shadow:inset 0 0 0 1px #85ebcca6;
+}
+.ft-simple .ft-st-lane .ft-sfx-pulse::before{
+    background:linear-gradient(100deg,#3f9e8150,#72ecce88,#348c8455);box-shadow:none;z-index:-1
+}
+.ft-simple .ft-st-lane button.ft-sfx-retry{
+    background:#592f29;border:1px solid #dc8273;color:#ffe4de;pointer-events:auto
+}
+.ft-simple .ft-st-lane button.ft-sfx-retry:disabled{cursor:wait;opacity:.8}
+.ft-simple .ft-st-lane button.ft-sfx-retry:enabled:hover{background:#864339}

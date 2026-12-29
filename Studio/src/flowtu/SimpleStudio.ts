@@ -178,7 +178,7 @@ export function installSimpleStudio(service:StudioService,api:API){
     const effects=installSoundEffects(service,root,{
         area:()=>selection,canEdit:()=>!disposed&&!loading&&canEdit()&&!recorder.active,
         position:()=>project?project.tempoMap.ppqnToSeconds(timelinePosition(project)):0,
-        picture:()=>api.picture()?.url,begin:timeline.beginGeneration,tell,changed:schedule
+        picture:()=>api.picture()?.url,begin:timeline.beginGeneration,beginEffects:timeline.beginEffects,tell,changed:schedule
     },controller.signal)
     const agent=createStudioAgent(service,{
         effects:prompt=>effects.open(prompt),

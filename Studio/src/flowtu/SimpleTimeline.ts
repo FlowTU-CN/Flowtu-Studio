@@ -1,3 +1,4 @@
+import {effectPulses} from './sfx-pulses'
 import {chooseTrackSound} from './TrackSoundMenu'
 import {installTrackTitle} from './TrackTitle'
 import {clearTrackLabel,displayNames} from './NightFerryLabels'
@@ -207,6 +208,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         nativeRange.showUnitInterval(0,Math.min(nativeRange.maxUnits,right))
     }
 
+    const sfxLayer=effectPulses(lanes,views,()=>extent)
     const pulseLayer=generationPulse(views,domain,empty,()=>extent)
     const recording=recordingLayer(element,views,empty)
     const analysis=createStudioAnalysis(service,{...options,selection:()=>selection,begin:pulseLayer.begin,refresh:()=>refresh(selection),
@@ -1137,7 +1139,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             popup.close()
             automation.clear()
             analysis.dispose()
-            pulseLayer.clear()
+            pulseLayer.clear();sfxLayer.clear()
             recording.set()
             pending = false
             projectLife.terminate()
@@ -1230,7 +1232,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             band.style.height=selected?'calc(var(--st-row) - 8px)':''
             if (band.parentElement!==layer)layer.append(band)
         }else band.remove()
-        pulseLayer.draw()
+        pulseLayer.draw();sfxLayer.draw()
         if(!recording.active)latest = p ? p.tempoMap.ppqnToSeconds(timelinePosition(p)) : 0
         layout()
         if(revealArea && available>0 && selection.end>selection.start){
@@ -1881,7 +1883,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
     observer.observe(corner)
     refresh(selection)
     return {
-        element, refresh, tick, zoom, adjustArea, beginGeneration:pulseLayer.begin, analysisAction:runAnalysis,cancelHarmony:analysis.cancelHarmony,
+        element, refresh, tick, zoom, adjustArea, beginGeneration:pulseLayer.begin, beginEffects:sfxLayer.begin, analysisAction:runAnalysis,cancelHarmony:analysis.cancelHarmony,
         setRecording(take:RecordingPreview|undefined,on:boolean,range?:{start:number,end:number}){
             if(on)analysis.cancelHarmony()
             punch=on?range:undefined
@@ -1932,7 +1934,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             popup.close()
             element.oncontextmenu=null
             analysis.dispose()
-            pulseLayer.clear()
+            pulseLayer.clear();sfxLayer.clear()
             recording.set()
             drop.terminate()
             observer.disconnect()

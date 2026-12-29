@@ -1,16 +1,18 @@
 import type {StudioService} from '../service/StudioService'
 import type {SimpleSelection} from './simple-types'
 import type {FilmAnalysis} from './StudioFilmAnalysis'
+import {effectTracks} from './sfx-tracks'
+import type {BeginEffectPulses} from './sfx-pulses'
 import type {BeginGeneration} from './GenerationPulse'
 import {platformFetch,portalSession} from './studio-transport.mjs'
 import {importMedia} from './media-import'
 import {collabRevision} from './CollabProject'
 import {effectSource} from './StudioAnalysis'
-import {suggestedEffects,planEffects,millis,effectSeconds,type Draft,type EffectItem} from './sfx-plan'
+import {suggestedEffects,planEffects,millis,effectSeconds,effectKind,type Draft,type EffectItem} from './sfx-plan'
 import './studio-effects.css'
 
 const base='/api/e/me/studio/sound-effects'
-type Options={area:()=>SimpleSelection,position:()=>number,canEdit:()=>boolean,begin:BeginGeneration,
+type Options={area:()=>SimpleSelection,position:()=>number,canEdit:()=>boolean,begin:BeginGeneration,beginEffects:BeginEffectPulses,
     picture:()=>string|undefined,tell:(s:string)=>void,changed:()=>void}
 type Video={span:SimpleSelection,parts:FilmAnalysis[],draft:string}
 type Mode='single'|'layers'|'base_audio'|'reference_audio'
@@ -77,7 +79,7 @@ export function installSoundEffects(service:StudioService,root:HTMLElement,api:O
         try{
             const events=plan()
             start.disabled=usingAudio()&&!consent.checked
-            message.textContent=events.length+' 条音轨 · 共 '+effectSeconds(events)+' 秒 · 测试期间不扣积分'
+            message.textContent=events.length+' 个音效 · 共 '+effectSeconds(events)+' 秒 · 测试期间不扣积分'
             start.textContent=mode==='base_audio'?'生成试听版':'生成 '+events.length+' 条音效'
         }catch(e){message.textContent=errorText(e);start.disabled=true}
     }
@@ -98,13 +100,13 @@ export function installSoundEffects(service:StudioService,root:HTMLElement,api:O
         get('.sx-consent').hidden=!usingAudio()
         add.hidden=mode!=='layers'
         get('.sx-info').textContent=usingAudio()?
-            mode==='base_audio'?'试听后可采用处理版。采用时仅静音原轨对应区间，可撤销。':'保留原轨，仅参考所选声音的音色，生成独立音轨。':
+            mode==='base_audio'?'试听后可采用处理版。采用时仅静音原轨对应区间，可撤销。':'保留原轨，仅参考所选声音的音色，生成音效片段。':
             '从工程 '+origin.toFixed(3)+' 秒开始'+(video?' · 视频选区 '+duration.toFixed(3)+' 秒':'')+
-            (mode==='layers'?'。起点相对选区，每项生成一轨。可拆开同一分镜中的多个动作。':'。多个声音将混合在一条音轨中。')
+            (mode==='layers'?'。起点相对此处。错开的音效共用一轨，重叠时自动分轨，环境底声单独放置。':'。多个声音将混合在一条音轨中。')
         list.replaceChildren()
         for(const d of drafts()){
             const row=document.createElement('article')
-            row.innerHTML=`<div><input type="checkbox" aria-label="生成此项"><input aria-label="轨名" maxlength="60">
+            row.innerHTML=`<div><input type="checkbox" aria-label="生成此项"><input aria-label="音效名称" maxlength="60">
               <label>起点 <input type="number" min="0" step="0.001" aria-label="起点"> s</label>
               <label>时长 <input type="number" min="0.1" max="300" step="0.001" aria-label="时长"> s</label>
               <button aria-label="移除事件">×</button></div>
@@ -160,7 +162,7 @@ export function installSoundEffects(service:StudioService,root:HTMLElement,api:O
     }
 
     // 解码后再次检查，绝不把较短的结果拉伸到选区末尾。
-    async function place(e:EffectItem,apply=false){
+    async function place(e:EffectItem,apply=false,batch?:ReturnType<typeof effectTracks>){
         if(inserted.has(e.eventId)||loading.has(e.eventId))return
         if(!current())throw Error('工程已切换，请从音效记录中手动加入。')
         const valid=current,original=project,run=serial
@@ -168,6 +170,13 @@ export function installSoundEffects(service:StudioService,root:HTMLElement,api:O
         loading.add(e.eventId)
         try{
             const file=await download(e)
+            if(!guard())throw Error('工程已变化，请从音效记录中手动加入。')
+            if(e.role!=='base_audio'){
+                const tracks=batch??effectTracks(original,[e])
+                await tracks.insert(service,e,file,guard)
+                inserted.add(e.eventId);api.changed()
+                return
+            }
             const decoded=await new OfflineAudioContext(2,1,44100).decodeAudioData(await file.arrayBuffer())
             if(!guard())throw Error('工程或素材已变化，未改动原轨。')
             const at=e.startMs/1000,length=Math.min(e.durationMs/1000,decoded.duration)
@@ -177,6 +186,18 @@ export function installSoundEffects(service:StudioService,root:HTMLElement,api:O
                 sourceWindow:{offset:0,length},punch,valid:guard,preserveSelection:()=>true},position)
             inserted.add(e.eventId);api.changed()
         }finally{loading.delete(e.eventId)}
+    }
+    // 失败标记只打开原位重试草稿；确认前不再次调用上游。
+    function retry(e:EffectItem){
+        if(busy){api.tell('请等本批生成结束，再重做这一项。');return}
+        if(!current())return
+        const text=e.prompt.replace(/\n只生成[^\n]*。$/u,'')
+        if(!dialog.open)open(text)
+        video=undefined;origin=e.startMs/1000;duration=e.durationMs/1000
+        mode=effectKind(e)==='ambient'?'layers':'single'
+        single=[{name:e.name,offset:0,length:duration,prompt:text,enabled:true}]
+        layers=[{...single[0],ambient:mode==='layers'}]
+        draw()
     }
     function show(items:EffectItem[]){
         review=true
@@ -206,15 +227,11 @@ export function installSoundEffects(service:StudioService,root:HTMLElement,api:O
                 })
                 const apply=e.role==='base_audio'&&live.includes(e)&&!!source&&sourceValid()
                 if(inserted.has(e.eventId))row.append('已加入')
-                else action(apply?'采用并静音原选区':e.role==='base_audio'?'另存为新轨（保留原声）':'加入新轨',async()=>{
+                else action(apply?'采用并静音原选区':e.role==='base_audio'?'另存为新轨（保留原声）':'加入时间线',async()=>{
                     await place(e,apply);if(dialog.open)show(items)
                 })
             }
-            if(!busy&&e.status==='failed'&&!e.role)action('只重做此项',async()=>{
-                video=undefined;origin=e.startMs/1000;duration=e.durationMs/1000
-                mode='single';single=[{name:e.name,offset:0,length:duration,prompt:e.prompt.replace(/\n只生成[^\n]*。$/u,''),enabled:true}]
-                layers=[{...single[0]}];draw()
-            })
+            if(!busy&&e.status==='failed'&&!e.role)action('只重做此项',async()=>retry(e))
             if(!busy&&e.status==='succeeded'&&inserted.has(e.eventId)){
                 action('再次加入',async()=>{inserted.delete(e.eventId);await place(e);api.tell('已重新加入音效。')})
             }
@@ -232,7 +249,8 @@ export function installSoundEffects(service:StudioService,root:HTMLElement,api:O
     start.onclick=async()=>{
         if(busy||review||start.disabled)return
         if(!current()||!session){message.textContent='请登录并重新打开音效窗口。';return}
-        const stops=new Map<string,()=>void>()
+        let preview:ReturnType<BeginEffectPulses>|undefined
+        let stopEdit:(()=>void)|undefined
         let submitted=false
         try{
             const events=plan()
@@ -262,22 +280,31 @@ export function installSoundEffects(service:StudioService,root:HTMLElement,api:O
             }
             uncertain=undefined;submitted=true
             live=batch.events
+            if(!current())return
+            const tracks=effectTracks(project,live)
+            if(mode==='base_audio'){
+                // 编辑已有选区时只在来源范围内显示进度，不新建空轨。
+                stopEdit=api.begin(source!.area,'生成试听版')
+            }else{
+                if(dialog.open)dialog.close()
+                preview=api.beginEffects(tracks.assignments,retry)
+            }
             const handled=new Set<string>()
             let misses=0
             while(current()){
                 live=batch.events
                 if(dialog.open)show(live)
                 for(const e of live){
-                    if(waiting(e)){
-                        if(!stops.has(e.eventId))stops.set(e.eventId,api.begin({start:e.startMs/1000,end:(e.startMs+e.durationMs)/1000,
-                            trackId:range.trackId},e.name,true))
-                    }else if(!handled.has(e.eventId)){
-                        stops.get(e.eventId)?.();stops.delete(e.eventId)
-                        handled.add(e.eventId)
-                        if(e.status==='succeeded'&&e.role!=='base_audio'){
-                            try{await place(e)}catch(err){api.tell(errorText(err))}
-                        }
+                    if(waiting(e)||handled.has(e.eventId))continue
+                    handled.add(e.eventId)
+                    if(e.status==='failed'&&!e.role){
+                        preview?.fail(e.eventId)
+                        continue
                     }
+                    try{
+                        if(e.status==='succeeded'&&e.role!=='base_audio')await place(e,false,tracks)
+                    }catch(err){api.tell(errorText(err))}
+                    finally{preview?.remove(e.eventId)}
                 }
                 if(!live.some(waiting))break
                 await new Promise(resolve=>setTimeout(resolve,3000))
@@ -286,14 +313,14 @@ export function installSoundEffects(service:StudioService,root:HTMLElement,api:O
             }
             if(current()){
                 const count=live.filter(e=>inserted.has(e.eventId)).length
-                api.tell(mode==='base_audio'&&live[0]?.status==='succeeded'?'处理版已生成，请试听后采用。':count===live.length?'已加入 '+count+' 条独立音效轨。':count+' 条已加入，请在音效记录中核对其余结果。')
+                api.tell(mode==='base_audio'&&live[0]?.status==='succeeded'?'处理版已生成，请试听后采用。':count===live.length?'已加入 '+count+' 个音效片段。':count+' 条已加入，请在音效记录中核对其余结果。')
             }
         }catch(err){
             const msg=errorText(err)
             api.tell(msg)
             if(dialog.open){if(!submitted){busy=false;draw()};message.textContent=msg}
         }finally{
-            for(const stop of stops.values())stop()
+            stopEdit?.();preview?.finish()
             busy=false;history.disabled=false
             if(submitted&&dialog.open)show(live)
             if(!dialog.open)unsubscribe()

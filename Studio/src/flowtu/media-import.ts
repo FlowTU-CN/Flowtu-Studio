@@ -275,7 +275,7 @@ export async function importMedia(service: StudioService, file: File, destinatio
     }, true).unwrap()
 }
 
-function placeAudio(project: Project, track: TrackBoxAdapter, title: string, sample: Sample, position: number,origin?:AudioOrigin,link?:LyriaLink,sourceWindow?:SourceWindow) {
+export function placeAudio(project: Project, track: TrackBoxAdapter, title: string, sample: Sample, position: number,origin?:AudioOrigin,link?:LyriaLink,sourceWindow?:SourceWindow) {
     const id = UUID.parse(sample.uuid)
     const audioFileBox = project.boxGraph.findBox<AudioFileBox>(id).unwrapOrElse(() =>
         AudioFileBox.create(project.boxGraph, id, box => {box.fileName.setValue(title); box.endInSeconds.setValue(sample.duration)}))
