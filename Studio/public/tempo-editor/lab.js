@@ -1069,7 +1069,13 @@ function refresh(){
   for(const k of Object.keys(info)){
     $("label-"+k).classList.toggle("chosen",k===kind);
     if(k==="bars"){updateBarCount();continue;}
-    if(k==="tempos"){syncTempoView();continue;}
+    if(k==="tempos"){
+      syncTempoView();
+      // Refresh the ranges before the next input. A delayed form reset can
+      // otherwise erase a ratio typed between an edit and the next draw.
+      if(!showingGridTempo())drawTempoActions();
+      continue;
+    }
     $("count-"+k).textContent=k==="audio" ? (track?"STEREO":"—") : k==="grid" ? (scoreEvents.length ? scoreEvents.at(-1).bar+" 小节":"—") : k==="meters" ? (track?data().meters.length+" 段":"—") : (track ? data()[k].length+" 拍":"—");
   }
   if(currentRegions().length || activeTempoPlan.some(n=>n.corrected))$("count-beats").textContent="上校正 · 下输入";

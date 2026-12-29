@@ -19,7 +19,7 @@ test('Timeline clicks clear work areas while drags, clip tools and explicit pres
     }).outputFiles
     const browser=await chromium.launch({executablePath,args:['--disable-background-networking','--mute-audio']})
     t.after(()=>browser.close())
-    const page=await browser.newPage({viewport:{width:1280,height:720},serviceWorkers:'block'})
+    const page=await browser.newPage({locale:'zh-CN',viewport:{width:1280,height:720},serviceWorkers:'block'})
     page.setDefaultTimeout(4000)
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
