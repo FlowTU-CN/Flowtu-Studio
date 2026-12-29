@@ -91,8 +91,8 @@ test('Workbench and direct composer submit free songs in existing projects, clea
     const setArea=s=>panel.refresh(area=s,true)
     const get=s=>panel.element.querySelector(s)
     const menu=get('.fg-edit select')
-    assert.equal(menu.options.length,14)
-    assert.equal(menu.options.find(o=>o.dataset.slot==='backing').value,'go-backing')
+    assert.equal(menu.options.length,12)
+    assert.ok(!menu.options.some(o=>o.dataset.slot==='backing'||o.dataset.slot==='remix'))
     assert.equal(menu.options.find(o=>o.dataset.slot==='replace').value,'replace')
     const length=get('.fg-length input')
     const press=dataset=>panel.element.onclick({target:{closest:()=>({dataset})}})
@@ -193,6 +193,8 @@ test('Workbench and direct composer submit free songs in existing projects, clea
     music='mureka'
     panel.musicChanged()
     assert.equal(panel.operation,'song-gen')
+    assert.equal(menu.options.length,8)
+    assert.ok(menu.options.every(o=>!o.value.startsWith('go-')))
     // Let the final model change finish its asynchronous status refresh before restoring the DOM.
     await new Promise(resolve=>setImmediate(resolve))
 })

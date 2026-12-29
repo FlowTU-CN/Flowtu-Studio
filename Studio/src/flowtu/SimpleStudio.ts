@@ -146,10 +146,14 @@ export function installSimpleStudio(service:StudioService,api:API){
     const partTool=(kind:GenerationKind)=>music==='mureka'?undefined:lyriaAction(kind,hasReference)
     const updateStem=(button:HTMLButtonElement)=>setPartTool(button,partTool('stem'))
     function updatePartTools(){
-        root.querySelectorAll<HTMLButtonElement>(':is(.wb-rail,.fs-empty,.wb-menu) [data-do="stem"]').forEach(updateStem)
+        const tools=':is(.wb-rail,.fs-empty,.wb-menu)'
+        root.querySelectorAll<HTMLButtonElement>(tools+' [data-do="stem"]').forEach(updateStem)
+        root.querySelectorAll<HTMLButtonElement>(tools+' [data-do="sample"]').forEach(button=>{
+            button.hidden=music==='mureka'
+        })
     }
     updatePartTools()
-    const popup=createWorkbenchMenu(root,service,tell,controller.signal,updateStem)
+    const popup=createWorkbenchMenu(root,service,tell,controller.signal,updatePartTools)
     const select=(s:SimpleSelection)=>{
         if(disposed || !project)return
         const follow=(s.clipId!==selection.clipId||s.trackId!==selection.trackId)&&!!(grid()||piano())

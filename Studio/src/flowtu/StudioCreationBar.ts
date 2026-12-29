@@ -3,7 +3,7 @@ import {smartTasks,specialTask,type StudioAction} from './smart-music'
 import {freeSongPrompt} from './FreeSong'
 import {genIcon} from './generation-styles'
 import {glyph} from './WorkbenchShell'
-import {musicSlots,musicMenuRoute,modelLabel,confirmMusicSwitch,partActions,creationNotice,creationParts,isAudioMode,modeForPart,needsReference,partName,murekaModes,murekaParts,murekaForm,workbenchEntry,originalSongNotice,
+import {musicMenu,partActions,creationNotice,creationParts,isAudioMode,modeForPart,needsReference,partName,murekaModes,murekaParts,murekaForm,workbenchEntry,originalSongNotice,
     barIntent,smartForm,smartNotice,namedMusic,lyriaHumIntent,lyriaHumForm,lyriaHumTip,lyriaHumCost,type CreationMode,type SeparationOptions} from './studio-creation'
 
 const modes:Record<CreationMode,[string,Parameters<typeof glyph>[0],string]>={
@@ -49,7 +49,6 @@ type Options={
     producer?:()=>boolean
     freeSong?:(text:string)=>boolean
     music:()=>string
-    chooseMusic:(id:'mureka'|'lyria')=>void
     ready:()=>void
     clearDraft?:()=>void
     details:(kind:StudioAction)=>void
@@ -181,26 +180,15 @@ export function createCreationBar(host:HTMLElement,signal:AbortSignal,api:Option
         menu.dataset.list=list
         menu.ariaLabel=list==='modes'?'创作功能':mode==='separate'?'分轨声部，可多选':'乐器'
         if(list==='modes'){
-            const slots:readonly [CreationMode,string][]=[['auto','自动'],['midi','MIDI'],...musicSlots]
-            for(const [slot,title] of slots){
-                const provider=api.music()
-                const route=isAudioMode(slot)?musicMenuRoute(slot,provider):{action:slot,switchTo:undefined,alias:undefined}
-                const id=route?.action??slot,family=partActions(id,provider)
-                const checked=!!route&&!route.switchTo&&!route.alias&&(mode===id||family.some(([item])=>item===mode))
-                const display=slot==='add-part'?(mureka()?'添加声部 · 独立轨':occupied?title:'生成单声部'):
-                    slot==='extend'&&mureka()?'续写 · 仅尾部':title
+            const provider=api.music()
+            const slots:readonly {slot:CreationMode,action:CreationMode,title:string}[]=[
+                {slot:'auto',action:'auto',title:'自动'},{slot:'midi',action:'midi',title:'MIDI'},...musicMenu(provider)
+            ]
+            for(const {slot,action:id,title} of slots){
+                const checked=mode===id||partActions(id,provider).some(([item])=>item===mode)
+                const display=slot==='add-part'&&!mureka()&&!occupied?'生成单声部':title
                 const b=button(display,glyph(modes[slot][1]),()=>{
-                    if(!route||locked||signal.aborted||api.music()!==provider)return
-                    const to=route.switchTo
-                    if(to){
-                        close()
-                        confirmMusicSwitch(host,title,to,()=>{
-                            if(signal.aborted||locked||api.music()!==provider)return
-                            api.chooseMusic(to)
-                            if(api.music()===to){choose(id);input.focus()}
-                        })
-                        return
-                    }
+                    if(locked||signal.aborted||api.music()!==provider)return
                     const next=slot==='add-part'&&!occupied?'stem':id
                     const keep=mode===next||next!=='auto'&&mode!=='separate'&&next!=='separate'&&
                         (['Instrumental','Song'].includes(parts[0])===(next==='song-gen'))
@@ -209,12 +197,6 @@ export function createCreationBar(host:HTMLElement,signal:AbortSignal,api:Option
                     else input.focus()
                 },checked)
                 b.dataset.slot=slot
-                if(!route){b.disabled=true;continue}
-                if(route.switchTo||route.alias){
-                    b.dataset.reason=route.switchTo?'切换 '+modelLabel(route.switchTo):'使用 '+route.alias
-                    b.title=b.ariaLabel=title+' · '+b.dataset.reason
-                    continue
-                }
                 b.dataset.kind=id
                 if(isAudioMode(id))hint(b,partAction(id),id==='song-gen'&&!ranged?'从播放头开始创作完整歌曲，或框选时间范围。':
                     id==='hum'&&!smart()?lyriaHumTip:specialTask(id)?smartTasks[id][1]:mureka()?messages(id)[2]:actions[id][1])
@@ -228,13 +210,14 @@ export function createCreationBar(host:HTMLElement,signal:AbortSignal,api:Option
             if(sub.length&&(occupied||!['stem','add-part'].includes(mode))){
                 for(const [id,label] of sub){
                     const entry=button(label,glyph(modes[id][1]),()=>{
+                        if(id==='backing'){choose(id);input.focus();return}
                         const selected=parts.filter(id=>id!=='Song'&&id!=='Instrumental')
                         choose(id,id==='separate'?selected:selected.slice(0,1))
                         open('parts')
                     },id===mode)
                     entry.dataset.subaction=id
                     entry.setAttribute('role','menuitemradio')
-                    entry.title=actions[id as keyof typeof actions][1]
+                    entry.title=specialTask(id)?smartTasks[id][1]:mureka()?messages(id)[2]:actions[id][1]
                 }
             }
             const choices=multi?split?.parts??[]:mureka()?murekaParts(mode):

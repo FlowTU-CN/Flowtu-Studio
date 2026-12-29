@@ -12,7 +12,7 @@ const choices:Record<string,string[][]>={
     more:[['save','Save project'],['open','Open project'],['new','New project'],['example','Try demo · Night Ferry'],[],['import','Import audio / MIDI'],['video','Import video'],['inspector','Clip Editor'],['agent','FlowTU 助手'],['composer','MIDI 配器'],['song-settings','Tempo & key'],['metro-settings','Metronome'],['master-fx','Master FX'],[],['models','模型与账号'],['analyze-chords','分析和弦'],['calibrate-tempo','校准速度'],['split-instruments','按乐器拆分'],['match-instruments','自动匹配音色'],['keyboard-settings','Keyboard & appearance…'],['guide','Shortcuts'],['settings','Settings'],['audit','功能标记']]
 }
 const keys='C C♯ D E♭ E F F♯ G A♭ A B♭ B'.split(' ')
-export function createWorkbenchMenu(root:HTMLElement,service:StudioService,tell:(s:string)=>void,signal:AbortSignal,updateStem:(button:HTMLButtonElement)=>void){
+export function createWorkbenchMenu(root:HTMLElement,service:StudioService,tell:(s:string)=>void,signal:AbortSignal,updatePartTools:()=>void){
     const menu=root.querySelector<HTMLElement>('.wb-menu')!
     const key=()=>keyName(MetaData.read(service.project.rootBox,songKeyId))||'C'
     let current:HTMLElement|undefined
@@ -53,7 +53,7 @@ export function createWorkbenchMenu(root:HTMLElement,service:StudioService,tell:
         menu.hidden=false;menu.dataset.id=id
         if(id==='add'){
             menu.innerHTML=addMenu
-            updateStem(get<HTMLButtonElement>('[data-do="stem"]'))
+            updatePartTools()
         }else if(id==='song-settings'){
             const track=p.timelineBoxAdapter.signatureTrack
             const meters=new Set(['2/4','3/4','4/4','5/4','7/4','6/8','7/8','9/8','12/8',track.signatureAt(songPosition()).join('/')])

@@ -193,7 +193,7 @@ export function createStudioAgent(service:StudioService,api:API){
         /^(?:请|帮我|请帮我)?(?:识别|分析|校准|匹配音色|按乐器拆分|打开|撤销|重做|保存工程|剪切|剪开|移动音轨|删除音轨)|转(?:成|为|换为)?\s*midi|提取旋律|to midi/i.test(text)
     const freeSong=(text:string)=>freeSongPrompt(text)&&!wantsMidiWrite(text)&&!isBarCommand(text)
     const creation=createCreationBar(element,controller.signal,{freeSong,
-        scoreLock:api.scoreLock,separation:api.separation,music:()=>models.music,chooseMusic:models.chooseMusic,
+        scoreLock:api.scoreLock,separation:api.separation,music:()=>models.music,
         ready:()=>dismissMenus(),effects:api.effects,history:api.history,clearDraft:models.clearDraft,
         details:kind=>{
             if(kind==='hum'&&creation.lyriaHum)models.preferForDraft('lyria')
