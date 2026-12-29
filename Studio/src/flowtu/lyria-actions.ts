@@ -1,4 +1,4 @@
-import {splitSongBrief} from './smart-music.ts'
+import {asksForLongerSong,splitSongBrief} from './smart-music.ts'
 
 export const actions={
     'song-gen':['原创歌曲','写明风格、结构和歌词，或指定纯器乐。仅发送文字与工程参数。'],
@@ -46,6 +46,7 @@ const intents: [GenerationKind,RegExp][]=[
 
 export function detectLyriaAction(prompt:string):GenerationKind|undefined{
     const {text}=splitSongBrief(prompt)
+    if(asksForLongerSong(text))return 'extend'
     return intents.find(([kind,pattern])=>pattern.test(text)||kind==='add-part'&&addsVocal(text))?.[0]
 }
 
@@ -160,4 +161,10 @@ export function selectionAction(text:string,occupiedAudio:boolean,midi:boolean,r
     if(/(?:分析|识别|转写|新建|再配|加一|另写|配一|伴奏|配和声|分析和弦|多少|如何|怎么|[?？])/.test(text))return
     if(revision||/(?:重来|重做这|重弹|重奏|重录|重写|重编|重新(?:生成|弹|演奏)|(?:弹|演奏|唱|打)得|再来一版|改(?:一下|写|成|动|这|一改)|修改|调整|润色|优化|换(?:个|一下|一种)|变得|变成|让.{0,10}更|(?:更|再).{0,8}(?:点|些)|(?:柔和|简[单洁]|明亮|清脆|稀疏|干净|温暖|有律动|有力|突出|轻快|丰富|激烈|轻柔)(?:点|些|一点|一些)|\b(?:redo|rewrite|replay|regenerate|modify|change|edit|make it|make this)\b)/i.test(text))return 'replace'
     return undefined
+}
+
+// Only a complete source may grow. A signed phrase can carry the rest of the
+// original song as context; never paste those neighbouring sections as a tail.
+export function editHasTail(kind:GenerationKind,decoded:number,target:number,offset:number,sourceSeconds?:number){
+    return kind==='edit'&&offset===0&&!!sourceSeconds&&Math.abs(sourceSeconds-target)<=.08&&decoded>target+.25
 }

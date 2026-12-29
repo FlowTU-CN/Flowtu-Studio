@@ -140,3 +140,17 @@ export async function redrawReference(service:StudioService,window:import('./Stu
     if(!service.hasProfile||service.project!==p)throw Error('工程已切换，请重新选择。')
     return pcmReference(audio.frames,audio.sampleRate,channels,'Selection with context.wav')
 }
+
+
+// Print the instrument locally at full resolution. Never pad short selections
+// or downsample them to fit the AI reference transport budget.
+export async function renderMidiSelection(p:Project,area:SimpleSelection,name:string,signal:AbortSignal){
+    const hit=selectedClips(p,area)
+    if(!hit||!hit.clips.every(c=>c.region instanceof NoteRegionBoxAdapter))throw Error('请选择 MIDI 片段。')
+    const from=Math.max(0,Math.round(p.tempoMap.secondsToPPQN(area.start)))
+    const to=Math.round(p.tempoMap.secondsToPPQN(area.end))
+    if(to<=from)throw Error('请选取有时长的 MIDI 片段。')
+    const audio=await renderSelection(p,hit.clips,48000,signal,from,to)
+    signal.throwIfAborted()
+    return pcmReference(audio.frames,audio.sampleRate,2,name+' · 渲染.wav')
+}

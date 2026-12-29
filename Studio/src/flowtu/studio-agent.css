@@ -167,3 +167,10 @@
 .ft-ola .fa-assistant audio {width:100%;display:block;max-width:410px;height:34px;margin-top:10px;color-scheme:dark}
 
 .ft-ola[data-planner="auto"] .fa-remote {display:none}
+
+.ft-agent .fa-picker[data-list=modes] [data-kind=swap]{grid-column:auto}
+.ft-agent .fa-picker button[data-reason]{opacity:.57;cursor:not-allowed;gap:5px}
+.ft-agent .fa-picker [data-reason]::after{content:attr(data-reason);margin-left:auto;font:10px system-ui;color:#d4c7b5}
+.ft-agent .fa-picker button[data-subaction]{border:1px solid #ffffff24;font-size:12px;gap:5px;padding:0 7px}
+.ft-agent .fa-picker button[data-subaction=remove]{grid-column:1/-1}
+@media(min-width:700px){.ft-agent .fa-picker[data-list=modes]{width:min(390px,100%)}}

@@ -194,3 +194,22 @@
 .wb-extension audio{width:100%;height:32px;margin-bottom:12px}
 .ft-simple .wb-extension>button{width:100%;color:#131313;background:var(--a);font-weight:550}
 .ft-simple .wb-extension>button:disabled{background:#3a3a3a;color:#d3d3d3;opacity:.58}
+
+
+/* Keep the selected track's controls below the timeline and all editor docks. */
+.ft-simple .fs-track-actions{display:flex;align-items:center;gap:6px;order:5;flex:0 0 39px;padding:0 10px;min-width:0;overflow-x:auto;scrollbar-width:none;background:#161719;border-top:1px solid #393a3c}
+.ft-simple .fs-track-actions[hidden]{display:none}
+.ft-simple .fs-track-actions button{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;padding:0 11px;border:1px solid #424548;border-radius:6px;background:#202225;color:#d1d4d8;font:500 12px system-ui;white-space:nowrap;cursor:pointer}
+.ft-simple .fs-track-actions .wb-ico{width:15px;height:15px}
+.ft-simple .fs-track-actions button:hover{background:#343638;color:white}
+.ft-simple .fs-track-actions button:disabled{opacity:.48;cursor:default}
+.ft-simple .fs-track-actions button[aria-pressed=true]{border-color:#9d6939;color:var(--a);background:#3c2d21}
+.fs-track-actions>span{margin-left:6px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#aaa}
+.ft-simple .fs-main:has(.fs-track-actions:not([hidden]))>.ft-agent{bottom:51px}
+.ft-simple .fs-main:has(.fp-docked[open])>.ft-agent{display:none}
+.ft-simple .fs-main>.ft-piano.fp-docked{position:relative;inset:auto;margin:0;flex:none;width:100%;max-width:none;height:min(48%,520px);max-height:70%;min-height:min(255px,58%);border:0;border-top:1px solid #525456;border-radius:0;box-shadow:none;z-index:3}
+.ft-simple .fp-docked .fp-tools{flex-wrap:nowrap;overflow-x:auto;flex:none}
+.ft-simple .fp-docked .fp-tools>div{flex:none}
+.ft-simple .fp-docked header{padding:4px 12px}
+.ft-simple .fp-docked footer{overflow:auto;flex:none}
+@media(max-width:600px){.ft-simple .fs-track-actions{gap:4px;padding:0 4px}.ft-simple .fs-track-actions button{padding:0 7px;font-size:11px}}

@@ -2,10 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {registerHooks} from 'node:module'
-import {actions,detectLyriaAction,requestsVocalPart,requestedParts,requestedSplitParts} from '../src/flowtu/lyria-actions.ts'
+import {actions,editHasTail,detectLyriaAction,requestsVocalPart,requestedParts,requestedSplitParts} from '../src/flowtu/lyria-actions.ts'
 import {instruments,genIcon} from '../src/flowtu/generation-styles.ts'
 import {
-    barIntent,namedMusic,smartForm,smartNotice,checkSeparation,creationNotice,creationParts,creationPrompt,modeForPart,needsReference,partName,lyriaHumIntent
+    musicSlots,slotAction,partActions,barIntent,namedMusic,smartForm,smartNotice,checkSeparation,creationNotice,creationParts,creationPrompt,modeForPart,needsReference,partName,lyriaHumIntent
 } from '../src/flowtu/studio-creation.ts'
 
 test('Bottom controls preserve the chosen action, part and original instruction',()=>{
@@ -138,7 +138,10 @@ test('Creation and instrument popovers cover all actions, preserve part IDs and 
     const action=id=>menu.items.find(item=>item.dataset.kind===id)
     const part=id=>menu.items.find(item=>item.dataset.instrument===id)
     root('mode').click()
-    assert.deepEqual(menu.items.map(b=>b.dataset.kind).filter(Boolean).sort(),['auto','midi','hum','lyrics',...Object.keys(actions)].sort())
+    assert.deepEqual(menu.items.map(b=>b.dataset.slot).filter(Boolean),['auto','midi',...musicSlots.map(([id])=>id)])
+    assert.ok(action('sound-effects'))
+    assert.ok(menu.items.find(b=>b.dataset.slot==='remix').disabled)
+    assert.ok(menu.items.find(b=>b.dataset.slot==='backing').disabled)
     action('replace').click()
     assert.equal(menu.hidden,true)
     assert.equal(root('lock input').checked,true)
@@ -235,7 +238,8 @@ test('Mureka uses its own actions and lets the independent stem picker resolve s
     const menu=root('picker')
     root('mode').click()
     assert.deepEqual(menu.items.map(b=>b.dataset.kind).filter(Boolean),
-        ['auto','midi','arrange','song-gen','extend','stem','inspire','edit','replace','separate'])
+        ['auto','midi','song-gen','arrange','extend','replace','stem','separate','inspire','edit','sound-effects'])
+    assert.deepEqual(menu.items.map(b=>b.dataset.slot).filter(Boolean),['auto','midi',...musicSlots.map(([id])=>id)])
     const action=id=>menu.items.find(item=>item.dataset.kind===id)
     assert.equal(action('arrange').querySelector('span').textContent,'哼唱成歌')
     assert.equal(action('replace').querySelector('span').textContent,'局部改词')
@@ -303,7 +307,7 @@ test('The agent forwards only the selected range and unmodified Lyria brief, or 
     const fixture=registerHooks({load(url,context,next){
         if(url!==entry)return next(url,context)
         const source=readFileSync(new URL(url),'utf8').replace(/^import .*$/gm,line=>
-            /'\.\/(?:FreeSong|StudioCreationBar|WorkbenchShell|studio-creation|lyria-actions|smart-music|StudioRedraw|mureka-workbench)'/.test(line)
+            /'\.\/(?:canvas-draft|FreeSong|StudioCreationBar|WorkbenchShell|studio-creation|lyria-actions|smart-music|StudioRedraw|mureka-workbench)'/.test(line)
                 ?line.replace(/'$/, ".ts'"):'')
         return {format:'module-typescript',shortCircuit:true,source:source+`
             class AudioRegionBoxAdapter {}
@@ -579,18 +583,19 @@ test('Lyria distinguishes text from reference audio and keeps part help in hover
     bar.target(true,true,false) // MIDI selection
     assert.equal(root('mode').dataset.studioTipTitle,'添加并提取声部')
     root('mode').click()
-    assert.equal(action('stem').querySelector('span').textContent,'添加并提取声部')
-    bar.target(true,true,true)
-    assert.equal(action('stem').querySelector('span').textContent,'添加并提取声部')
     assert.equal(action('add-part').querySelector('span').textContent,'添加声部')
-    assert.equal(action('isolate').querySelector('span').textContent,'提取声部')
-    for(const b of [action('stem'),root('mode'),root('send')]){
+    bar.target(true,true,true)
+    assert.equal(action('stem'),undefined)
+    assert.equal(action('isolate'),undefined)
+    assert.ok(action('separate'))
+    for(const b of [root('mode'),root('send')]){
         assert.equal(b.dataset.studioTipTitle,'添加并提取声部')
         assert.match(b.dataset.studioTip,/2 次.*按次计费.*添加声部/)
         assert.equal(b.title,'')
     }
     assert.equal(root('cost').hidden,true)
     action('add-part').click()
+    assert.deepEqual(root('picker').items.filter(b=>b.dataset.subaction).map(b=>b.dataset.subaction),['add-part','stem'])
     assert.match(root('send').dataset.studioTip,/完整混音.*默认静音/)
     bar.busy(true)
     bar.progress('正在处理')
@@ -605,4 +610,29 @@ test('Lyria distinguishes text from reference audio and keeps part help in hover
     assert.equal(root('send').dataset.studioTip,undefined)
     assert.equal(root('mode').dataset.studioTip,undefined)
     life.abort()
+})
+
+test('The shared slots and their subactions keep the Lyria tools, with distinct Mureka aliases',()=>{
+    const actionsInMenu=new Set()
+    for(const [slot] of musicSlots){
+        const action=slotAction(slot,'lyria')
+        if(!action)continue
+        actionsInMenu.add(action)
+        for(const [id] of partActions(action,'lyria'))actionsInMenu.add(id)
+    }
+    for(const id of Object.keys(actions))assert.ok(actionsInMenu.has(id),id)
+    assert.equal(slotAction('remix','mureka'),'edit')
+    assert.equal(slotAction('edit','mureka'),undefined)
+    assert.equal(slotAction('lyrics','mureka'),'replace')
+    assert.equal(slotAction('replace','mureka'),undefined)
+    assert.equal(slotAction('add-part','mureka'),'stem')
+    assert.deepEqual(partActions('stem','mureka'),[])
+})
+test('Lengthening a song routes to extend and only whole-source free edits grow automatically',()=>{
+    for(const prompt of ['延长歌曲','把这首歌延长一点'])assert.equal(detectLyriaAction(prompt),'extend',prompt)
+    assert.equal(editHasTail('edit',117.48,40.248,0,40.248),true)
+    assert.equal(editHasTail('edit',117.48,40.248,0,117.48),false)
+    assert.equal(editHasTail('edit',117.48,40.248,10,40.248),false)
+    assert.equal(editHasTail('replace',117.48,40.248,0,40.248),false)
+    assert.equal(editHasTail('edit',40.25,40.248,0,40.248),false)
 })

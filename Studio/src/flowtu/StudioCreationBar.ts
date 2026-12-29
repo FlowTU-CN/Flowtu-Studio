@@ -3,7 +3,7 @@ import {smartTasks,specialTask,type StudioAction} from './smart-music'
 import {freeSongPrompt} from './FreeSong'
 import {genIcon} from './generation-styles'
 import {glyph} from './WorkbenchShell'
-import {creationNotice,creationParts,isAudioMode,modeForPart,needsReference,partName,murekaModes,murekaParts,murekaForm,workbenchEntry,originalSongNotice,
+import {musicSlots,slotAction,partActions,creationNotice,creationParts,isAudioMode,modeForPart,needsReference,partName,murekaModes,murekaParts,murekaForm,workbenchEntry,originalSongNotice,
     barIntent,smartForm,smartNotice,namedMusic,lyriaHumIntent,lyriaHumForm,lyriaHumTip,lyriaHumCost,type CreationMode,type SeparationOptions} from './studio-creation'
 
 const modes:Record<CreationMode,[string,Parameters<typeof glyph>[0],string]>={
@@ -90,7 +90,7 @@ export function createCreationBar(host:HTMLElement,signal:AbortSignal,api:Option
     }
     function refresh(){
         const [base,icon,placeholder]=messages(mode),tip=partAction(mode)
-        const label=mode==='stem'?name(mode):base
+        const label=mode==='stem'?name(mode):mode==='replace'&&!mureka()?'局部重绘':base
         const vocal=parts[0]==='Vocals'&&tip&&(mode==='add-part'||mode==='stem')
         const prompt=vocal?'描述唱法，或粘贴歌词…':mode==='auto'&&occupied?'描述选区改法，或为这一段配器…':placeholder
         if(input.dataset.prompt!==prompt){input.dataset.prompt=prompt;input.placeholder=prompt}
@@ -179,25 +179,52 @@ export function createCreationBar(host:HTMLElement,signal:AbortSignal,api:Option
         menu.dataset.list=list
         menu.ariaLabel=list==='modes'?'创作功能':mode==='separate'?'分轨声部，可多选':'乐器'
         if(list==='modes'){
-            for(const id of mureka()?murekaModes:Object.keys(modes) as CreationMode[]){
-                const hum=id==='hum'&&api.music()==='lyria'
-                if(isAudioMode(id)&&specialTask(id)&&!smart()&&!hum&&!(id==='lyrics'&&api.music()==='lyria'))continue
-                const b=button(name(id),glyph(messages(id)[1]),()=>{
-                    const keep=mode===id||id!=='auto'&&mode!=='separate'&&id!=='separate'&&
-                        (['Instrumental','Song'].includes(parts[0])===(id==='song-gen'))
-                    choose(id,keep?parts:[])
-                    if(id==='separate')open('parts')
+            const slots:readonly [CreationMode,string][]=[['auto','自动'],['midi','MIDI'],...musicSlots]
+            for(const [slot,title] of slots){
+                const selected=isAudioMode(slot)?slotAction(slot,api.music()):slot
+                const id=selected??slot, family=partActions(id,api.music())
+                const checked=!!selected&&(mode===id||family.some(([item])=>item===mode))
+                const display=slot==='add-part'?(mureka()?'添加声部 · 独立轨':occupied?title:'生成单声部'):
+                    slot==='extend'&&mureka()?'续写 · 仅尾部':title
+                const b=button(display,glyph(modes[slot][1]),()=>{
+                    if(!selected)return
+                    const next=slot==='add-part'&&!occupied?'stem':id
+                    const keep=mode===next||next!=='auto'&&mode!=='separate'&&next!=='separate'&&
+                        (['Instrumental','Song'].includes(parts[0])===(next==='song-gen'))
+                    choose(next,keep?parts:[])
+                    if(next==='separate'||slot==='add-part')open('parts')
                     else input.focus()
-                },mode===id)
+                },checked)
+                b.dataset.slot=slot
+                if(!selected){
+                    b.disabled=true
+                    b.dataset.reason=slot==='backing'?'FlowTU':slot==='remix'?'Mureka':'Lyria'
+                    b.title='当前模型不支持，请切换至 '+b.dataset.reason
+                    b.ariaLabel=title+' · '+b.title
+                    continue
+                }
                 b.dataset.kind=id
                 if(isAudioMode(id))hint(b,partAction(id),id==='song-gen'&&!ranged?'从播放头开始创作完整歌曲，或框选时间范围。':
-                    hum?lyriaHumTip:specialTask(id)?smartTasks[id][1]:mureka()?messages(id)[2]:actions[id][1])
+                    id==='hum'&&!smart()?lyriaHumTip:specialTask(id)?smartTasks[id][1]:mureka()?messages(id)[2]:actions[id][1])
             }
             button('音效 · SkyAudio',glyph('sample'),()=>{close();api.effects(input.value)}).dataset.kind='sound-effects'
             button('生成设置',glyph('sliders'),()=>{close();api.details(preview()??(isAudioMode(mode)?mode:workbenchEntry(mureka()?'song-gen':'stem',occupied)))}).className='fa-secondary'
             button('生成记录',glyph('history'),()=>{close();api.history()}).className='fa-secondary'
         }else{
             const multi=mode==='separate'
+            const sub=partActions(mode,api.music())
+            if(sub.length&&(occupied||!['stem','add-part'].includes(mode))){
+                for(const [id,label] of sub){
+                    const entry=button(label,glyph(modes[id][1]),()=>{
+                        const selected=parts.filter(id=>id!=='Song'&&id!=='Instrumental')
+                        choose(id,id==='separate'?selected:selected.slice(0,1))
+                        open('parts')
+                    },id===mode)
+                    entry.dataset.subaction=id
+                    entry.setAttribute('role','menuitemradio')
+                    entry.title=actions[id as keyof typeof actions][1]
+                }
+            }
             const choices=multi?split?.parts??[]:mureka()?murekaParts(mode):
                 ['stem','add-part','isolate','remove','swap','replace','extend'].includes(mode)
                     ?creationParts.filter(id=>id!=='Song'&&id!=='Instrumental'):creationParts

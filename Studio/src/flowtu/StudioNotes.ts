@@ -64,7 +64,9 @@ export function editStudioNotes(root:HTMLElement,p:Project,id:string) {
         '<footer><strong></strong>'+(['pitch','start','length','velocity'] as const).map((key,i)=>
             '<label>'+t(key)+'<input type="number" min="'+[0,0,1/Q,1][i]+'" max="'+[127,beats,beats,127][i]+'" step="'+(i===1||i===2?'any':'1')+'"></label>').join('')+
         '<output></output></footer><small>'+t('hint')+'</small>'
-    root.append(dialog)
+    const dock=root.querySelector<HTMLElement>('.fs-main')
+    if(dock){dialog.classList.add('fp-docked');dialog.dataset.clip=id}
+    ;(dock??root).append(dialog)
     const get=(sel:string)=>dialog.querySelector<HTMLElement>(sel)!
     const action=(name:NoteLabel)=>get('[data-fp="'+name+'"]') as HTMLButtonElement
     const grid=get('.fp-notes'),scroller=get('.fp-scroll'),lane=get('.fp-velocity'),keysRail=get('.fp-keys')
@@ -406,8 +408,9 @@ export function editStudioNotes(root:HTMLElement,p:Project,id:string) {
         }
     }
     const observer=new ResizeObserver(layout)
-    dialog.onclose=()=>{observer.disconnect();dialog.remove()}
-    dialog.showModal();selectTool('select');layout();draw()
+    dialog.onclose=()=>{observer.disconnect();cancelGesture?.();dialog.remove()}
+    if(dock)dialog.show();else dialog.showModal()
+    selectTool('select');layout();draw()
     observer.observe(scroller)
     scroller.scrollTop=(127-(focus?.pitch??60))*row-scroller.clientHeight/2+65
     if(focus)scroller.scrollLeft=grid.clientWidth*focus.position/duration-scroller.clientWidth/3

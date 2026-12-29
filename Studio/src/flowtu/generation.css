@@ -278,3 +278,12 @@
     border-radius:6px;line-height:1.6;user-select:text;cursor:text;white-space:pre-wrap
 }
 .ft-gen .fg-song small:not(:empty) {display:block;color:#ffc48c;padding:0 11px 10px;font-size:11px}
+
+.ft-gen .fg-edit select.fg-subaction{margin-top:7px;border-color:#895c32}
+.ft-gen .fg-edit option:disabled{color:#898989}
+
+.ft-simple .fg-storage{position:absolute;top:12px;right:12px;z-index:18;max-width:min(405px,calc(100% - 24px));background:#242425;color:#eee;border:1px solid #795537;border-radius:12px;padding:16px;box-shadow:0 10px 40px #0009;font:13px/1.5 system-ui}
+.ft-simple .fg-storage p{margin:5px 0 12px;color:#d3d3d3}
+.ft-simple .fg-storage select{max-width:100%;margin-bottom:8px}
+.ft-simple .fg-storage button{margin:3px 7px 0 0;padding:7px 10px;background:#373737;border-radius:6px;color:white;border:0;cursor:pointer}
+.ft-simple .fg-storage button:nth-of-type(2){background:#ffb66d;color:#21190d}

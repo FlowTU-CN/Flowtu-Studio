@@ -1461,7 +1461,23 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             else choose(p,row,undefined,clip.start,clip.start)
         }
     }
+    function editSelected(area:SimpleSelection) {
+        const p=source()
+        if(!p||options.canEdit?.()===false||p.engine.isRecording.getValue())return
+        const row=liteTracks(p).find(r=>r.id===area.trackId)
+        if(!row)return
+        const now=p.tempoMap.ppqnToSeconds(timelinePosition(p))
+        // A track header has no clip. Use the playhead or the next clip on this lane only.
+        const clip=area.clipId?row.clips.find(c=>c.id===area.clipId):area.end>area.start?
+            coveringClip(p,row.clips,area.start,area.end):
+            row.clips.find(c=>c.start<=now&&now<c.end)??row.clips.find(c=>c.start>now)??row.clips.at(-1)
+        if(!clip){options.tell('请在当前轨道选择一个要编辑的片段。');return}
+        if(!area.clipId)choose(p,row,clip,clip.start,clip.end,null)
+        if(clip.region instanceof AudioRegionBoxAdapter)openClipGrid(row,clip,now)
+        else options.action?.('edit-notes')
+    }
     function openClipGrid(row:Row,clip:Clip,hit:number){
+        options.action?.('prepare-grid')
         const offset=hit>=clip.start&&hit<clip.end?hit-clip.start:0
         analysis.run('edit-tempo-grid',{trackId:row.id,clipId:clip.id,start:clip.start,end:clip.end},offset)
     }
@@ -1487,6 +1503,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             ['生成伴奏',action('agent-stem'),'',glyph('stem')]
         ] : [
             [caption('Piano Roll'),action('edit-notes'),'P',glyph('midi')],
+            ['渲染为音频轨',action('print-midi'),'保留 MIDI',svg('audio')],
             soundChoice(row),
             ['自动匹配音色',()=>analysis.run('match-instruments')],
             ['生成 MIDI 变奏',action('agent-midi'),'',glyph('spark')]
@@ -1538,7 +1555,8 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         if(inRange && selection.clipId && row.track.type===TrackType.Audio)
             list.push(['转换为 MIDI',()=>options.action?.('clip-midi'),'单旋律'],
                 ['音频分轨',()=>options.action?.('clip-stems'),'按来源分轨'],[])
-        if(row.track.type===TrackType.Notes)list.unshift([caption('Piano Roll'),()=>piano(p,row),'P',glyph('midi')])
+        if(row.track.type===TrackType.Notes)list.unshift([caption('Piano Roll'),()=>piano(p,row),'P',glyph('midi')],
+            ['渲染为音频轨',()=>options.action?.('print-midi'),'保留 MIDI',svg('audio')])
         if(clip?.region instanceof AudioRegionBoxAdapter){
             list.push(['节奏校准台…',()=>openClipGrid(row,clip,hit),'完整片段',svg('audio')])
         }
@@ -1826,29 +1844,20 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             if (!g.moved) {
                 const previous=lastClick
                 lastClick=undefined
-                // Wait for pointer-up so a drag can still select a range or move the clip.
-                // Shift+click remains available for selection without changing the editor.
-                const audio=clip?.region instanceof AudioRegionBoxAdapter
-                const plainSelect=g.tool==='select'&&!audioTools.mode&&!g.adjust&&
-                    !e.altKey&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey
-                if(audio && clip && row && plainSelect && (op==='range'||op==='move') &&
-                    options.canEdit?.()!==false && !p.engine.isRecording.getValue()){
-                    const hit=secondsAt(g.x)
-                    selectPoint(p,row,at,clip,hit)
-                    openClipGrid(row,clip,hit)
-                    return
-                }
-                // Double-clicking a MIDI clip preserves a pre-existing range.
-                if(clip && !audio && previous?.id===clip.id && e.timeStamp-previous.time<380 &&
-                    Math.hypot(g.x-previous.x,g.y-previous.y)<6){
+                // Only a second plain click on the same clip opens an editor. A drag,
+                // modifier, tool gesture or handle adjustment cancels the double-click.
+                const plain=g.tool==='select'&&!audioTools.mode&&!g.adjust&&!e.altKey&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey
+                if(plain&&row&&clip&&(op==='range'||op==='move')&&previous?.id===clip.id&&
+                    e.timeStamp-previous.time<380&&Math.hypot(g.x-previous.x,g.y-previous.y)<6&&
+                    options.canEdit?.()!==false&&!p.engine.isRecording.getValue()){
                     const area=previous.area??clip
-                    choose(p,row,clip,area.start,area.end,g.adjust?area.start:at,!!previous.area)
-                    analysis.closeClip()
-                    options.action?.('edit-notes')
+                    choose(p,row,clip,area.start,area.end,at,!!previous.area)
+                    if(clip.region instanceof AudioRegionBoxAdapter)openClipGrid(row,clip,secondsAt(g.x))
+                    else options.action?.('edit-notes')
                     return
                 }
                 if(g.adjust)return
-                if(clip){
+                if(clip&&plain&&(op==='range'||op==='move')){
                     const hit=secondsAt(g.x)
                     const keep=selection.clipId===clip.id&&selection.start<=hit&&hit<selection.end&&getExplicitTimelineSelection(p)
                     lastClick={id:clip.id,time:e.timeStamp,x:g.x,y:g.y,
@@ -1940,7 +1949,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
     const shortcut = (e: KeyboardEvent) => {
         if ((gesture||ordering) && e.key === 'Escape') {e.stopPropagation(); e.preventDefault(); cancel();return}
         if(e.defaultPrevented || e.isComposing || gesture || ordering || gainDrag || popup.active ||
-            !element.getClientRects().length || document.querySelector('dialog[open],.ft-simple .wb-menu:not([hidden])'))return
+            !element.getClientRects().length || document.querySelector('dialog[open]:not(.fp-docked),.ft-simple .wb-menu:not([hidden])') || (e.target instanceof Element&&!!e.target.closest('.fp-docked')))return
         const target=e.target
         // Keep slip reachable after using the inspector or a mixer control.
         // Never intercept typing, piano input, or a modal's own shortcuts.
@@ -2049,7 +2058,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
     observer.observe(corner)
     refresh(selection)
     return {
-        element, refresh, tick, zoom, adjustArea, beginGeneration:pulseLayer.begin, beginEffects:sfxLayer.begin, analysisAction:runAnalysis,cancelHarmony:analysis.cancelHarmony,
+        element, refresh, tick, zoom, adjustArea, editSelected, closeGrid:analysis.closeClip, beginGeneration:pulseLayer.begin, beginEffects:sfxLayer.begin, analysisAction:runAnalysis,cancelHarmony:analysis.cancelHarmony,
         setRecording(take:RecordingPreview|undefined,on:boolean,range?:{start:number,end:number}){
             if(on)analysis.cancelHarmony()
             punch=on?range:undefined

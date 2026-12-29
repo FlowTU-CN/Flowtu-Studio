@@ -32,13 +32,13 @@ import {canSeedReference,importMedia,importStemGroup,type FirstTempo,type Redraw
 import {analyzeStudioHarmony} from './StudioHarmony'
 import {scoreContext} from './StudioActions'
 import {liteTracks} from './lite-track-edit'
-import {murekaInput,murekaIssue,murekaMode,murekaModes,murekaParts,murekaWindow,requestMureka,type MurekaDraft} from './mureka-workbench'
+import {murekaInput,murekaIssue,murekaMode,murekaParts,murekaWindow,requestMureka,type MurekaDraft} from './mureka-workbench'
 import {continuationOffset} from './ContinuationOffset'
 import {musicContext, musicHarmony, readMusicReference, requestMusic, trimMusic, previewPeaks,
     type GenerationKind, type MusicInput, type MusicStatus} from './generation-audio'
-import {actions,lyriaAction,planPlacement,actualWindow,requestedParts,requestedSplitParts,requestedSeconds,requestsVocalPart,type HistoryMode} from './lyria-actions'
+import {actions,lyriaAction,planPlacement,actualWindow,editHasTail,requestedParts,requestedSplitParts,requestedSeconds,requestsVocalPart,type HistoryMode} from './lyria-actions'
 import {genIcon as icon, instruments, styles, paintStyle} from './generation-styles'
-import {checkSeparation,hummingHint,lyriaHumTip as humHint,lyriaHumCost as humCost,type DirectCreation} from './studio-creation'
+import {musicSlots,slotAction,partActions,checkSeparation,hummingHint,lyriaHumTip as humHint,lyriaHumCost as humCost,type DirectCreation} from './studio-creation'
 import {localStemHeaders,lyriaParts as parts,requestMurekaStems,stemPlan,stemPlacement,generatedOrigin,sameStemInput,
     type AudioOrigin,type StemInfo,type StemChoice,type VoiceCheck} from './music-separation'
 import {adaptiveTask,musicRoute,smartTasks,specialTask,sourceTask,splitSongBrief,lyriaSongText,type Engine,type ModeChoice,type StudioAction} from './smart-music'
@@ -114,8 +114,8 @@ export function createGeneration(service: StudioService, options: Options) {
           <button type="button" data-intent="extend">${icon('add')}续写</button>
         </div>
         <div class="fg-edit">
-          <select aria-label="音乐操作">${Object.entries(actions).map(([k,[name]]) =>
-            '<option value="'+k+'">'+name+'</option>').join('')}</select>
+          <select aria-label="音乐操作"></select>
+          <select class="fg-subaction" aria-label="声部处理方式" hidden></select>
           <p></p>
         </div>
         <button type="button" data-g="hum" hidden>哼唱成歌</button>
@@ -243,18 +243,29 @@ export function createGeneration(service: StudioService, options: Options) {
     const needsWords=()=>usesMureka()&&['arrange','extend'].includes(mode)&&!d.lyrics.trim()
     const allowPrompt=()=>!usesMureka()||mode!=='replace'&&!(mode==='inspire'&&d.instrumental)&&
         !(['arrange','extend','inspire'].includes(mode)&&d.lyrics.trim())
+    const subAction=get<HTMLSelectElement>('.fg-subaction')
     const syncModes=()=>{
-        if(smart()){
-            const ids:StudioAction[]=['song-gen','hum','backing','extend','stem','replace','lyrics','arrange','inspire','separate','sample','add-part','remix','edit','isolate','remove','swap']
-            operation.replaceChildren(...ids.map(id=>new Option(specialTask(id)?smartTasks[id][0]:actions[id][0],id)))
-            return
+        operation.replaceChildren(...musicSlots.map(([slot,title])=>{
+            const id=slotAction(slot,choice)
+            const text=choice==='mureka'&&slot==='extend'?'续写 · 仅尾部':
+                choice==='mureka'&&slot==='add-part'?'添加声部 · 独立轨':title
+            const item=new Option(id?text:text+' · 请切换至 '+(slot==='backing'?'FlowTU':slot==='remix'?'Mureka':'Lyria'),id??'disabled-'+slot)
+            item.disabled=!id
+            return item
+        }))
+    }
+    function syncSubAction(hasSource:boolean){
+        const sub=partActions(intent,choice)
+        const key=sub.map(([id])=>id).join(',')+String(hasSource)
+        subAction.hidden=!sub.length
+        if(subAction.dataset.group!==key){
+            subAction.dataset.group=key
+            subAction.replaceChildren(...sub.map(([id,title])=>new Option(
+                id==='stem'&&!hasSource?'生成单声部 · 1 次':title,id)))
         }
-        const items=engine==='mureka'?murekaModes:actions
-        operation.replaceChildren(...Object.entries(items).map(([id,labels])=>new Option(labels[engine==='mureka'?1:0],id)))
-        if(choice==='lyria'){
-            operation.add(new Option(smartTasks.hum[0],'hum'),1)
-            operation.add(new Option(smartTasks.lyrics[0],'lyrics'),operation.querySelector<HTMLOptionElement>('[value=replace]')!.index+1)
-        }
+        subAction.value=intent
+        subAction.disabled=operation.disabled
+        operation.value=sub[0]?.[0]??intent
     }
     syncModes()
     const relative=get<HTMLInputElement>('.fg-relative input')
@@ -529,6 +540,7 @@ export function createGeneration(service: StudioService, options: Options) {
         const external=split&&route.provider!=='Lyria'
         const mureka=split&&route.provider==='Mureka'
         operation.disabled=loading||importing||reading
+        syncSubAction(!!reference||hasAudioArea())
         const mk=usesMureka()
         const busy=loading||importing||reading
         const attached=reference&&!reference.range&&(reference.file||reference.version)?
@@ -582,6 +594,7 @@ export function createGeneration(service: StudioService, options: Options) {
         get('.fg-edit p').hidden=contextual||mode==='song-gen'||!!local&&!mk
         const hasLayerSource=contextual?!!reference:!!(project&&hasAudioArea()?timelineSource(false):reference)
         if(!mk)for(const item of operation.options){
+            if(item.disabled||item.value==='add-part'||item.value==='separate'||item.value==='extend'||item.value==='replace')continue
             if(!Object.hasOwn(actions,item.value))continue
             const [label,hint]=lyriaAction(item.value as GenerationKind,hasLayerSource)
             const translated=caption(label)
@@ -788,7 +801,6 @@ export function createGeneration(service: StudioService, options: Options) {
         }
         get('.fg-header strong').textContent = name
         element.ariaLabel = name
-        operation.value=intent
         get('.fg-split').hidden = mode !== 'separate'
         get('.fg-edit p').textContent = lyriaHum()?humHint:(smart()||lyriaLyrics())&&specialTask(intent)?smartTasks[intent][1]:mk?murekaMode(mode)![2]:actions[mode][1]
         get('.fg-instruments').hidden = backing()||!['stem','add-part','sample','isolate','remove','swap'].includes(mode)
@@ -918,7 +930,60 @@ export function createGeneration(service: StudioService, options: Options) {
             if (current === readId) {reading = false; picker.value = ''; update()}
         }
     }
-    function errorText(e: unknown) {return e instanceof Error ? e.message : String(e)}
+    const spaceError=(e:unknown)=>/QuotaExceeded|no space (?:left|available)|out of (?:disk )?space|insufficient (?:disk )?space|exceeded the quota|storage quota|存储空间不足/i.test(String(e))
+    function errorText(e: unknown) {
+        if(spaceError(e))return '浏览器存储空间不足，请腾出空间并先查生成记录，勿重复提交。'
+        return e instanceof Error ? e.message : String(e)
+    }
+    function downloadTake(take:Take){
+        const link=document.createElement('a')
+        const file=take.original??take.file
+        link.href=URL.createObjectURL(file)
+        link.download=take.name+extension(file)
+        link.click()
+        window.setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+    }
+    let recovery:HTMLElement|undefined
+    function recoverStorage(items:Take[],p:Project,reviewMuted=false){
+        if(p!==project||disposed||!items.length)return
+        recovery?.remove()
+        const note=recovery=document.createElement('section')
+        note.className='fg-storage'
+        note.setAttribute('role','alert')
+        note.innerHTML='<strong>音频已生成，浏览器空间不足</strong><p>结果暂存在本页。请先下载，腾出磁盘空间后重新加入。请勿刷新、清除站点数据或再次创建。</p>'
+        const files=document.createElement('select')
+        files.ariaLabel='待下载音频'
+        files.hidden=items.length===1
+        for(const take of items)files.add(new Option(take.name))
+        const button=(text:string,run:()=>void)=>{
+            const b=document.createElement('button')
+            b.type='button';b.textContent=text;b.onclick=run
+            note.append(b)
+            return b
+        }
+        note.append(files)
+        button('下载原始音频',()=>downloadTake(items[files.selectedIndex]??items[0]))
+        const retry=button('重新加入轨道',async()=>{
+            if(active||importing||!options.canEdit()||recording())return options.tell('请在可编辑且无进行中任务时重试。')
+            if(p!==project||items.some(t=>!takes.includes(t)))return options.tell('生成记录已变化，请先下载音频。')
+            const pending=items.filter(t=>!t.placed)
+            if(!pending.length){note.remove();return options.tell('这些结果已加入轨道。')}
+            retry.disabled=true
+            try{
+                // Re-import retained blobs only. Never replay a paid request or overwrite a new selection.
+                const valid=()=>!disposed&&project===p&&items.every(t=>takes.includes(t))&&options.canEdit()&&!recording()
+                if(pending.length===1)await insert(pending[0],false,false,undefined,valid,undefined,undefined,undefined,reviewMuted)
+                else await insertGroup(pending,[],valid)
+                if(items.every(t=>t.placed)){
+                    note.remove()
+                    if(recovery===note)recovery=undefined
+                    if(reviewMuted)options.tell('已在新轨恢复结果，默认静音，原轨未修改。')
+                }
+            }finally{retry.disabled=false}
+        })
+        button('关闭',()=>{note.remove();if(recovery===note)recovery=undefined})
+        element.closest('.ft-simple')?.querySelector('.fs-main')?.append(note)
+    }
     function markPending(area:SimpleSelection,label:string,signal:AbortSignal,below=false) {
         if(area.end<=area.start)return ()=>{}
         const done=options.begin(area,label,below)
@@ -1690,7 +1755,8 @@ export function createGeneration(service: StudioService, options: Options) {
                 start:begin,origin:source?.position??begin,trim:false,description:label}
             takes.unshift(take)
             if (takes.length > maxTakes) takes.pop()
-            try{Object.assign(take,actualWindow(placement,buffer.duration,fullSong))}
+            const longerEdit=!source?.window&&!direct?.pictureSpan&&editHasTail(task,buffer.duration,placement.target,placement.offset,source?.duration)
+            try{Object.assign(take,actualWindow(placement,buffer.duration,fullSong||longerEdit))}
             catch(e){
                 take.description=caption(errorText(e))+' '+label
                 update()
@@ -1720,6 +1786,7 @@ export function createGeneration(service: StudioService, options: Options) {
             const punch=(redraw||lyricEdit)&&source?.window&&take.below?
                 {end:Math.round(p.tempoMap.secondsToPPQN(end)),valid:canPlace,parts:source.window.parts}:undefined
             await insert(take,false,false,punch,strictTarget?canPlace:targetTrack.valid,undefined,controller,targetTrack.preserveSelection)
+            if(take.placed&&longerEdit)deliveryNote('已按完整返回时长加入新轨 · '+time(take.duration))
             if(take.placed&&punch)direct?.redrawResult?.('已加入下方新轨，仅静音原选区。一次撤销可恢复。')
             if(take.placed&&layer&&take.duration>(take.offset??0)+take.target+.025){
                 const tail=take.duration-(take.offset??0)-take.target
@@ -1895,6 +1962,7 @@ export function createGeneration(service: StudioService, options: Options) {
                 '已加入新轨道 · 识别调号 '+firstKey+'，已同步到 Chords 和顶部。':'已加入新轨道，原轨保持不变。')
         } catch (e) {
             if(!session||active===session){
+                if(spaceError(e)&&!take.placed&&!saveToAssets&&takes.includes(take))recoverStorage([take],p,reviewMuted||!!punch)
                 if(session)message(errorText(e))
                 options.tell(errorText(e))
             }
@@ -1941,6 +2009,7 @@ export function createGeneration(service: StudioService, options: Options) {
             }else options.tell('已对齐加入 '+files.length+' 条新轨，可一次撤销。'+(missing.length?'Mureka 未检出 '+missing.join('、')+'。':''))
             return true
         } catch(error){
+            if(spaceError(error)&&group.every(t=>!t.placed))recoverStorage(group,p)
             if(!hum||active===hum.controller){message(errorText(error));options.tell(errorText(error))}
             return false
         }
@@ -2025,13 +2094,7 @@ export function createGeneration(service: StudioService, options: Options) {
             })
             const [seek,trim] = row.querySelectorAll('input')
             for (const control of [remove,play,add,trim]) control.disabled = importing || !!active
-            save.onclick = () => {
-                const link = document.createElement('a')
-                link.href = URL.createObjectURL(take.original??take.file)
-                link.download = take.name+extension(take.original??take.file)
-                link.click()
-                window.setTimeout(()=>URL.revokeObjectURL(link.href),30000)
-            }
+            save.onclick = () => downloadTake(take)
             remove.onclick = () => {
                 if (cut?.take === take) cut = undefined
                 // Removing a preview must not orphan the placed track's signed original.
@@ -2065,6 +2128,17 @@ export function createGeneration(service: StudioService, options: Options) {
             }
             trim.onchange = () => {take.trim = trim.checked; renderTakes()}
             add.onclick = () => void insert(take,select.value === 'cursor',select.value === 'asset')
+            if(take.duration>take.target+.025){
+                const full=document.createElement('button')
+                full.type='button'
+                full.className='fg-branch'
+                full.textContent='完整音频加入新轨 · '+time(take.duration)
+                full.disabled=importing||!!active
+                full.title='包含选区外的原始内容，不裁切，不重新生成'
+                const pinned=project
+                full.onclick=()=>void insert({...take,trim:false,placed:false},false,false,undefined,()=>project===pinned&&takes.includes(take))
+                panel.append(full)
+            }
             if(take.version){
                 const branch=document.createElement('button')
                 branch.type='button'
@@ -2162,7 +2236,11 @@ export function createGeneration(service: StudioService, options: Options) {
         field.focus()
         field.select()
     }
-    operation.onchange=()=>open(operation.value as StudioAction)
+    operation.onchange=()=>{
+        if(operation.selectedOptions[0]?.disabled)return
+        open(operation.value==='add-part'&&!reference&&!hasAudioArea()?'stem':operation.value as StudioAction)
+    }
+    subAction.onchange=()=>open(subAction.value as StudioAction)
     for(const slot of all('[data-separator]'))slot.onclick=()=>{
         preference=slot.dataset.separator as StemChoice
         detected=[]
@@ -2313,6 +2391,7 @@ export function createGeneration(service: StudioService, options: Options) {
         selection = {...s}
         if(changed&&!results.hidden&&project===next)refreshDestinations.forEach(refresh=>refresh())
         if (project !== next) {
+            recovery?.remove();recovery=undefined
             refreshDestinations=[]
             invalidate()
             preference='auto'
@@ -2501,6 +2580,7 @@ export function createGeneration(service: StudioService, options: Options) {
         preparePrompt(prompt:string) {return prepareAction('stem',prompt)},
         dispose() {
             disposed = true
+            recovery?.remove();recovery=undefined
             thumbnails.disconnect()
             statusCheck?.abort()
             active?.abort()

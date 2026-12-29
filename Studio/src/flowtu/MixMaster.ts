@@ -16,6 +16,7 @@ import type {SimpleSelection} from './simple-types'
 import {balanceChannels, choices, masterLimiter, mixSettings, setMasterLimit, setMixSetting, type MixSetting} from './mix-presets'
 import {audioInserts as graph, clearInserts, compareInsert, comparisonSlot, moveInsert, supportsComparison, toggleInserts} from './effect-chain'
 import './mix-master.css'
+import {chooseTrackSound} from './TrackSoundMenu'
 import './effect-chain.css'
 
 type Options = {tell:(message:string)=>void, close:()=>void, export:()=>void, select?:(selection:SimpleSelection)=>void}
@@ -92,7 +93,10 @@ export function createMixMaster(service:StudioService, options:Options) {
     const left = button('page','向左浏览效果器',()=>page(-1)), right = button('page','向右浏览效果器',()=>page(1))
     left.innerHTML = svg('M15 6l-6 6 6 6')
     right.innerHTML = svg('M9 6l6 6-6 6')
-    tools.append(target,add,status,left,right,bypass,clear)
+    const sound=button('bypass','为当前 MIDI 轨选择乐器音色',()=>{
+        if(fxUnit)chooseTrackSound(service,fxUnit)
+    },'乐器音色')
+    tools.append(target,sound,add,status,left,right,bypass,clear)
     header.append(back,title,tools,share,close)
     const mixer = el('div','mixer'), names = el('div','strip'), tracks = el('div','tracks'), output = el('div','output')
     const collapse = button('collapse','Show or hide Auto Mix settings',()=>{
@@ -437,6 +441,8 @@ export function createMixMaster(service:StudioService, options:Options) {
         const effects = graph(unit), active = effects.filter(fx=>fx.enabledField.getValue()).length
         if (target.value !== idOf(unit)) target.value = idOf(unit)
         target.title = target.selectedOptions[0]?.textContent || channelName(unit)
+        sound.hidden=unit.input.adapter().unwrapOrNull()?.accepts!=='midi'
+        sound.disabled=frozen
         add.disabled = frozen
         clear.disabled = bypass.disabled = frozen || !effects.length
         const summary = frozen ? '轨道已冻结' : active+' / '+effects.length+' 已启用'
@@ -563,5 +569,5 @@ export function createMixMaster(service:StudioService, options:Options) {
     }
     const observer = new MutationObserver(()=>{if (element.hidden) reset();else refresh(selection)})
     observer.observe(element,{attributes:true,attributeFilter:['hidden']})
-    return {element,refresh,showFX,dispose(){disposed = true;observer.disconnect();size.disconnect();reset();element.remove()}}
+    return {element,refresh,showFX,closeFX,dispose(){disposed = true;observer.disconnect();size.disconnect();reset();element.remove()}}
 }

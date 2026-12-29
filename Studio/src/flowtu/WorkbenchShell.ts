@@ -102,6 +102,12 @@ export const workspace=`
     <div class="fs-work">
         <div class="fs-main">
             <div class="fs-grid"></div>
+            <nav class="fs-track-actions" aria-label="当前轨道工具" hidden>
+                ${b('track-edit','编辑当前片段 · 双击片段也可打开','pen','Editor')}
+                ${b('track-fx','乐器音色和轨道效果','sliders','Inst & FX')}
+                ${b('track-mix','混音器','mix','Mixer')}
+                <span></span>
+            </nav>
             <section class="fs-empty" hidden>${b('import','Import audio or MIDI','import','Import audio or MIDI')}${b('song-gen','原创歌曲','musicBench','原创歌曲')}${b('example','Try demo · Night Ferry','play','Try demo · Night Ferry')}</section>
             <div class="fs-dock" hidden></div>
         </div>

@@ -141,3 +141,34 @@ export function creationNotice(mode:CreationMode,suno:boolean,locked:boolean,spl
     if(mode==='replace')return 'Google · 原版本或器乐选区及前后句 · '+(locked?'通过后静音原选区 · 最多局部重试 2 次，按次计费':'按次计费')
     return 'Google · 原版本或器乐选区 · 按次计费'
 }
+
+
+// Slots describe the user's task. The aliases below are private to the Mureka adapter:
+// e.g. its "edit" means Remix, never Lyria's free editing operation.
+export const musicSlots:readonly [StudioAction,string][]=[
+    ['song-gen','原创歌曲'],['hum','哼唱成歌'],['backing','人声配伴奏'],['extend','续写'],
+    ['lyrics','局部改词'],['replace','局部重绘'],['add-part','添加声部'],['separate','音频分轨'],
+    ['inspire','参考创作'],['arrange','重新编曲'],['remix','Remix'],['edit','自由编辑'],
+    ['sample','循环采样'],['swap','替换乐器']
+]
+export function slotAction(id:StudioAction,provider:string):StudioAction|undefined{
+    if(provider==='mureka'){
+        const aliases:Partial<Record<StudioAction,StudioAction>>={
+            'song-gen':'song-gen',hum:'arrange',lyrics:'replace',remix:'edit',extend:'extend',
+            'add-part':'stem',inspire:'inspire',separate:'separate'
+        }
+        return aliases[id]
+    }
+    if(provider!=='flowtu'&&(id==='backing'||id==='remix'||provider==='suno'&&(id==='hum'||id==='lyrics')))return
+    return id
+}
+export const partActions=(id:CreationMode,provider:string):readonly [StudioAction,string][]=>{
+    if(provider==='mureka')return []
+    if(id==='add-part'||id==='stem')return [
+        ['add-part','完整混音 · 1 次'],['stem','提取新增轨 · 2 次']
+    ]
+    if(id==='separate'||id==='isolate'||id==='remove')return [
+        ['separate','按乐器分轨'],['isolate','只提取一个声部'],['remove','移除指定声部']
+    ]
+    return []
+}

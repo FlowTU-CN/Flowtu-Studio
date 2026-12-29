@@ -53,9 +53,14 @@ export function creativeRequest(s:string):boolean{
     if(/midi|转写|转谱|提取|分析|分离|拆轨|拆分|分轨|识别|音准|校准|音量|静音|撤[消销]|删除|导出|节拍器|播放|移动|复制|移调|调高|调低|音高|调速|删除|剪切|剪掉|裁剪|重命名|改名|修音|修正|\b(?:move|copy|cut|pitch|trim|rename|split|quantize)\b|\b(?:detect|separate|extract|transcribe|analy[sz]e|mute|delete|undo|export|play|volume)\b/i.test(s))return false
     return true
 }
+// Match song-length requests without treating a tempo stretch or a question as a purchase.
+export const asksForLongerSong=(s:string)=>creativeRequest(s)&&
+    !/不(?:要|用|必)?(?:延长|加长)|前奏|插入|变速|减速|拉伸|淡入|淡出|音符|混响|延音|尾音/.test(s)&&
+    /(?:延长|加长|延展)(?:歌曲|音乐|这首|这个|这段|曲子|乐曲|整首|时长|长度|音频|原曲|选区|片段|到|至|\s*\d|$)|(?:歌曲|音乐|这首歌|音频|选区|片段|曲子|时长|长度)(?:再|往后|向后)?(?:延长|加长|延展)|向后延长/.test(s)
 export function smartIntent(raw:string,occupied=false):StudioAction|undefined{
     const s=splitSongBrief(raw.slice(0,2000)).text
     if(!creativeRequest(s))return
+    if(asksForLongerSong(s))return 'extend'
     if(/(?:改写|修改|改|换|重写|替换)(?:一下|掉|这段|这句|选区|部分|的|新){0,3}(?:歌词|词)|\b(?:edit|replace|change|rewrite) (?:the |these )?lyrics\b|歌詞を(?:変更|書き換)|가사\s*수정|(?:editar|cambiar|trocar|alterar) (?:la |a )?letra/i.test(s))return 'lyrics'
     if(/(?:配|做|生成|加|补|编|写|来)(?:上|段|条|一下|一段|一个|一条|点|一版|个|一首|新的|的|首|\s){0,4}伴奏|人声配伴奏|(?:做|写|生成).{0,8}伴奏轨|\b(?:(?:make|generate|add|write|create|produce|compose).{0,27}(?:accompaniment|backing track)|accompany (?:this|my|the))\b|伴奏を(?:付|つ|作)|반주(?:를)?\s*(?:추가|만들)|(?:crear|criar|adicionar|añadir) (?:un |um )?acompa[ñn]/i.test(s))return 'backing'
     if(/\bremix\b|重新混编|混音改编|重新编曲|重新编配|\brearrange\b|リミックス|리믹스/i.test(s))return /remix|重新混编|混音改编|リミックス|리믹스/i.test(s)?'remix':'arrange'

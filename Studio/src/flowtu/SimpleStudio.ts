@@ -21,6 +21,8 @@ import type {StudioService} from '../service/StudioService'
 import {createStudioCollaboration} from './StudioCollaboration'
 import {installStudioRail,setPartTool} from './StudioRail'
 import {lyriaAction} from './lyria-actions'
+import {renderMidiSelection,midiReference} from './WorkbenchAudio'
+import {importMedia} from './media-import'
 import {workspace,glyph} from './WorkbenchShell'
 import {createWorkbenchMenu} from './WorkbenchMenu'
 import {createWorkbenchPanels} from './WorkbenchPanels'
@@ -150,7 +152,16 @@ export function installSimpleStudio(service:StudioService,api:API){
     const popup=createWorkbenchMenu(root,service,tell,controller.signal,updateStem)
     const select=(s:SimpleSelection)=>{
         if(disposed || !project)return
+        const follow=(s.clipId!==selection.clipId||s.trackId!==selection.trackId)&&!!(grid()||piano())
         selection=s
+        if(follow)queueMicrotask(()=>{
+            if(disposed||selection!==s||!project||!(grid()||piano()))return
+            closeEditor()
+            const header=s.trackId&&s.start===s.end&&liteTracks(project).some(r=>r.id===s.trackId&&r.clips.length)
+            if((s.clipId||header)&&canEdit()&&!recorder.active){
+                try{timeline.editSelected(s)}catch(e){tell(e instanceof Error?e.message:'无法切换片段')}
+            }
+        })
         if(!s.clipId&&s.end===s.start)followSelectedClips(project)
         if(s.clipId){
             const clip=takeRegion(project,s.clipId)
@@ -173,8 +184,43 @@ export function installSimpleStudio(service:StudioService,api:API){
         drawer('separate')
         generation.fromSelection()
     }
-    const editNotes=()=>{
-        if(project && selection.clipId)editStudioNotes(root,project,selection.clipId)
+    const tools=get('.fs-track-actions')
+    const piano=()=>root.querySelector<HTMLDialogElement>('dialog.fp-docked[open]')
+    const grid=()=>root.querySelector<HTMLElement>('.fs-main > .ft-grid-dialog')
+    function closeEditor(){
+        piano()?.close()
+        timeline.closeGrid()
+    }
+    function editNotes(){
+        if(!project||!selection.clipId||piano()?.dataset.clip===selection.clipId)return
+        closeEditor();mix(false);hideComposer()
+        editStudioNotes(root,project,selection.clipId)
+    }
+    function dockState(){
+        ctrl('track-edit').setAttribute('aria-pressed',String(!!(piano()||grid())))
+        const fx=mixer.element.classList.contains('mm-inserts')
+        ctrl('track-mix').setAttribute('aria-pressed',String(!mixer.element.hidden&&!fx))
+        ctrl('track-fx').setAttribute('aria-pressed',String(!mixer.element.hidden&&fx))
+    }
+    let printing=false
+    async function printMidi(){
+        const p=project,area={...selection}
+        if(!p||printing)return
+        const input=midiReference(p,area)
+        if(!input)return tell('请选择当前轨道上的 MIDI 片段或选区。')
+        printing=true
+        const position=Math.round(p.tempoMap.secondsToPPQN(area.start))
+        let stale=false
+        const watch=p.editing.subscribe(()=>{stale=true})
+        const valid=()=>!disposed&&!stale&&project===p&&canEdit()&&!recorder.active
+        try{
+            tell('正在本地渲染 MIDI…')
+            const file=await renderMidiSelection(p,area,input.name,controller.signal)
+            if(!valid())throw Error('工程已变更，请重新选择 MIDI。')
+            await importMedia(service,file,{kind:'new',below:area.trackId,valid,muted:true},position)
+            tell('已在下方加入音频轨，默认静音以免双声。原 MIDI 可继续编辑。')
+        }catch(e){if(project===p&&!disposed)tell(e instanceof Error?e.message:'MIDI 渲染失败')}
+        finally{watch.terminate();printing=false}
     }
     const effects=installSoundEffects(service,root,{
         area:()=>selection,canEdit:()=>!disposed&&!loading&&canEdit()&&!recorder.active,
@@ -260,13 +306,16 @@ export function installSimpleStudio(service:StudioService,api:API){
         for(const dialog of root.querySelectorAll<HTMLDialogElement>('dialog[open]:not(.ft-room)'))dialog.close()
     }})
     const mixer=createMixMaster(service,{tell,select,close:()=>mix(false),export:()=>popup.open('share',ctrl('share'))})
+    const toolObserver=new MutationObserver(dockState)
+    toolObserver.observe(get('.fs-main'),{childList:true})
+    toolObserver.observe(mixer.element,{attributes:true,attributeFilter:['class','hidden']})
     mixer.element.hidden=true;generation.element.hidden=true
     get('.fs-grid').append(timeline.element);detail.append(inspector.element);dock.append(composer.element)
     side.append(generation.element);get('.fs-main').append(mixer.element)
     function mix(on:boolean){
         mixer.element.hidden=!on
         root.querySelectorAll('[data-do=mix]').forEach(b=>b.setAttribute('aria-pressed',String(on)))
-        if(on){hideComposer();mixer.refresh(selection)}
+        if(on){closeEditor();hideComposer();mixer.refresh(selection)}
         schedule()
     }
     const workbenchButton=get<HTMLButtonElement>('.wb-rail [data-do=music-workbench]')
@@ -298,6 +347,7 @@ export function installSimpleStudio(service:StudioService,api:API){
     root.addEventListener('keydown',e=>{
         if(e.key==='Escape'){
             if(!popup.menu.hidden)popup.close()
+            else if(piano()||grid())closeEditor()
             else if(!dock.hidden)hideComposer()
             else if(active)drawer('')
             else if(!mixer.element.hidden)mix(false)
@@ -378,6 +428,14 @@ export function installSimpleStudio(service:StudioService,api:API){
 
         timeline.refresh(selection,rows,endPulse)
         const current=target??row??rows.find(r=>r.id===selection.trackId)
+        tools.hidden=!current||!canEdit()||recorder.active
+        if(current){
+            const name=tools.querySelector(':scope > span')!
+            const text=label(current.id,current.label)
+            if(name.textContent!==text)name.textContent=text
+            ctrl('track-edit').disabled=!current.clips.length
+        }
+        dockState()
         if(!recorder.active){
             const title=selection.end>selection.start&&recordPunch()?'选区录音（In / Out）':'麦克风录音'
             ctrl('rec').title=ctrl('rec').ariaLabel=caption(title)
@@ -540,6 +598,21 @@ export function installSimpleStudio(service:StudioService,api:API){
         }
         if(timeline.analysisAction(action))return
         switch(action){
+            case 'prepare-grid':piano()?.close();hideComposer();mix(false);return
+            case 'track-edit':
+                if(grid()||piano())closeEditor()
+                else timeline.editSelected(selection)
+                return
+            case 'track-fx':
+                if(!selection.trackId)return
+                if(!mixer.element.hidden&&mixer.element.classList.contains('mm-inserts'))mix(false)
+                else {mix(true);mixer.showFX(selection.trackId)}
+                return
+            case 'track-mix':
+                if(!mixer.element.hidden&&mixer.element.classList.contains('mm-inserts'))mixer.closeFX()
+                else mix(mixer.element.hidden)
+                return
+            case 'print-midi':void printMidi();return
             case 'clip-midi':void agent.transcribe({...selection});return
             case 'clip-stems':splitClip();return
             case 'agent-replace':
@@ -547,7 +620,7 @@ export function installSimpleStudio(service:StudioService,api:API){
             case 'agent-stem':hideComposer();mix(false);agent.preset('audio','生成一段有律动的伴奏，和选区的节奏、和声贴合');return
             case 'agent-midi':hideComposer();mix(false);agent.preset('midi','生成一段切分节奏的 MIDI 电钢琴变奏');return
             case 'edit-notes':editNotes();return
-            case 'studio':if(picture.open&&!api.isDetached())picture.toggle(false);drawer('');mix(false);hideComposer();break
+            case 'studio':closeEditor();if(picture.open&&!api.isDetached())picture.toggle(false);drawer('');mix(false);hideComposer();break
             case 'close':drawer('');break
             case 'metro':{
                 const metro=engine.preferences.settings.metronome
@@ -558,7 +631,7 @@ export function installSimpleStudio(service:StudioService,api:API){
             case 'fx':case 'master-fx':mix(true);mixer.showFX(action==='master-fx'?undefined:targetTrack??selection.trackId);break
             case 'composer':
                 if(!dock.hidden)hideComposer()
-                else {dock.hidden=false;mix(false);composer.refresh(selection);composer.element.querySelector('input')?.focus()}
+                else {closeEditor();dock.hidden=false;mix(false);composer.refresh(selection);composer.element.querySelector('input')?.focus()}
                 break
             case 'audio':case 'midi':case 'voiceover':case 'guitar':case 'bass':case 'vocals':{
                 const dialogue=action==='voiceover'
@@ -722,6 +795,7 @@ export function installSimpleStudio(service:StudioService,api:API){
             schedule()
         },
         videoChanged:picture.detached,toggleVideo:()=>run('picture'),togglePlayback:()=>run('play'),openMusic:(kind:'separate'|'inspire')=>drawer(kind),dispose(){
+        toolObserver.disconnect();closeEditor()
         disposed=true;cancelAnimationFrame(queued);unsubscribeTime();controller.abort();life.terminate();cancelAnimationFrame(frame);clearTimeout(timer)
         releaseRecordingRange()
         status.disconnect()
