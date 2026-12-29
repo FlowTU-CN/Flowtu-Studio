@@ -683,7 +683,7 @@ function snapTime(t,k,id,carryingBeat=false) {
   return near && Math.abs(near.time-t)<=Math.min(.15,span*.012) ? near.time : t;
 }
 function setButtons(){
-  $("dragHint").textContent=raw?"单击波形定位":"波形拖选 · 网格拖动绿线 · 双击添加小节线";
+  $("dragHint").textContent=raw?"单击波形定位":"拖动绿线调整小节 · 空白处拖选 · 双击添加小节线";
   $("detect").disabled=!track || busy || opening;
   $("detectLabel").textContent=busy?"检测中…":analysis && !projectSource()?"重新检测":"检测节奏";
   reportReady(!busy && !raw && gridTempos.length>=2);
@@ -944,7 +944,7 @@ function panel() {
     if(analysis && $("gridMode").value==="anchors" && data().bars.length && scoreEvents.some(p=>p.accent==="down" && p.time>data().bars.at(-1).time+.0001)){
       const tail=document.createElement("p");tail.textContent="末条检测或编辑小节线之后的网格按速度推算，点小节线可查看定位来源。";area.append(tail);
     }
-    if(analysis&&!n){const note=document.createElement("p");note.textContent="拖动实际网格轨上的绿线调整小节位置，双击空白处添加小节线。选中绿线后按 Delete 合并两侧小节。";area.append(note);}
+    if(analysis&&!n){const note=document.createElement("p");note.textContent="拖动波形或实际网格轨上的绿线调整小节位置，双击空白处添加小节线。选中绿线后按 Delete 合并两侧小节。";area.append(note);}
     if(analysis && !raw && data().meters.length){
       const edit=document.createElement("button");edit.className="addMark";edit.textContent="编辑此处拍号与分组";
       edit.onclick=()=>{const meter=n?.meter || meterAt(audio.currentTime) || data().meters[0];select("meters",meter.id);};
@@ -1810,12 +1810,15 @@ function hit(k,t,y,w){
   }
   return [k,null];
 }
-function gridBarAt(t,w){
+function gridBarAt(t,w,onWave=false){
   const i=lower(effectiveBars,t),left=effectiveBars[i-1],right=effectiveBars[i];
   const p=left && (!right || t-left.time<right.time-t)?left:right;
-  return p && p.time>=start && p.time<=start+span && Math.abs(p.time-t)*w/span<=6?p:null;
+  // Keep the middle half of each bar available for range selection when zoomed out.
+  const radius=onWave && left && right?Math.min(6,(right.time-left.time)*w/span/4):6;
+  return p && p.time>=start && p.time<=start+span && Math.abs(p.time-t)*w/span<=radius?p:null;
 }
-const waveBarAt=(t,w)=>waveEnabled("bars")?gridBarAt(t,w):null;
+const waveBarAt=(t,w)=>waveEnabled("bars")?gridBarAt(t,w,true):null;
+const barDragTitle=bar=>"第 "+barNumber(bar.bar)+" 小节 · 拖动调整小节线"+(canMergeLine(bar)?" · Delete 合并":"");
 function pointerTime(e,el){const r=el.getBoundingClientRect();return clamp(start+(e.clientX-r.left)*span/r.width,0,duration());}
 for(const k of Object.keys(info)){
   const el=$("c-"+k);
@@ -1825,18 +1828,20 @@ for(const k of Object.keys(info)){
     el.setPointerCapture(e.pointerId);
     const t=pointerTime(e,el),r=el.getBoundingClientRect();
     const flagRow=k==="audio" && e.clientY-r.top<waveBand();
-    if(k==="audio" && !flagRow && !raw && !opening){
+    const waveBody=k==="audio" && !flagRow && !raw && !opening;
+    // Visible bar lines take priority over starting or resizing a waveform selection.
+    const line=k==="grid"?gridBarAt(t,r.width):waveBody?waveBarAt(t,r.width):null;
+    if(waveBody && !line){
       const prior=audioSelection;
       const edge=prior && [prior.start,prior.end].find(v=>Math.abs(v-t)*r.width/span<=6);
       const anchor=edge!=null?(edge===prior.start?prior.end:prior.start):selectionTime(t);
       const tag=e.clientY-r.top-waveBand()<=20?scaledAt(t):null;
-      // Decide on release: a drag starting at a downbeat still selects audio.
-      gesture={mode:"selection",el,anchor,x:e.clientX,at:t,prior,tag,bar:waveBarAt(t,r.width),moved:false};
+      gesture={mode:"selection",el,anchor,x:e.clientX,at:t,prior,tag,moved:false};
       return;
     }
+    if(waveBody && line)audioSelection=null;
     // Use the same beat-edit gesture as the input lane. The flag strip
     // always edits the source point, including in a scaled region.
-    const line=k==="grid" && gridBarAt(t,r.width);
     const [target,n]=line?["grid",line]:flagRow?hit("beats",t,18,r.width):k==="audio"?[k,null]:hit(k,t,e.clientY-r.top,r.width);
     if(n){
       const editable=line || (target==="bars" && showingScoreBars())?sourceBar(n):n;
@@ -1854,17 +1859,17 @@ for(const k of Object.keys(info)){
     if(k==="grid" && !gesture){
       const bar=gridBarAt(pointerTime(e,el),el.getBoundingClientRect().width);
       el.style.cursor=raw?"pointer":bar?"ew-resize":"crosshair";
-      el.title=raw?"查看原始网格":bar?"第 "+barNumber(bar.bar)+" 小节 · 拖动调整小节线"+(canMergeLine(bar)?" · Delete 合并":""):"双击添加小节线";
+      el.title=raw?"查看原始网格":bar?barDragTitle(bar):"双击添加小节线";
     }
     if(k==="audio" && !gesture){
       const r=el.getBoundingClientRect(),t=pointerTime(e,el);
       const onFlags=e.clientY-r.top<waveBand();
       const point=onFlags && hit("beats",t,18,r.width)[1];
       const edge=audioSelection && [audioSelection.start,audioSelection.end].some(v=>Math.abs(v-t)*r.width/span<=6);
-      const bar=!onFlags && !raw && waveBarAt(t,r.width);
-      el.style.cursor=onFlags?(point?(raw?"pointer":"ew-resize"):"crosshair"):edge?"ew-resize":raw||bar?"pointer":"text";
+      const bar=!onFlags && !raw && !opening && waveBarAt(t,r.width);
+      el.style.cursor=onFlags?(point?(raw?"pointer":"ew-resize"):"crosshair"):raw?"pointer":bar||edge?"ew-resize":"text";
       const title=onFlags?(point?"节拍 "+(data().beats.indexOf(point)+1)+" · "+fmt(point.time,true)+" · "+beatStatus(point)+(raw?"":" · 拖动调整")
-        :raw?"原始节拍":"双击空白处添加拍点"):raw?"点击波形定位":bar?"第 "+barNumber(bar.bar)+" 小节 · 单击选中"+(canMergeLine(bar)?" · Delete 合并":""):"单击定位，双击添加小节线，拖选调整倍率";
+        :raw?"原始节拍":"双击空白处添加拍点"):raw?"点击波形定位":bar?barDragTitle(bar):"单击定位，双击添加小节线，拖选调整倍率";
       if(el.title!==title)el.title=title;
     }
     if(!gesture || gesture.el!==el)return;
@@ -1927,11 +1932,6 @@ for(const k of Object.keys(info)){
     if(g.mode==="selection"){
       if(cancel){audioSelection=g.prior;redraw();return;}
       if(g.moved && audioSelection){selectAudio(audioSelection.start,audioSelection.end);return;}
-      if(!g.moved && g.bar){
-        audioSelection=null;select("grid",g.bar.id);seek(g.bar.time);
-        if(!canMergeLine(g.bar))notify("起始小节线没有前一小节可合并");
-        return;
-      }
       if(g.tag){selectAudio(g.tag.start,g.tag.end);return;}
       clearAudioSelection();if(kind==="grid" && selectedId)select("grid");seek(g.at);return;
     }
@@ -1952,7 +1952,10 @@ for(const k of Object.keys(info)){
           }
         }else rememberPoint(g.before,g.k,[g.initial,n.time],g.fitReference??g.beatGrid);
       }
-    }else if(!cancel && (g.mode==="raw"||g.mode==="mark"))seek(g.initial);
+    }else if(!cancel && (g.mode==="raw"||g.mode==="mark")){
+      seek(g.initial);
+      if(k==="audio" && g.boundary===0)notify("起始小节线没有前一小节可合并");
+    }
   };
   el.onpointerup=()=>end(false);el.onpointercancel=()=>end(true);
   el.ondblclick=e=>{
