@@ -234,7 +234,9 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
     element.setAttribute('aria-label', 'Timeline')
     element.tabIndex = -1
     element.setAttribute('role', 'region')
-    corner.append(add,showAutomation)
+    const globals=button('globals','总轨显示与隐藏','总轨')
+    globals.setAttribute('aria-haspopup','menu')
+    corner.append(add,globals,showAutomation)
     axis.append(marks, times, cap, knob)
     tools.append(toolMenu,snap,settings,magnify)
     ruler.append(corner, axis, tools)
@@ -310,11 +312,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
     const waveChoices=(trackId?:string):Choice[]=>(['auto','stereo','mono'] as const).map(mode=>[
         waveNames[mode],()=>setWaveMode(mode,trackId),getWaveMode(trackId)===mode?'✓':''
     ])
-    settings.onclick = () => menuAt(settings,[
-        ['所有轨道波形…',()=>menuAt(settings,waveChoices()),waveNames[getWaveMode()].split(' · ')[0]],
-        ['Keyboard & appearance…',()=>options.action?.('keyboard-settings')],
-        ...heightChoices(project), [],
-        ['Time only',()=>{showTime=!showTime;layout()},showTime?'✓':''],
+    const guideChoices=():Choice[]=>[
         ['速度轨',()=>{showTempo=!showTempo;guidesDirty=true;refresh(selection)},showTempo?'✓':''],
         ...gridLanes.map((k):Choice=>[guideNames[k]+'轨',()=>{
             if(visibleLanes.has(k))visibleLanes.delete(k);else visibleLanes.add(k)
@@ -322,6 +320,15 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         },visibleLanes.has(k)?'✓':'']),
         ['Chords',()=>{showChords=!showChords;refresh(selection)},showChords?'✓':''],
         ['Arrangement',()=>{showArrangement=!showArrangement;refresh(selection)},showArrangement?'✓':''],
+    ]
+    globals.onclick=()=>menuAt(globals,guideChoices().map(([name,action,checked]):Choice=>
+        [(checked?'隐藏':'显示')+caption(name!),action,checked]))
+    settings.onclick = () => menuAt(settings,[
+        ['所有轨道波形…',()=>menuAt(settings,waveChoices()),waveNames[getWaveMode()].split(' · ')[0]],
+        ['Keyboard & appearance…',()=>options.action?.('keyboard-settings')],
+        ...heightChoices(project), [],
+        ['Time only',()=>{showTime=!showTime;layout()},showTime?'✓':''],
+        ...guideChoices(),
         ['Follow playhead',()=>followCursor.setValue(!followCursor.getValue()),followCursor.getValue()?'✓':''],
         ['Snap grid…',snapMenu,snapping.enabled?snapping.unit.name:'Off']
     ])
@@ -578,7 +585,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         }
         element.focus({preventScroll:true})
     }
-    function editMeter(p:Project,at:number,x:number,y:number){
+    function editMeter(p:Project,at:number,x:number,y:number,fromLabel=false){
         if(source()!==p||options.canEdit?.()===false)return
         const track=p.timelineBoxAdapter.signatureTrack
         const tick=track.floorToBar(Math.max(pickupInfo(p).first,Math.round(at)))
@@ -594,7 +601,9 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
                 const adapter=track.adapterAt(point.index).unwrap()
                 p.editing.modify(()=>track.deleteAdapter(adapter),true)
             }
-        }:undefined)
+        }:undefined,fromLabel?{label:'隐藏拍号轨',action:()=>{
+            visibleLanes.delete('meter');guidesDirty=true;refresh(selection)
+        }}:undefined)
     }
     function rhythmRow(p:Project,k:GridLane){
         const row=el('div','guide'), body=el('div','guide-body')
@@ -610,7 +619,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         label.append(el('span','plus','+'))
         label.onclick=()=>{
             const r=label.getBoundingClientRect()
-            if(meter)editMeter(p,timelinePosition(p),r.right,r.bottom)
+            if(meter)editMeter(p,timelinePosition(p),r.right,r.bottom,true)
             else menuAt(label,[
                 [k==='bar'?'拖动小节线调整小节位置':'拖动拍点调整节拍位置',undefined],
                 ['隐藏'+name+'轨',()=>{visibleLanes.delete(k);guidesDirty=true;refresh(selection)}]

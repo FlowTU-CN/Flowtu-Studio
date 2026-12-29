@@ -38,9 +38,8 @@ html.docked {height:100%;--labels:110px;--panel:#1c1e20;--line:#323539;--green:#
 .docked .tabs button,.docked .history button {font-size:11px;min-height:22px;padding:3px 4px}
 .docked #markerPanel h3 {font-size:13px;margin:0 0 5px}
 .docked #markerPanel p {margin:5px 0;font-size:11px;line-height:1.45}
-.docked .history,.docked .modelbox,.docked .gridtools {margin:7px 0 0;padding:7px 0 0;gap:5px}
-.docked .gridtools label {display:flex;justify-content:space-between;width:100%}
-.docked .gridtools select {max-width:120px}
+.docked .history,.docked .modelbox {margin:7px 0 0;padding:7px 0 0;gap:5px}
+.docked .gridtools {display:none}
 .docked .modelbar {flex-wrap:wrap}
 @media(max-width:1100px){
   .docked #trackChoices svg,.docked .trackPresets,.docked #trackOrder {display:none}
