@@ -1683,23 +1683,27 @@ function drawLane(k,range){
       });
     }else{
       const a=Math.max(0,lower(nodes,start)-1);
-      const bpms=nodes.slice(a,lower(nodes,start+span+1e-7)).map(n=>n.bpm);
+      // Plot at label precision. A minimum 1 BPM span keeps tiny differences
+      // from filling the lane without changing the playback or grid data.
+      const labels=nodes.slice(a,lower(nodes,start+span+1e-7)).map(n=>n.bpm.toFixed(2));
+      const bpms=labels.map(Number);
       const lo=Math.min(...bpms),hi=Math.max(...bpms);
-      const y=b=>hi===lo?h*.63:h*.82-(b-lo)/(hi-lo)*h*.39;
+      const center=(lo+hi)/2,spread=Math.max(1,hi-lo);
+      const y=i=>h*(.625-(bpms[i-a]-center)/spread*.39);
       const auto=showingGridTempo(),current=auto && gridTempoAt(audio.currentTime);
       let last=-70;
       for(let i=a;i<nodes.length && nodes[i].time<=start+span;i++){
-        const n=nodes[i],x=xpos(n.time,w),end=nodes[i+1]?xpos(nodes[i+1].time,w):w,level=y(n.bpm);
+        const n=nodes[i],x=xpos(n.time,w),end=nodes[i+1]?xpos(nodes[i+1].time,w):w,level=y(i);
         const focus=isActive(n) || current===n;
         if(auto && current===n){c.fillStyle="#edb47d10";c.fillRect(x,0,end-x,h);}
         line(c,Math.max(0,x),level,Math.min(w,end),level,focus?color:"#ae815b",focus?2:1.5);
         if(x>=0){
-          if(i>a)line(c,x,y(nodes[i-1].bpm),x,level,"#ae815b");
+          if(i>a)line(c,x,y(i-1),x,level,"#ae815b");
           c.fillStyle=focus?"#fff":color;c.beginPath();c.arc(x,level,focus?4:auto && n.accent!=="down"?2:3.5,0,Math.PI*2);c.fill();
         }
         if(Math.max(0,x)-last>46 || isActive(n)){
           const labelX=Math.max(0,x)+5;
-          const label=n.bpm.toFixed(2);
+          const label=labels[i-a];
           if(end>labelX+c.measureText(label).width+2 || isActive(n)){textAt(c,label,labelX,Math.max(10,level-12),color);last=labelX;}
         }
       }
