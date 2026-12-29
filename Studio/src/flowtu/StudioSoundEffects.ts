@@ -122,7 +122,7 @@ export function installSoundEffects(service:StudioService,root:HTMLElement,api:O
         get('.sx-info').textContent=usingAudio()?
             mode==='base_audio'?'试听后可采用处理版。采用时仅静音原轨对应区间，可撤销。':'保留原轨，仅参考所选声音的音色，生成音效片段。':
             '从工程 '+origin.toFixed(3)+' 秒开始'+(video?' · 视频选区 '+duration.toFixed(3)+' 秒':'')+
-            (mode==='layers'?'。起点相对此处。错开的音效共用一轨，重叠时自动分轨，环境底声单独放置。':'。多个声音将混合在一条音轨中。')
+            (mode==='layers'?'。起点相对此处。每个音效单独生成一条新轨，环境底声也独立成轨。':'。多个声音将混合在一条音轨中。')
         list.replaceChildren()
         for(const d of drafts()){
             const row=document.createElement('article')

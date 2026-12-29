@@ -33,32 +33,32 @@ test('independent actions in one shot override broad cues and allow overlap',()=
 })
 
 const event=(eventId,startMs,durationMs)=>({eventId,startMs,durationMs,prompt:'门铃',name:eventId})
-test('unsorted adjacent sounds share a lane, overlapping ones get another',()=>{
-    const lanes=[]
-    const items=[event('late',3500,500),event('first',0,2000),event('overlap',500,2200),event('next',2000,1500)]
-    const layout=assignEffects(items,lanes)
-    assert.equal(lanes.length,2)
-    assert.equal(layout.get('late').lane,layout.get('first').lane)
-    assert.equal(layout.get('next').lane,layout.get('first').lane)
-    assert.notEqual(layout.get('overlap').lane,layout.get('first').lane)
+test('each event has its own named track in timeline order even when adjacent, overlapping or separated',()=>{
+    const items=[event('late',5000,500),event('first',0,2000),event('overlap',500,2200),event('next',2000,1500)]
+    const layout=assignEffects(items)
+    assert.deepEqual([...layout.keys()],['first','overlap','next','late'])
+    const lanes=[...layout.values()].map(a=>a.lane)
+    assert.equal(new Set(lanes).size,items.length)
+    assert.deepEqual(lanes.map(l=>l.label),['first','overlap','next','late'])
     assert.deepEqual(items.map(e=>e.eventId),['late','first','overlap','next'])
 })
-test('separate continuous ambience and reuse only free windows of existing effect tracks',()=>{
-    const lanes=[{kind:'foley',trackId:'original',label:'任意名称',windows:[{startMs:1000,durationMs:800}]}]
+test('ambient and identically named actions have separate placeholders and track IDs',()=>{
     const [ambient]=planEffects([{ambient:true,enabled:true,name:'改名',prompt:'雨声',offset:0,length:.7}],0,2,true)
-    const layout=assignEffects([{...ambient,eventId:'rain'},event('a',0,1000),event('b',1700,200),event('c',1800,1000)],lanes)
+    const layout=assignEffects([{...ambient,eventId:'rain'},...['a','b'].map(id=>({...event(id,0,500),name:'风声'}))])
     assert.equal(layout.get('rain').lane.kind,'ambient')
-    assert.equal(layout.get('a').lane.trackId,'original')
-    assert.equal(layout.get('c').lane.trackId,'original')
-    assert.notEqual(layout.get('b').lane.trackId,'original')
-    assert.equal(lanes.length,3)
+    assert.equal(layout.get('rain').lane.label,'改名')
+    layout.get('b').lane.trackId='completed-first'
+    assert.equal(layout.get('a').lane.trackId,undefined)
+    assert.equal(layout.get('rain').lane.trackId,undefined)
 })
-test('lane count equals maximum simultaneous actions when starting from an empty timeline',()=>{
-    for(let seed=1;seed<50;seed++){
-        const items=Array.from({length:12},(_,i)=>event(i,(i*seed%11)*100,(1+(i%4))*100))
-        const peak=Math.max(...items.map(i=>items.filter(j=>j.startMs<=i.startMs&&i.startMs<j.startMs+j.durationMs).length))
-        const lanes=[]
-        assignEffects(items,lanes)
-        assert.equal(lanes.length,peak)
-    }
+test('adding a result again or starting another batch always reserves fresh tracks',()=>{
+    const items=Array.from({length:12},(_,i)=>event(String(i),i*500,200))
+    const initial=assignEffects(items)
+    const lanes=[...initial.values()].map(a=>a.lane)
+    assert.equal(new Set(lanes).size,12)
+    lanes.forEach((lane,i)=>lane.trackId='existing-'+i)
+    const added=assignEffects([items[0]]).get('0').lane
+    assert.equal(added.trackId,undefined)
+    assert.equal(added.label,lanes[0].label)
+    assert.equal(lanes[0].trackId,'existing-0')
 })

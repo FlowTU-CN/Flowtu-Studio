@@ -40,40 +40,20 @@ export function planEffects(drafts:Draft[],origin:number,limit?:number,split=fal
     return events
 }
 
-export type EffectWindow=Pick<Effect,'startMs'|'durationMs'>
-export type EffectLane={kind:'ambient'|'foley',label:string,trackId?:string,windows:EffectWindow[]}
+export type EffectLane={kind:'ambient'|'foley',label:string,trackId?:string}
 export type EffectAssignment={item:EffectItem,lane:EffectLane}
-
-// 使用半开区间，上一段的末尾可以同时作为下一段的起点。
-export function fits(lane:EffectLane,event:EffectWindow){
-    return lane.windows.every(w=>w.startMs+w.durationMs<=event.startMs||event.startMs+event.durationMs<=w.startMs)
-}
 
 // 仅在本地安排轨道，不向服务端增加请求字段。历史记录也保留了生成时附加的环境声指令。
 export function effectKind(event:Effect):EffectLane['kind']{
     return event.prompt.endsWith('\n'+bedDirection)?'ambient':'foley'
 }
-export function reserveEffect(lanes:EffectLane[],event:Effect){
-    const kind=effectKind(event)
-    let lane=lanes.find(l=>l.kind===kind&&fits(l,event))
-    if(!lane){
-        const labels=new Set(lanes.map(l=>l.label))
-        const label=(i:number)=>kind==='ambient'?'环境底声'+(i>1?' '+i:''):'音效 '+String(i).padStart(2,'0')
-        let i=1
-        while(labels.has(label(i)))i++
-        lane={kind,label:label(i),windows:[]}
-        lanes.push(lane)
-    }
-    lane.windows.push({startMs:event.startMs,durationMs:event.durationMs})
-    return lane
-}
 
-// 一次预排整批，按起点先后找可用轨道，不以接口完成顺序决定轨数。
-export function assignEffects(items:EffectItem[],lanes:EffectLane[]){
+// 每个事件预留独立新轨。按时间排列，事件同名、首尾相接或乱序完成都不会合轨。
+export function assignEffects(items:readonly EffectItem[]){
     const sorted=[...items].sort((a,b)=>a.startMs-b.startMs||b.durationMs-a.durationMs)
     const assignments=new Map<string,EffectAssignment>()
     for(const item of sorted){
-        const lane=reserveEffect(lanes,item)
+        const lane:EffectLane={kind:effectKind(item),label:item.name}
         assignments.set(item.eventId,{item,lane})
     }
     return assignments

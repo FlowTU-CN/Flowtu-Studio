@@ -2,7 +2,7 @@ import type {EffectAssignment,EffectItem,EffectLane} from './sfx-plan'
 
 export type BeginEffectPulses=ReturnType<typeof effectPulses>['begin']
 
-// 新轨成功写入工程之前仅显示临时行。一条轨的多个待生成片段共享同一行。
+// 每个事件独立显示生成进度，成功后由同位置的真实音轨替换临时行。
 export function effectPulses(container:HTMLElement,views:Map<string,HTMLElement>,extent:()=>number){
     const slots=new Map<EffectLane,{row:HTMLElement,body:HTMLElement}>()
     const jobs=new Map<string,{assignment:EffectAssignment,node:HTMLElement,failed:boolean}>()
