@@ -348,7 +348,7 @@ export async function mountTempoCalibration(service, target, panel, session) {
         onPlay:()=>{if(project.engine.isPlaying.getValue())project.engine.stop()},
         projectGrid:projectGrid(project,anchor,end,native.pickupInfo(project)),
         lastBpm:project.tempoMap.getTempoAt(Math.max(anchor,end-1)),
-        meter:project.timelineBoxAdapter.signatureTrack.signatureAt(anchor), lock:session.lock,
+        meter:project.timelineBoxAdapter.signatureTrack.signatureAt(anchor), lock:session.lock, tell:session.editor.tell,
         platform:usePlatformTempo(),
         detect:async () => {
           try { return await analyzeBeats(session, wav, project, anchor, end, controller.signal) }

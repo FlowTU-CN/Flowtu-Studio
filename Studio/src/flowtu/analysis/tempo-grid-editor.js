@@ -20,7 +20,7 @@ async function digest(buffer) {
   return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 }
 
-export async function openTempoGrid({panel, audio, wav, name, offset, regionId, meter, projectGrid, lastBpm, platform, signal, detect, check, commit, lock,seek,onPlay}) {
+export async function openTempoGrid({panel, audio, wav, name, offset, regionId, meter, projectGrid, lastBpm, platform, signal, detect, check, commit, lock,seek,onPlay,tell}) {
   const id = regionId + '-' + await digest(wav);
   check();
   const frame = document.createElement('iframe');
@@ -31,8 +31,7 @@ export async function openTempoGrid({panel, audio, wav, name, offset, regionId, 
   warp.type = 'button';
   warp.className = 'ft-clip-warp';
   warp.textContent = 'Warp';
-  warp.setAttribute('aria-pressed','false');
-  warp.title = '按实际网格保调拉伸音频，并将片段区间设为目标速度';
+  warp.title = '按实际网格保调拉伸整个片段，同时写入该区间的目标速度和拍号';
   const label = document.createElement('label');
   label.className = 'ft-clip-target';
   const bpm = document.createElement('input');
@@ -49,28 +48,24 @@ export async function openTempoGrid({panel, audio, wav, name, offset, regionId, 
   applyButton.type = 'button';
   applyButton.className = 'ft-tempo-primary';
   applyButton.textContent = '轨道设置应用到工程';
+  applyButton.title = '保留音频原速，将校准后的速度和拍号写入工程';
   const footer = document.createElement('footer');
-  footer.append(feedback, warp, label, applyButton);
+  footer.append(feedback, label, warp, applyButton);
   const url = URL.createObjectURL(new Blob([wav], {type:'audio/wav'}));
-  let editor, writing = false, applied = false, ready = false, fixed = false;
+  let editor, writing = false, applied = false, ready = false, gridChanged = false;
   function controls() {
     const disabled = writing || applied || signal.aborted;
-    warp.disabled = disabled;
-    bpm.disabled = disabled || !fixed;
-    applyButton.disabled = disabled || !ready || (fixed && !bpm.validity.valid);
+    bpm.disabled = disabled;
+    warp.disabled = disabled || !ready || !bpm.validity.valid;
+    applyButton.disabled = disabled || !ready || !gridChanged;
   }
   function explain() {
     controls();
-    feedback.textContent = !fixed ? '保留音频原速，工程网格跟随片段。' :
-      !bpm.validity.valid ? '请输入 30 到 300 之间的目标 BPM。' :
-      '按实际网格保调拉伸整个片段，区间速度同步设置为 ' + bpm.value + ' BPM。';
+    feedback.textContent = !bpm.validity.valid ? 'Warp 目标速度需在 30 到 300 BPM 之间。' :
+      '先核对网格与音频。Warp 拉伸整个片段并同步区间速度，应用轨道设置保留音频原速。';
   }
-  warp.onclick = () => {
-    fixed = !fixed;
-    warp.setAttribute('aria-pressed',String(fixed));
-    explain();
-    if (fixed) { bpm.focus(); bpm.select(); }
-  };
+  warp.onclick = () => apply(true);
+  applyButton.onclick = () => apply(false);
   bpm.oninput = explain;
   explain();
   signal.addEventListener('abort', () => {
@@ -79,7 +74,7 @@ export async function openTempoGrid({panel, audio, wav, name, offset, regionId, 
     controls();
     feedback.textContent = '校准已结束，可关闭窗口。';
   }, {once:true});
-  applyButton.onclick = async () => {
+  async function apply(fixed) {
     if (!editor || writing || applied || !ready || signal.aborted) return;
     try {
       check();
@@ -110,7 +105,9 @@ export async function openTempoGrid({panel, audio, wav, name, offset, regionId, 
       applied = true;
       feedback.textContent = fixed
         ? 'Warp 已应用到工程 · ' + target + ' BPM · ' + (audio.numberOfFrames/audio.sampleRate).toFixed(2) + ' 秒 → ' + duration.toFixed(2) + ' 秒，可撤销。'
-        : '已应用到工程，可撤销。';
+        : '已应用轨道设置，音频保留原速，可撤销。';
+      // The dock reloads after a commit. Keep the result visible in Studio.
+      tell?.(feedback.textContent);
     } catch (error) {
       if (!signal.aborted) feedback.textContent = error.message;
     } finally {
@@ -120,14 +117,14 @@ export async function openTempoGrid({panel, audio, wav, name, offset, regionId, 
       footer.removeAttribute('aria-busy');
       controls();
     }
-  };
+  }
   frame.onload = () => {
     if (signal.aborted) return;
     try {
       const track={id, name, duration:audio.numberOfFrames/audio.sampleRate, ...peaksFor(audio)};
       editor = frame.contentWindow.connectTempoClip({
         track, url, offset, platform, projectGrid, seek, onPlay,
-        ready(value) { ready = value; controls(); },
+        ready(value, changed) { ready = value; gridChanged = changed; controls(); },
         async detect() {
           check();
           const result = await detect();
@@ -149,7 +146,7 @@ export async function openTempoGrid({panel, audio, wav, name, offset, regionId, 
     follow:(time,playing)=>editor?.follow(time,playing),
     sync(grid,tail) {
       if (signal.aborted || applied) return;
-      if (!fixed || bpm.valueAsNumber===+projectGrid.bpm.toFixed(4)) bpm.value=String(+grid.bpm.toFixed(4));
+      if (bpm.valueAsNumber===+projectGrid.bpm.toFixed(4)) bpm.value=String(+grid.bpm.toFixed(4));
       projectGrid=grid;
       lastBpm=tail;
       meter=[grid.meters[0].numerator,grid.meters[0].denominator];

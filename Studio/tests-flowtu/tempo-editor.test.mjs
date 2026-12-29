@@ -8,9 +8,8 @@ const require=createRequire(import.meta.url)
 const chromium=(()=>{try{return require('playwright').chromium}catch{return null}})()
 const executablePath=[process.env.CHROME_BIN,chromium?.executablePath(),'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p=>p&&existsSync(p))
 
-test('Clip grid starts on the current project, edits waveform boundaries offline and switches only on successful detection',{
-    skip:!chromium||!executablePath?'Requires Playwright and Chromium':false,timeout:20000
-},async t=>{
+const browserTest={skip:!chromium||!executablePath?'Requires Playwright and Chromium':false,timeout:20000}
+async function editorPage(t){
     const browser=await chromium.launch({executablePath,args:['--disable-background-networking','--mute-audio']})
     t.after(()=>browser.close())
     const page=await browser.newPage({viewport:{width:1320,height:950},serviceWorkers:'block'})
@@ -18,10 +17,15 @@ test('Clip grid starts on the current project, edits waveform boundaries offline
     page.on('pageerror',err=>errors.push(err.message))
     const origin='https://tempo.invalid/'
     await page.route('**/*',route=>{
-        const file=route.request().url().slice(origin.length)
+        const file=route.request().url().slice(origin.length).split('?')[0].replace(/^tempo-editor\//,'')
         if(!['index.html','grid.js','lab.js','studio-clip.js','lab.css','dock.css'].includes(file))return route.abort()
         return route.fulfill({path:fileURLToPath(new URL('../public/tempo-editor/'+file,import.meta.url))})
     })
+    return {page,errors,origin}
+}
+
+test('Clip grid starts on the current project, edits waveform boundaries offline and switches only on successful detection',browserTest,async t=>{
+    const {page,errors,origin}=await editorPage(t)
     const open=async()=>{
         await page.goto(origin+'index.html')
         await page.evaluate(()=>{
@@ -158,5 +162,51 @@ test('Clip grid starts on the current project, edits waveform boundaries offline
     assert.deepEqual((await forWarp()).downbeats,[0,1.875,3.75,5.625])
     await page.getByRole('button',{name:'恢复草稿'}).click()
     assert.equal((await read()).snapshot.bpm,90)
+    assert.deepEqual(errors,[])
+})
+
+test('Warp commits the current grid on one click and the follow button ignores the Warp target',browserTest,async t=>{
+    const {page,errors,origin}=await editorPage(t)
+    const {outputFiles}=await require('esbuild').build({
+        entryPoints:[fileURLToPath(new URL('../src/flowtu/analysis/tempo-grid-editor.js',import.meta.url))],
+        define:{'import.meta.env.BASE_URL':'"/"'},write:false,format:'esm'
+    })
+    await page.route(origin+'dock',route=>route.fulfill({contentType:'text/html',body:'<main></main>'}))
+    await page.route(origin+'dock.js',route=>route.fulfill({contentType:'text/javascript',body:outputFiles[0].text}))
+    const warp=page.getByRole('button',{name:'Warp',exact:true})
+    const target=page.getByLabel('Warp 目标 BPM')
+    const follow=page.getByRole('button',{name:'轨道设置应用到工程'})
+    const calls=()=>page.evaluate(()=>window.commits)
+    for(const action of [warp,follow]){
+        await page.goto(origin+'dock')
+        await page.evaluate(async()=>{
+            const {openTempoGrid}=await import('/dock.js')
+            const grid={bpm:120,beats:[0,.5,1,1.5,2,2.5,3,3.5],downbeats:[0,2],firstBeat:1,firstBar:1,
+                leadTicks:0,nextBeatTime:4,tempos:[{time:0,bpm:120}],
+                meters:[{time:0,numerator:4,denominator:4,beatQuarters:1,groups:[1,1,1,1]}]}
+            window.commits=[]
+            await openTempoGrid({
+                panel:document.querySelector('main'),projectGrid:grid,lastBpm:120,regionId:'clip',name:'clip',offset:0,
+                audio:{sampleRate:8000,numberOfFrames:32000,frames:[new Float32Array(32000)]},wav:new ArrayBuffer(32),
+                signal:new AbortController().signal,check(){},lock(){},
+                detect:async()=>({...grid,beats:[0,.5,1,1.5,2.1,2.5,3,3.5],downbeats:[0,2.1]}),
+                commit:async(snapshot,bpm)=>{window.commits.push([bpm,snapshot.downbeats]);return bpm?5:4}
+            })
+        })
+        await warp.click()
+        assert.match(await page.locator('output').innerText(),/工程已是目标速度/)
+        await target.fill('96')
+        assert.equal(await follow.isDisabled(),true)
+        assert.deepEqual(await calls(),[])
+        await page.frameLocator('iframe').locator('#detect').click()
+        await target.fill('301')
+        assert.equal(await warp.isDisabled(),true)
+        assert.equal(await follow.isEnabled(),true)
+        if(action===warp)await target.fill('96')
+        await action.click()
+        assert.deepEqual(await calls(),[[action===warp?96:null,[0,2.1]]])
+        assert.equal(await warp.isDisabled(),true)
+        assert.equal(await follow.isDisabled(),true)
+    }
     assert.deepEqual(errors,[])
 })

@@ -349,7 +349,7 @@ export function createStudioAnalysis(service:StudioService,options:Options){
                 if(dock)dialog.querySelector('h2')!.textContent='音频编辑  /  '+name
                 else stage.before(Object.assign(document.createElement('p'),{className:'ft-tempo-source',textContent:rows[0].label+' · '+regions.length+' 个完整片段'}))
                 await mountTempoCalibration(service,{region:sel.clipId?regions[0]:undefined,regions},panel,{
-                    editor:dock?{name,offset:clipOffset,seek:options.seek,
+                    editor:dock?{name,offset:clipOffset,seek:options.seek,tell:options.tell,
                         bind:fn=>{if(clipDock&&!signal.aborted)clipDock.follow=fn},
                         reload:offset=>requestAnimationFrame(()=>{
                             if(signal.aborted)return

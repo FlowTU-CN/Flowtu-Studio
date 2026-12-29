@@ -29,7 +29,17 @@ window.connectTempoClip = function connectTempoClip(clip) {
     event.preventDefault();
     event.stopPropagation();
   });
-  reportReady=clip.ready;
+  // The target BPM only affects Warp. Follow is available when the actual
+  // grid differs from the project, including after detection or undo.
+  function matchesProjectGrid(){
+    return !!projectSource() && $("gridMode").value==="anchors" &&
+      scoreEvents.length===baselineEvents.length && scoreEvents.every((p,i)=>{
+        const old=baselineEvents[i];
+        return p.time===old.time && p.beat===old.beat && p.sub===old.sub && p.bar===old.bar &&
+          p.meter.numerator===old.meter.numerator && p.meter.denominator===old.meter.denominator;
+      });
+  }
+  reportReady=ready=>clip.ready(ready,ready && !matchesProjectGrid());
   $("saved").textContent="应用到工程后保留修改";
   install({key:"project",result:clip.projectGrid});
   // Keep the full source for analysis. Start the view at the clicked point
@@ -113,11 +123,7 @@ window.connectTempoClip = function connectTempoClip(clip) {
       const project=projectSource();
       // Opening the editor and applying an unchanged grid must not replace
       // existing ramps with a series of step events.
-      const unchanged=project && scoreEvents.length===baselineEvents.length && scoreEvents.every((p,i)=>{
-        const old=baselineEvents[i];
-        return p.time===old.time && p.beat===old.beat && p.sub===old.sub && p.bar===old.bar &&
-          p.meter.numerator===old.meter.numerator && p.meter.denominator===old.meter.denominator;
-      }) && $("gridMode").value==="anchors";
+      const unchanged=matchesProjectGrid();
       if(unchanged && !warp)return null;
       const meters = [];
       for (const [i, range] of gridRanges.entries()) {
