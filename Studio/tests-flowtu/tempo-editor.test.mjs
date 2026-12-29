@@ -1,0 +1,126 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createRequire} from 'node:module'
+import {existsSync} from 'node:fs'
+import {fileURLToPath} from 'node:url'
+
+const require=createRequire(import.meta.url)
+const chromium=(()=>{try{return require('playwright').chromium}catch{return null}})()
+const executablePath=[process.env.CHROME_BIN,chromium?.executablePath(),'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p=>p&&existsSync(p))
+
+test('Clip grid starts on the current project, edits waveform boundaries offline and switches only on successful detection',{
+    skip:!chromium||!executablePath?'Requires Playwright and Chromium':false,timeout:20000
+},async t=>{
+    const browser=await chromium.launch({executablePath,args:['--disable-background-networking','--mute-audio']})
+    t.after(()=>browser.close())
+    const page=await browser.newPage({viewport:{width:1320,height:950},serviceWorkers:'block'})
+    const errors=[]
+    page.on('pageerror',err=>errors.push(err.message))
+    const origin='https://tempo.invalid/'
+    await page.route('**/*',route=>{
+        const file=route.request().url().slice(origin.length)
+        if(!['index.html','grid.js','lab.js','studio-clip.js','lab.css'].includes(file))return route.abort()
+        return route.fulfill({path:fileURLToPath(new URL('../public/tempo-editor/'+file,import.meta.url))})
+    })
+    const open=async()=>{
+        await page.goto(origin+'index.html')
+        await page.evaluate(()=>{
+            // Starts mid-bar, then changes from 4/4 to 3/4 at 60 BPM.
+            const projectGrid={bpm:120,beats:[.25,.75,1.25,2.25,3.25,4.25,5.25,6.25],
+                downbeats:[1.25,4.25],firstBeat:3,firstBar:7,leadTicks:480,nextBeatTime:7.25,
+                tempos:[{time:0,bpm:120},{time:1.25,bpm:60}],
+                meters:[{time:0,numerator:4,denominator:4,beatQuarters:1,groups:[1,1,1,1]},
+                    {time:1.25,numerator:3,denominator:4,beatQuarters:1,groups:[1,1,1]}]}
+            window.calls=0
+            window.editor=window.connectTempoClip({
+                track:{id:'test',name:'test',duration:7.25,peaks:[0,0],peakStep:7.25},url:'',offset:0,projectGrid,
+                ready:ok=>window.ready=ok,
+                detect:async()=>{
+                    if(++window.calls===1)throw Error('offline')
+                    return {key:'detected',result:{detector:'fixture',bpm:90,beats:[0,2/3,4/3,2,8/3,10/3],
+                        downbeats:[0,2],meters:[{time:0,numerator:3,denominator:4}],tempos:[{time:0,bpm:90}]}}
+                }
+            })
+        })
+    }
+    const read=()=>page.evaluate(()=>({snapshot:window.editor.snapshot(),ready:window.ready,calls:window.calls}))
+    const wave=page.locator('#c-audio')
+    const click=async time=>{
+        const b=await wave.boundingBox()
+        await wave.click({position:{x:b.width*time/7.25,y:b.height*.6}})
+    }
+    await open()
+    assert.deepEqual(await read(),{snapshot:null,ready:true,calls:0})
+    assert.equal(await page.locator('#count-beats').innerText(),'8 拍')
+    assert.equal(await page.locator('#detectLabel').innerText(),'检测节奏')
+    const grid=page.locator('#c-grid')
+    const gridGesture=async(from,to)=>{
+        await grid.scrollIntoViewIfNeeded()
+        const b=await grid.boundingBox()
+        const x=time=>b.x+time*b.width/7.25,y=b.y+b.height*.55
+        if(to===undefined)return page.mouse.dblclick(x(from),y)
+        await page.mouse.move(x(from),y)
+        assert.equal(await grid.evaluate(e=>e.style.cursor),'ew-resize')
+        await page.mouse.down()
+        await page.mouse.move(x(to),y,{steps:6})
+        await page.mouse.up()
+    }
+    const inputs=()=>page.evaluate(()=>({beats:edited.beats.map(p=>p.time),bars:barMarkers.map(p=>p.time)}))
+    const undo=()=>page.keyboard.press('Control+z')
+    const before=await inputs()
+    await gridGesture(4.25,4.55)
+    const dragged=(await read()).snapshot
+    assert.equal(dragged.downbeats.length,2)
+    assert.ok(Math.abs(dragged.downbeats[1]-4.55)<.012)
+    assert.equal(dragged.downbeats[0],1.25)
+    assert.equal((await inputs()).beats[5],dragged.downbeats[1])
+    assert.deepEqual((await inputs()).bars,dragged.downbeats)
+    await undo()
+    assert.deepEqual(await inputs(),before)
+    await gridGesture(4.25,.5)
+    assert.deepEqual(await inputs(),before,'cannot cross the previous bar')
+    await gridGesture(3)
+    const added=(await read()).snapshot
+    assert.equal(added.downbeats.length,3)
+    assert.ok(Math.abs(added.downbeats[1]-3)<.012)
+    assert.deepEqual((await inputs()).beats,before.beats,'double-click creates a bar, never a beat')
+    await gridGesture(3,2.75)
+    assert.ok(Math.abs((await read()).snapshot.downbeats[1]-2.75)<.012)
+    assert.deepEqual((await inputs()).beats,before.beats,'a free boundary must not take an unrelated beat')
+    await page.keyboard.press('Delete')
+    assert.equal((await read()).snapshot,null)
+    await page.locator('#gridPlacement').selectOption('below')
+    await page.locator('#showWaveBars').click()
+    await gridGesture(4.25,4.05)
+    assert.ok(Math.abs((await read()).snapshot.downbeats[1]-4.05)<.012)
+    await undo()
+    await page.locator('#showWaveBars').click()
+    await page.locator('#gridPlacement').selectOption('overlay')
+    await page.locator('#rawTab').click()
+    await gridGesture(3)
+    assert.deepEqual(await inputs(),before)
+    await page.locator('#editedTab').click()
+    await page.locator('#audioOnly').click()
+    await click(4.25)
+    assert.match(await page.locator('#markerPanel').innerText(),/删除小节线 · 合并第 8、9 小节/)
+    await page.keyboard.press('Delete')
+    const merged=await read()
+    assert.deepEqual(merged.snapshot.downbeats,[1.25])
+    assert.deepEqual(merged.snapshot.beats,[.25,.75,1.25,3.25,5.25])
+    assert.equal(merged.snapshot.projectLead,480)
+    await page.keyboard.press('Control+z')
+    assert.equal((await read()).snapshot,null)
+    await click(4.25)
+    await page.keyboard.press('Backspace')
+    assert.deepEqual(await read(),merged)
+    await open()
+    assert.deepEqual(await read(),{snapshot:null,ready:true,calls:0})
+    await click(4.25)
+    await page.getByRole('button',{name:/删除小节线/}).click()
+    await page.locator('#detect').click()
+    assert.deepEqual(await read(),{...merged,calls:1})
+    await page.locator('#detect').click()
+    assert.equal(await page.locator('#rawTab').innerText(),'模型原始')
+    assert.equal((await read()).snapshot.bpm,90)
+    assert.deepEqual(errors,[])
+})

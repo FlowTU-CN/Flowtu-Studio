@@ -20,7 +20,7 @@ async function digest(buffer) {
   return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 }
 
-export async function openTempoGrid({panel, audio, wav, name, offset, regionId, meter, platform, signal, detect, check, commit, lock}) {
+export async function openTempoGrid({panel, audio, wav, name, offset, regionId, meter, projectGrid, platform, signal, detect, check, commit, lock}) {
   const id = regionId + '-' + await digest(wav);
   check();
   const frame = document.createElement('iframe');
@@ -47,6 +47,10 @@ export async function openTempoGrid({panel, audio, wav, name, offset, regionId, 
     try {
       check();
       const grid = editor.snapshot();
+      if (!grid) {
+        feedback.textContent = '当前网格与工程一致，无需写入。';
+        return;
+      }
       writing = true;
       lock(true);
       frame.inert = true;
@@ -69,7 +73,7 @@ export async function openTempoGrid({panel, audio, wav, name, offset, regionId, 
     try {
       const track={id, name, duration:audio.numberOfFrames/audio.sampleRate, ...peaksFor(audio)};
       editor = frame.contentWindow.connectTempoClip({
-        track, url, offset, platform,
+        track, url, offset, platform, projectGrid,
         ready(value) { applyButton.disabled = !value || applied || signal.aborted; },
         async detect() {
           check();

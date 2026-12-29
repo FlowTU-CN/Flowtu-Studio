@@ -5,7 +5,7 @@ import { requestAnalysis } from './analysis-trace.js'
 import { audioRegions, fingerprint } from './audio-source.js'
 import { applyCalibration, disposeCalibration, prepareCalibration } from './tempo-calibration-graph.js'
 import { auditionPlayer } from './tempo-calibration-audition.js'
-import { projectClicks } from './tempo-calibration-clicks.js'
+import { projectClicks, projectGrid } from './tempo-calibration-clicks.js'
 import { openTempoGrid } from './tempo-grid-editor.js'
 
 let native
@@ -320,6 +320,7 @@ export async function mountTempoCalibration(service, target, panel, session) {
       session.trace.finish();
       await openTempoGrid({
         panel, audio, wav, name:session.editor.name, offset:session.editor.offset, regionId:ids[0], signal:controller.signal, check,
+        projectGrid:projectGrid(project,anchor,end,native.pickupInfo(project)),
         meter:project.timelineBoxAdapter.signatureTrack.signatureAt(anchor), lock:session.lock,
         platform:usePlatformTempo(),
         detect:async () => {

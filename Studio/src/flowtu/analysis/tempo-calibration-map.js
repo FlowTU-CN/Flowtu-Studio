@@ -24,7 +24,16 @@ export function curve(project, analysis, anchor, end, duration, fixed, firstDown
   }
   const meter0=inputMeters[0], first=nearest(grid, analysis.downbeats[0]??grid[0].sec,'sec')
   const bpm0=analysis.tempos[0]?.bpm??analysis.bpm
-  const phase=pickupPlan(a.signatureTrack,anchor,grid[0].sec,first.pos,bpm0,meter0.numerator,meter0.denominator,analysis.exactGrid)
+  // A project-derived clip may start on e.g. beat 3, or between two ticks of
+  // the signature grid. Keep that phase instead of inserting pickup bars.
+  const lead=analysis.projectLead??-1
+  const firstTick=anchor+lead, downbeat=firstTick+first.pos
+  const keepPhase=analysis.exactGrid && Number.isInteger(lead) && lead>=0 &&
+    (!analysis.downbeats.length || a.signatureTrack.floorToBar(downbeat)===downbeat)
+  const phase=keepPhase
+    ? {from:downbeat,start:anchor,firstBeat:firstTick,downbeat,
+      meters:analysis.downbeats.length?[{tick:downbeat,n:meter0.numerator,d:meter0.denominator}]:[]}
+    : pickupPlan(a.signatureTrack,anchor,grid[0].sec,first.pos,bpm0,meter0.numerator,meter0.denominator,analysis.exactGrid)
   const start=phase.start,offset=phase.firstBeat>start?grid[0].sec:0
   for(const p of grid)p.tick=phase.firstBeat+p.pos
   // Compare against the detected phase, not an artificial beat at file zero.

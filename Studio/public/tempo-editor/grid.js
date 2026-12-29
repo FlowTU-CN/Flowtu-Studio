@@ -109,7 +109,7 @@ const ScoreGrid = (() => {
       const p=points[i],next=points[i+1];
       // The recording may stop mid-beat. Its end is not a measured pulse.
       p.nextTime=next?.time??null;
-      p.bpm=next?60/(next.time-p.time):points[i-1].bpm;
+      p.bpm=next?60/(next.time-p.time):points[i-1].quarterBpm/p.quarters;
       p.quarterBpm=p.bpm*p.quarters;
       if(next && next.bar!==p.bar){
         const mean=60*(i-first+1)/(next.time-points[first].time);
@@ -183,7 +183,8 @@ const ScoreGrid = (() => {
       if(!prior || !sameNotation(p.meter,prior.p.meter) ||
           (down && (!region || region!==prior.region)))group=0;
       else group=(group+1)%p.groups.length;
-      if(group===0)bar++;
+      if(!i && !region)group=p.beat-1;
+      if(!i || group===0)bar++;
       const size=p.groups[group],unit=p.groups.slice(0,group).reduce((s,v)=>s+v,0);
       const edge=next?.time??duration;
       const notation=notationFor(p.meter,p.groups);
@@ -356,7 +357,7 @@ const ScoreGrid = (() => {
         const groups=grouping(m), originalGrouping=sameNotation(m,pulse.meter);
         const meterChange=m!==previousMeter;
         if(meterChange || group===groups.length || (originalGrouping && pulse.accent==="down")){
-          group=0;bar++;
+          group=!i && originalGrouping ? pulse.beat-1 : 0;bar++;
         }
         const size=groups[group], sourceSize=pulse.groups[pulse.beat-1];
         const precedingUnits=groups.slice(0,group).reduce((a,b)=>a+b,0);
@@ -380,11 +381,32 @@ const ScoreGrid = (() => {
     }
     return events;
   }
-  function build(d, duration, globalBpm, mode, plan=tempoPlan(d.tempos), timingMeters=d.meters, modelBars=d.bars) {
+  // The native clock already knows every pulse. Do not try to infer a new
+  // downbeat at time zero or quantize a ramp from the list of tempo changes.
+  function projectTiming(project,meters,includeNext){
+    const events=[];
+    let mi=0,bar=1,beat=project.firstBeat;
+    const times=includeNext && project.nextBeatTime!=null?[...project.beats,project.nextBeatTime]:project.beats;
+    for(const time of times){
+      if(beat>meters[mi].numerator){beat=1;bar++;}
+      while(mi+1<meters.length && meters[mi+1].time<=time+EPS)mi++;
+      const meter=meters[mi],groups=meter.groups;
+      const accent=beat===1?"down":beat===3 && meter.numerator===4?"secondary":"beat";
+      events.push({time,bar,beat,unit:beat,sub:1,meter,groups,accent,source:"project",id:bar+"."+beat+".1"});
+      beat++;
+    }
+    return events;
+  }
+  function build(d, duration, globalBpm, mode, plan=tempoPlan(d.tempos), timingMeters=d.meters, modelBars=d.bars, project=null) {
     const valid=m=>Number.isInteger(m.numerator) && m.numerator>0 && m.numerator<=32 && m.denominator>0;
     const meters=d.meters.filter(valid), reference=timingMeters.filter(valid);
     if(!meters.length || !reference.length)return [];
     const changed=meters.length!==reference.length || meters.some((m,i)=>!sameNotation(m,reference[i]));
+    if(project && project.beats.length && mode==="anchors" &&
+      plan.length===project.tempos.length && !plan.some(p=>p.corrected)){
+      const timing=projectTiming(project,reference,changed);
+      return changed?regroup(timing,meters,duration,plan):timing;
+    }
     const referenceById=new Map(reference.filter(m=>m.id!=null).map(m=>[m.id,m]));
     const units=meters.map(m=>{
       const ref=referenceById.get(m.id);
@@ -686,7 +708,8 @@ const ScoreGrid = (() => {
       const existing=edges.find(e=>Math.abs(e.time-time)<.0005);
       if(existing){existing.marker=marker;continue;}
       const source=move?old:original[Math.max(0,firstAt(original,time+EPS)-1)];
-      edges.push({time,template:source.template,marker});
+      // Splitting a partial first measure starts a full measure at beat one.
+      edges.push({time,template:move?source.template:{...source.template,unit:1},marker});
     }
     edges.sort((a,b)=>a.time-b.time);
     const events=[],nextRanges=[],localSnaps={};
@@ -722,11 +745,11 @@ const ScoreGrid = (() => {
         continue;
       }
       const {meter,groups}=template,main=[];
-      const notation=notationFor(meter,groups);
+      const notation=notationFor(meter,groups).slice(template.unit-1);
       for(const [j,atom] of notation.entries()){
         const t=time+(end-time)*j/notation.length;
         if(atom.sub===1)main.push(events.length);
-        events.push({...atom,bar,unit:j+1,meter,groups,time:t,id:bar+"."+atom.beat+"."+atom.sub,
+        events.push({...atom,bar,unit:template.unit+j,meter,groups,time:t,id:bar+"."+atom.beat+"."+atom.sub,
           corrected:!!plan[firstAt(plan,t+EPS)-1]?.corrected,
           source:j?"interpolated":marker?"bar":template.source,
           ...(!j && marker?{barMarkerId:marker.id}:{})});

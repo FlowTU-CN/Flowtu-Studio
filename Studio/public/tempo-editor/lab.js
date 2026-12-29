@@ -154,7 +154,7 @@ function laneAddButton(k,id,title){
 }
 const meterAdd=laneAddButton("meters","meterAdd","在播放头设置拍号");
 $("c-meters").title="双击设置拍号，拖动换拍线调整生效时间";
-$("c-grid").title="点薄荷绿小节线可与前一小节合并，双击放置节拍点";
+$("c-grid").title="拖动绿线调整小节位置，双击空白处添加小节线";
 const tempoAdd=laneAddButton("tempos","tempoAdd","在播放头设置速度点");
 for(const k of ["bars","beats"]){
   laneAddButton(k,k+"Add","在播放头添加"+kinds[k]).onclick=e=>{
@@ -177,6 +177,9 @@ tempoCanvas.replaceWith(tempoColumn);tempoColumn.append(tempoReadout,tempoAction
 tempoCanvas.title="双击设置速度点，拖动圆点调整生效位置";
 const blank = () => ({bars:[],beats:[],tempos:[],meters:[]});
 let track = null, analysis = null, original = blank(), edited = blank();
+const projectSource=()=>analysis?.key==="project"?analysis.result:null;
+const barNumber=bar=>bar+(projectSource()?.firstBar??1)-1;
+let reportReady=()=>{};
 let raw = false, kind = "bars", selectedId = null, snap = false, beatEditTime=null;
 let undoStack = [], redoStack = [], start = 0, span = 24, generation = 0, busy = false, opening = false;
 let gesture = null, rememberedX = 0, scheduledUntil = 0, soundContext, activeClicks = [];
@@ -186,7 +189,7 @@ let activeTempoPlan=[],effectiveBeats=[],effectiveBars=[],barMarkers=[],gridRang
 let unusedBars=[],alignedBeats=new Map();
 const beatStatus=point=>{
   const pulse=alignedBeats.get(point.time);
-  return pulse?"已对齐 · 第 "+pulse.bar+" 小节第 "+pulse.beat+" 拍":"未对齐主拍 · 参考拍点";
+  return pulse?"已对齐 · 第 "+barNumber(pulse.bar)+" 小节第 "+pulse.beat+" 拍":"未对齐主拍 · 参考拍点";
 };
 let gridTempos=[],preferGridTempo=true;
 let audioSelection=null,unscaledGrid=null;
@@ -203,7 +206,10 @@ function syncBarMarkers(){
   const d=data(),removed=new Set(d.hiddenBarIds);
   barMarkers=removed.size?d.bars.filter(n=>!removed.has(n.id)):d.bars;
   // Preserve the detector's numbering across insertions, deletions and drags.
-  barLabels=new Map(original.bars.map((b,i)=>[b.id,{short:"标 "+(i+1),title:"小节标记 "+(i+1)}]));
+  barLabels=new Map(original.bars.map((b,i)=>{
+    const num=barNumber(i+1+(projectSource()?.firstBeat>1?1:0));
+    return [b.id,projectSource()?{short:"第 "+num,title:"工程小节 "+num}:{short:"标 "+(i+1),title:"小节标记 "+(i+1)}];
+  }));
   let manual=0;
   for(const b of barMarkers)if(!barLabels.has(b.id)){
     manual++;
@@ -225,7 +231,8 @@ function syncGrid(reconcile=false) {
   if (!gridDirty) return false;
   syncBarMarkers();
   if (baselineDirty) {
-    baselineEvents = analysis ? ScoreGrid.build(original, duration(), analysis.result.bpm, $("gridMode").value) : [];
+    baselineEvents = analysis ? ScoreGrid.build(original, duration(), analysis.result.bpm, $("gridMode").value,
+      undefined,original.meters,original.bars,projectSource()) : [];
     baselineDirty = false;
   }
   activeTempoPlan=ScoreGrid.tempoPlan(data().tempos,raw?undefined:original.tempos);
@@ -235,7 +242,7 @@ function syncGrid(reconcile=false) {
   const omitted=!raw && mode==="anchors"?ScoreGrid.discardedDownbeats({...edited,bars:clockBars},original,activeTempoPlan,bpm):new Set();
   const inputs={...edited,bars:omitted.size?clockBars.filter(n=>!omitted.has(n)):clockBars,
     beats:edited.gridSnaps?(edited.snapClockBeats??original.beats):edited.beats};
-  let base=raw?baselineEvents:ScoreGrid.build(inputs,duration(),bpm,mode,activeTempoPlan,timingMeters,original.bars);
+  let base=raw?baselineEvents:ScoreGrid.build(inputs,duration(),bpm,mode,activeTempoPlan,timingMeters,original.bars,projectSource());
   gridRanges=ScoreGrid.measureRanges(base,duration());
   let repaired=false;
   let snaps=edited.gridSnaps;
@@ -269,7 +276,8 @@ function syncGrid(reconcile=false) {
     }
   }
   if(!raw && mode==="anchors"){
-    const local=ScoreGrid.localBarGrid(score,gridRanges,edited.bars,edited.beats,duration(),snaps,activeTempoPlan,edited.hiddenBarIds,edited.mergedGridAnchors);
+    const markers=edited.bars.flatMap(b=>!b.gridLine?.displayMode?[b]:b.gridLine.base?[b.gridLine.base]:[]);
+    const local=ScoreGrid.localBarGrid(score,gridRanges,markers,edited.beats,duration(),snaps,activeTempoPlan,edited.hiddenBarIds,edited.mergedGridAnchors);
     score=local.score;gridRanges=local.ranges;
     mergeSnaps(local.updates);
   }
@@ -280,8 +288,17 @@ function syncGrid(reconcile=false) {
 function projectScore(score,ranges){
   // Input beat edits stay attached to their original bar even if an overlay
   // temporarily doubles its bar count. Use the same projection while dragging.
-  unscaledGrid={score,ranges,bars:score.filter(p=>p.accent==="down")};
-  const scaled=ScoreGrid.scaleMeasures(score,ranges,currentRegions(),duration());
+  unscaledGrid={score,ranges,bars:ranges.map(r=>score[r.left])};
+  let scaled=ScoreGrid.scaleMeasures(score,ranges,currentRegions(),duration());
+  // Some displayed downbeats exist only in the projected grid. Apply their
+  // merges after scaling so the original scale calculation cannot recreate them.
+  const mode=$("gridMode").value;
+  const cuts=raw?[]:edited.displayMerges?.filter(c=>c.mode===mode)??[];
+  const lines=raw?[]:edited.bars.filter(b=>b.gridLine?.displayMode===mode);
+  if(cuts.length || lines.length){
+    scaled=ScoreGrid.localBarGrid(scaled.score,scaled.ranges,lines,edited.beats,duration(),null,
+      activeTempoPlan,edited.hiddenBarIds,cuts.map(c=>c.time));
+  }
   gridRanges=scaled.ranges;
   setEffectiveScore(scaled.score);
 }
@@ -349,10 +366,12 @@ function modelNodes(r) {
 function install(a) {
   closeMeterEditor();
   const nextOriginal=a ? modelNodes(a.result) : blank();
-  const sameGrid=a && analysis && installedTrackId===track.id && JSON.stringify(original)===JSON.stringify(nextOriginal);
+  const sameGrid=a && analysis && a.key===analysis.key && installedTrackId===track.id && JSON.stringify(original)===JSON.stringify(nextOriginal);
   const previousEdits=sameGrid ? edited : null;
   analysis=a; installedTrackId=track.id; original=nextOriginal; edited=previousEdits || structuredClone(original);
-  try {
+  // Reopening a clip always reads today's conductor, even after an undo or a
+  // move. A saved model calibration must never replace this local snapshot.
+  if(!projectSource())try {
     const saved=JSON.parse(localStorage.getItem(keyFor()));
     if(saved && Object.keys(original).every(k=>Array.isArray(saved[k]) && saved[k].every(n=>typeof n.id==="string" && Number.isFinite(n.time)))) edited=saved;
     else if(a){
@@ -431,6 +450,10 @@ function install(a) {
   refresh();
 }
 function storeEdit() {
+  if(projectSource()){
+    $("saved").textContent="应用到工程后保留修改";
+    return;
+  }
   try { localStorage.setItem(keyFor(),JSON.stringify(edited)); $("saved").textContent="编辑已保存在此浏览器"; }
   catch { $("saved").textContent="浏览器空间不足，编辑仅保留在本页"; }
 }
@@ -451,12 +474,12 @@ function remember(before=structuredClone(edited),markersOnly=false,steadyGrid=fa
 }
 function beatFitFor(time,reference){
   if(time>=duration())return null;
-  const i=lower(reference?.bars??effectiveBars,time+1e-7)-1;
+  const i=reference?lower(reference.bars,time+1e-7)-1:(scoreEvents[lower(scoreEvents,time+1e-7)-1]?.bar??0)-1;
   return ScoreGrid.matchBeatRange(reference?.score??scoreEvents,(reference?.ranges??gridRanges)[i],edited.beats,duration());
 }
 function beatFitMessage(fit){
   if(!fit)return "设置拍号和速度后可按实际小节对齐拍点";
-  const prefix="第 "+fit.bar+" 小节 · 已标 "+fit.count+" 拍";
+  const prefix="第 "+barNumber(fit.bar)+" 小节 · 已标 "+fit.count+" 拍";
   if(fit.count!==fit.expected)return prefix+"，当前网格有 "+fit.expected+" 条主拍线";
   return prefix+"，"+fit.expected+" 条网格主拍线已对齐";
 }
@@ -478,7 +501,7 @@ function initializeBeatSnaps(previous){
   edited.gridSnaps={};
 }
 function rememberPoint(before,lane,positions,reference){
-  if(lane!=="beats" || !effectiveBars.length){remember(before);return;}
+  if(lane!=="beats" || !gridRanges.length){remember(before);return;}
   initializeBeatSnaps(before.beats);
   beatEditTime=positions.at(-1);
   const changed=captureBeatSnaps(positions,edited.gridSnaps,reference);
@@ -526,9 +549,26 @@ function placeBar(n,before,reference){
     linked.manual=true;
     sorted(edited.beats);
   }
-  if($("gridMode").value!=="anchors")return false;
   const prev=before.bars.find(b=>b.id===n.id);
   const score=reference?.score??scoreEvents,ranges=reference?.ranges??gridRanges;
+  // An explicit grid drag identifies the exact edge. Do not infer a new
+  // split from the number of input beats in either adjacent measure.
+  if(reference?.boundary!=null){
+    const r=ranges[reference.boundary],mode=$("gridMode").value;
+    const projected=mode==="tempo" || (r ? score[r.left].rangeFactor || score[r.left-1]?.rangeFactor : scaledAt(n.time));
+    const old=prev?.gridLine;
+    if(old && (!projected || old.displayMode===mode))n.gridLine=old;
+    else{
+      n.gridLine={clockTime:old?old.clockTime:prev?.time??null,replaces:r?.anchorTime??null};
+      if(projected){
+        n.gridLine.displayMode=mode;
+        if(old)n.gridLine.base=prev;
+      }
+    }
+    initializeBeatSnaps(before.beats);
+    return true;
+  }
+  if($("gridMode").value!=="anchors")return false;
   const requested=n.time;
   if(!ScoreGrid.placeBarLine(n,prev,score,ranges,edited.beats,duration(),reference?.initial,!!linked))return false;
   if(markerAt("bars",n.time,n.id))n.time=requested;
@@ -541,12 +581,30 @@ function commitBar(n,before,reference){
   remember(before,false,false,!placed);
   if(placed){
     const line=effectiveBars.find(p=>p.barMarkerId===n.id);
-    if(line)notify("第 "+line.bar+" 小节从 "+fmt(line.time,true)+" 开始，已核对两侧拍点");
+    if(line)notify("第 "+barNumber(line.bar)+" 小节从 "+fmt(line.time,true)+" 开始，已核对两侧拍点");
   }
 }
-function addAt(k,t) {
+function addAt(k,t,fromGrid=false) {
   if(raw || opening || !track) return;
   const time=snapTime(t,k,null);
+  const split=fromGrid?{boundary:-1}:undefined;
+  if(fromGrid){
+    const exists=effectiveBars.find(b=>Math.abs(b.time-time)<.0005);
+    if(exists){select("grid",exists.id);return;}
+    if(time>=duration() || (scoreEvents.length && time<scoreEvents[0].time)){
+      notify("请在现有网格范围内添加小节线");return;
+    }
+  }
+  if(k==="bars" && edited.displayMerges?.length){
+    const match=edited.displayMerges.find(c=>c.mode===$("gridMode").value && Math.abs(c.time-time)<.0005);
+    if(match){
+      const before=structuredClone(edited);
+      edited.displayMerges=edited.displayMerges.filter(c=>c!==match);
+      remember(before,false,false,false);
+      select("grid",effectiveBars.find(p=>Math.abs(p.time-time)<.0005)?.id);
+      return;
+    }
+  }
   let n=markerAt(k,time);
   if(!n && k==="bars")n=edited.bars.find(x=>Math.abs(x.time-time)<.0005);
   if(n && k==="bars" && edited.hiddenBarIds?.includes(n.id)){
@@ -555,20 +613,23 @@ function addAt(k,t) {
     if(n.gridLine || n.mergedAnchor!=null){
       delete n.mergedAnchor;
       kind=k;selectedId=n.id;remember(before,false,false,false);
-    }else if($("gridMode").value==="anchors" && !effectiveBars.some(b=>Math.abs(b.time-n.time)<.0005))commitBar(n,before);
+    }else if((fromGrid || $("gridMode").value==="anchors") && !effectiveBars.some(b=>Math.abs(b.time-n.time)<.0005))commitBar(n,before,split);
     else{kind=k;selectedId=n.id;remember(before,true);}
-  }else if(n && k==="bars" && $("gridMode").value==="anchors" && !n.gridLine){
-    commitBar(n,structuredClone(edited));
+  }else if(n && k==="bars" && (fromGrid || $("gridMode").value==="anchors") && !n.gridLine){
+    commitBar(n,structuredClone(edited),split);
   }else if(n){
     select(k,n.id);notify("该位置已有"+kinds[k]+"，已选中");
   }else{
     const before=structuredClone(edited);
     n={time,id:crypto.randomUUID(),manual:true};
     edited[k].push(n);
-    if(k==="bars")commitBar(n,before);
+    if(k==="bars")commitBar(n,before,split);
     else{sorted(edited[k]);kind=k;selectedId=n.id;rememberPoint(before,k,[n.time]);}
   }
-  if(k==="bars" && showingScoreBars()){
+  if(fromGrid){
+    const line=effectiveBars.find(p=>sourceBar(p)?.id===n.id);
+    if(line)select("grid",line.id);
+  }else if(k==="bars" && showingScoreBars()){
     const bar=effectiveBars.find(p=>sourceBar(p)?.id===n.id);
     if(bar)select("bars",bar.id);
     else{
@@ -578,7 +639,7 @@ function addAt(k,t) {
   }
 }
 function canMergeLine(event){
-  return !raw && $("gridMode").value==="anchors" && event?.accent==="down" && event.bar>1;
+  return !raw && event?.accent==="down" && event.bar>1;
 }
 function removeMark() {
   if(raw || kind==="audio") return;
@@ -593,15 +654,21 @@ function removeMark() {
   if(kind==="bars" || scoreBar){
     const follow=$("gridMode").value==="anchors";
     const boundary=scoreBar?selected.bar-1:ScoreGrid.hideBarMarker(edited,node,scoreEvents,gridRanges,follow);
-    if(scoreBar && !ScoreGrid.mergeGridBoundary(edited,scoreEvents,gridRanges,boundary,node))return;
+    if(scoreBar){
+      if(node?.gridLine?.displayMode===$("gridMode").value){
+        ScoreGrid.hideBarMarker(edited,node,scoreEvents,gridRanges,true);
+      }else if(!follow || selected.rangeFactor || scoreEvents[gridRanges[boundary].left-1]?.rangeFactor){
+        (edited.displayMerges??=[]).push({time:gridRanges[boundary].anchorTime,mode:$("gridMode").value});
+      }else if(!ScoreGrid.mergeGridBoundary(edited,scoreEvents,gridRanges,boundary,node))return;
+    }
     const previousCount=effectiveBars.length;
-    const start=effectiveBars[boundary-1]?.time;
+    const start=gridRanges[boundary-1] && scoreEvents[gridRanges[boundary-1].left].time;
     selectedId=null;
-    remember(before,!follow || (boundary<1 && !node?.gridLine),false,false);
+    remember(before,!scoreBar && (!follow || (boundary<1 && !node?.gridLine)),false,false);
     if(start!=null && effectiveBars.length<previousCount){
       const fit=beatFitFor(start);
       const result=fit?.aligned?fit.count+" 个拍点已对齐":fit?fit.count+" 个拍点，"+fit.expected+" 条主拍线":"已重新核对拍点";
-      notify("已合并为第 "+boundary+" 小节，"+result);
+      notify("已合并为第 "+barNumber(boundary)+" 小节，"+result);
     }else notify("已删除小节标记");
     return;
   }
@@ -616,9 +683,10 @@ function snapTime(t,k,id,carryingBeat=false) {
   return near && Math.abs(near.time-t)<=Math.min(.15,span*.012) ? near.time : t;
 }
 function setButtons(){
-  $("dragHint").textContent=raw?"单击波形定位":"双击波形添加小节线 · 拖选调整倍率";
+  $("dragHint").textContent=raw?"单击波形定位":"波形拖选 · 网格拖动绿线 · 双击添加小节线";
   $("detect").disabled=!track || busy || opening;
-  $("detectLabel").textContent=busy?"检测中…":analysis?"重新检测":"检测节奏";
+  $("detectLabel").textContent=busy?"检测中…":analysis && !projectSource()?"重新检测":"检测节奏";
+  reportReady(!busy && !raw && gridTempos.length>=2);
   $("play").disabled=!track || opening; $("home").disabled=!track || opening;
   $("rawBtn").disabled=!analysis; $("rawTab").disabled=!analysis;
   $("editedTab").setAttribute("aria-pressed",String(!raw));$("rawTab").setAttribute("aria-pressed",String(raw));
@@ -643,7 +711,10 @@ function meterForm(marker,position,popup=false){
     '<div class="formError" role="alert"></div>';
   const {at,signature,groups,quarters}=form.elements;
   at.max=duration();at.value=Math.min(duration(),+position.toFixed(6));
-  signature.value=initial.numerator+"/"+initial.denominator;groups.value=initial.groups?.join("+")||"";
+  signature.value=initial.numerator+"/"+initial.denominator;
+  const auto=ScoreGrid.grouping({numerator:initial.numerator}).join("+");
+  const current=initial.groups?.join("+");
+  groups.value=current===auto?"":current||"";
   quarters.value=initial.beatQuarters??1;
   const error=form.querySelector(".formError");
   const fraction=()=>signature.value.trim().replaceAll("／","/").match(/^(\d{1,2})\s*\/\s*(\d{1,2})$/);
@@ -652,7 +723,10 @@ function meterForm(marker,position,popup=false){
     groups.placeholder=count>0 && count<=32?ScoreGrid.grouping({numerator:count}).join("+"):"留空自动";
     error.textContent="";
   };
-  updateHint();signature.addEventListener("input",updateHint);
+  updateHint();signature.addEventListener("input",()=>{
+    if(projectSource() && groups.value===current && initial.groups.every(v=>v===1))groups.value="";
+    updateHint();
+  });
   if(raw){for(const input of form.querySelectorAll("input"))input.disabled=true;return form;}
   const row=document.createElement("div");row.className="actionrow";
   row.innerHTML='<button type="submit">应用拍号</button>';
@@ -795,7 +869,7 @@ function panel() {
   }
   const scoreBar=kind==="bars" && showingScoreBars();
   if(kind==="tempos" && showingGridTempo()){
-    title.textContent=n?"第 "+n.bar+" 小节 · 第 "+n.beat+" 拍":"网格速度";
+    title.textContent=n?"第 "+barNumber(n.bar)+" 小节 · 第 "+n.beat+" 拍":"网格速度";
     area.append(title);
     if(n){
       const facts=[["主拍速度",n.bpm.toFixed(2)+" BPM"],["起点",fmt(n.time,true)]];
@@ -818,7 +892,7 @@ function panel() {
     return;
   }
   if(kind==="grid" || scoreBar){
-    title.textContent=n?"第 "+n.bar+" 小节"+(scoreBar?"":" · 第 "+n.beat+" 拍"):scoreBar?"实际小节":"实际网格轨";
+    title.textContent=n?"第 "+barNumber(n.bar)+" 小节"+(scoreBar?"":" · 第 "+n.beat+" 拍"):scoreBar?"实际小节":"实际网格轨";
     area.append(title);
     if(n){
       const dl=document.createElement("dl");dl.className="gridFacts";
@@ -826,7 +900,7 @@ function panel() {
         ["网格位置",fmt(n.time,true)],["拍号",n.meter.numerator+"/"+n.meter.denominator],
         ["分组",n.groups.join("+")],["分母单位","第 "+n.unit+" 个"],
         ["力度",{down:"小节重拍",secondary:"次重拍",beat:"普通主拍",sub:"拍内细分"}[n.accent]],
-        ["定位来源",{bar:"小节起点",meter:"换拍号",beat:"检测拍点",localBeat:"本小节拍点对齐",interpolated:"拍间推算",tempo:"速度推算",range:"选区倍率"}[n.source]]
+        ["定位来源",{project:"工程网格",bar:"小节起点",meter:"换拍号",beat:"检测拍点",localBeat:"本小节拍点对齐",interpolated:"拍间推算",tempo:"速度推算",range:"选区倍率"}[n.source]]
       ];
       if(scoreBar){
         const end=effectiveBars[lower(effectiveBars,n.time+.000001)]?.time ?? duration();
@@ -841,13 +915,13 @@ function panel() {
       area.append(dl);
     }
     if(canMergeLine(n)){
-      const i=n.bar-1,prev=scoreEvents[gridRanges[i-1].left],end=effectiveBars[i+1]?.time??duration();
+      const i=n.bar-1,prev=scoreEvents[gridRanges[i-1].left],end=scoreEvents[gridRanges[i].right]?.time??duration();
       const count=lower(edited.beats,end-1e-7)-lower(edited.beats,prev.time-1e-7);
       const summary=document.createElement("p");
       summary.textContent="合并范围内有 "+count+" 个拍点，左侧 "+prev.meter.numerator+"/"+prev.meter.denominator+
         " 需要 "+prev.groups.length+" 个主拍。"+(count===prev.groups.length?"":"合并后仍需校准拍点。");
       const del=document.createElement("button");del.className="addMark";
-      del.textContent="合并第 "+(n.bar-1)+"、"+n.bar+" 小节";
+      del.textContent="删除小节线 · 合并第 "+barNumber(n.bar-1)+"、"+barNumber(n.bar)+" 小节";
       del.title="删除这条实际分界（Delete）";del.onclick=removeMark;area.append(summary,del);
     }
     if(scoreBar){
@@ -870,7 +944,7 @@ function panel() {
     if(analysis && $("gridMode").value==="anchors" && data().bars.length && scoreEvents.some(p=>p.accent==="down" && p.time>data().bars.at(-1).time+.0001)){
       const tail=document.createElement("p");tail.textContent="末条检测或编辑小节线之后的网格按速度推算，点小节线可查看定位来源。";area.append(tail);
     }
-    if(analysis&&!n){const note=document.createElement("p");note.textContent="点薄荷绿小节线可合并左右小节，双击实际网格轨可在该位置放置节拍点。";area.append(note);}
+    if(analysis&&!n){const note=document.createElement("p");note.textContent="拖动实际网格轨上的绿线调整小节位置，双击空白处添加小节线。选中绿线后按 Delete 合并两侧小节。";area.append(note);}
     if(analysis && !raw && data().meters.length){
       const edit=document.createElement("button");edit.className="addMark";edit.textContent="编辑此处拍号与分组";
       edit.onclick=()=>{const meter=n?.meter || meterAt(audio.currentTime) || data().meters[0];select("meters",meter.id);};
@@ -919,7 +993,7 @@ function panel() {
     const source=original[kind].find(x=>x.id===n.id);
     const note=document.createElement("p");
     const diff=source ? Math.round((n.time-source.time)*1000) : 0;
-    note.textContent=source?"模型位置 "+source.time.toFixed(3)+" 秒"+(diff?" · "+(diff>0?"推后 ":"提前 ")+Math.abs(diff)+" ms":""):"手动添加";area.append(note);
+    note.textContent=source?(projectSource()?"工程位置 ":"模型位置 ")+source.time.toFixed(3)+" 秒"+(diff?" · "+(diff>0?"推后 ":"提前 ")+Math.abs(diff)+" ms":""):"手动添加";area.append(note);
     if(kind==="beats"){
       const status=document.createElement("p");
       status.id="beatStatus";area.append(status);
@@ -940,7 +1014,7 @@ function panel() {
       const i=lower(scoreEvents,n.time);
       const [nearest]=scoreEvents.slice(Math.max(0,i-1),i+1).sort((a,b)=>Math.abs(a.time-n.time)-Math.abs(b.time-n.time));
       const offset=Math.round((n.time-nearest.time)*1000),position=document.createElement("p");
-      position.textContent="最近网格位置：第 "+nearest.bar+" 小节 · 第 "+nearest.beat+" 拍"+
+      position.textContent="最近网格位置：第 "+barNumber(nearest.bar)+" 小节 · 第 "+nearest.beat+" 拍"+
         (nearest.sub>1?" · 细分 "+nearest.sub:"")+(offset?"（标记"+(offset>0?"晚 ":"早 ")+Math.abs(offset)+" ms）":"（重合）");
       area.append(position);
       if(!raw && $("gridMode").value==="anchors"){
@@ -949,7 +1023,7 @@ function panel() {
           const fit=beatFitFor(n.time);
           if(fit){
             const counts=document.createElement("p");
-            counts.textContent="第 "+fit.bar+" 小节内有 "+fit.count+" 个拍点，当前有 "+fit.expected+" 条主拍线。";
+            counts.textContent="第 "+barNumber(fit.bar)+" 小节内有 "+fit.count+" 个拍点，当前有 "+fit.expected+" 条主拍线。";
             area.append(counts);
           }
           const split=document.createElement("button");
@@ -961,7 +1035,7 @@ function panel() {
             const fit=ScoreGrid.matchBeatRange(scoreEvents,gridRanges[i],edited.beats,duration());
             const summary=document.createElement("p");
             const state=fit.aligned?"已对齐":fit.count===fit.expected?"首拍待对齐":"应有 "+fit.expected+" 个";
-            summary.textContent="第 "+fit.bar+" 小节 · "+fit.count+" 个拍点，"+state;
+            summary.textContent="第 "+barNumber(fit.bar)+" 小节 · "+fit.count+" 个拍点，"+state;
             if(fit.aligned)summary.style.color="var(--green)";
             area.append(summary);
           }
@@ -970,7 +1044,7 @@ function panel() {
     }
   } else {
     const desc=document.createElement("p");
-    desc.textContent=raw?"点击标记查看模型返回的位置和数值。":kind==="tempos"?"双击速度轨输入 BPM。在速度点旁输入倍率（如 3/2、2/3 或 1.5），按回车应用。":kind==="meters"?"双击轨道设置拍号，拖动换拍线可调整生效时间。":"点左侧 + 在播放头添加，或双击轨道空白处。拖动标记可调整位置。";area.append(desc);
+    desc.textContent=raw?"点击标记查看原始位置和数值。":kind==="tempos"?"双击速度轨输入 BPM。在速度点旁输入倍率（如 3/2、2/3 或 1.5），按回车应用。":kind==="meters"?"双击轨道设置拍号，拖动换拍线可调整生效时间。":"点左侧 + 在播放头添加，或双击轨道空白处。拖动标记可调整位置。";area.append(desc);
   }
   if(!raw && track){
     const el=document.createElement("button");el.className="addMark";
@@ -984,7 +1058,7 @@ function panel() {
   if(analysis){
     const locked=$("gridMode").value==="anchors";
     const impact={meters:"换拍号沿用已有主拍和 BPM，只重排小节、重音和拍内细分。换拍点落在两拍之间时，从下一主拍起算。",
-      bars:locked?"双击波形另起小节。点实际网格轨的薄荷绿小节线可合并两侧小节。":"按速度推演时，从首个计时位置按 BPM 数拍。删除小节标记仅影响标记轨的显示和试听。",
+      bars:locked?"双击波形另起小节。单击波形上的绿线，按 Delete 合并两侧小节。":"按速度推演时，从首个计时位置按 BPM 数拍。删除小节标记仅影响标记轨的显示和试听。",
       beats:"当实际小节里显示的主拍线和节拍点数量相等时，每条主拍线依次吸附到对应拍点，包括第一拍。选择「试听实际网格」可听到结果。",
       tempos:"从这个速度点到下一个速度点，主拍和小节重音按新 BPM 与当前拍号重算。"};
     const note=document.createElement("p");note.textContent=impact[kind];area.append(note);
@@ -1000,12 +1074,18 @@ function refresh(){
   }
   if(currentRegions().length || activeTempoPlan.some(n=>n.corrected))$("count-beats").textContent="上校正 · 下输入";
   const r=analysis?.result;
+  const project=!!projectSource();
+  $("rawTab").textContent=project?"工程原始":"模型原始";
+  $("bpmTop").previousElementSibling.textContent=project?"工程速度":"模型速度";
+  document.querySelector(".modelbar h2").textContent=project?"工程网格":"模型返回";
+  document.querySelector("#jsonDialog h2").textContent=project?"工程原始网格":"模型原始响应";
   $("modelName").textContent=r?.detector||"";
   $("bpmTop").textContent=Number.isFinite(r?.bpm)?r.bpm.toFixed(2):"—";
   const mi=$("modelInfo");mi.replaceChildren();
   if(r){
     const s=document.createElement("div");s.className="modelstats";
     for(const [value,label] of [[r.downbeats.length,"小节起点"],[r.beats.length,"节拍点"],[r.tempos.length,"速度点"],[r.meters.length,"拍号记录"],[Number.isFinite(r.confidence)?Math.round(r.confidence*100)+"%":"—","置信度"]]){
+      if(project && label==="置信度")continue;
       const item=document.createElement("span"),v=document.createElement("b");v.textContent=value;item.append(v,label);s.append(item);
     }mi.append(s);
     if(r.warnings?.length){const p=document.createElement("p");p.className="warn";p.textContent=r.warnings.join(" ");mi.append(p);}
@@ -1177,8 +1257,8 @@ function drawScore(c,w,h) {
       line(c,x,0,x,down?h:sub?5:10,active?"#fff":down?barColor:sub?"#5a5348":"#938675",down?2.4:1);
       const next=scoreEvents[i+1];
       const space=next?xpos(next.time,w)-x:w-x;
-      let label=down?"第"+p.bar+"小节":String(p.beat);
-      if(down && space<c.measureText(label).width+9)label=String(p.bar)+".1";
+      let label=down?"第"+barNumber(p.bar)+"小节":String(p.beat);
+      if(down && space<c.measureText(label).width+9)label=String(barNumber(p.bar))+".1";
       if(!sub && (down || space>21) && x>=lastLabel){
         textAt(c,label,x+4,down?13:19,down?barColor:"#c4b8aa");
         lastLabel=x+8+c.measureText(label).width;
@@ -1196,7 +1276,7 @@ function drawScore(c,w,h) {
     const color=selected?"#fff":down?barColor:sub?"#857968":p.accent==="secondary"?"#d2b78b":"#b3a58f";
     const top=down?5:sub?49:p.accent==="secondary"?29:35;
     line(c,x,top,x,h-4,color,selected?3:down?2.4:1);
-    if(down && x-lastBar>48){textAt(c,"第"+p.bar+"小节",x+5,13,barColor);lastBar=x;}
+    if(down && x-lastBar>48){textAt(c,"第"+barNumber(p.bar)+"小节",x+5,13,barColor);lastBar=x;}
     const label=sub?"·"+p.sub:String(p.beat);
     const next=scoreEvents[i+1],dx=next?xpos(next.time,w)-x:w;
     if((down || x-lastLabel>13) && (!sub || dx>12)){
@@ -1291,6 +1371,7 @@ function changeRange(multiplier){
   if(JSON.stringify(regions)===JSON.stringify(currentRegions()))return;
   const before=structuredClone(edited);
   if(regions.length)edited.scaleRegions=regions;else delete edited.scaleRegions;
+  if(edited.displayMerges)edited.displayMerges=edited.displayMerges.filter(c=>c.time<a || c.time>b);
   kind="audio";selectedId=null;preferGridTempo=true;
   remember(before,false,false,false);
   const countNow=count(gridTempos);
@@ -1418,12 +1499,12 @@ function gridTempoReadout(){
     const index=lower(gridTempos,point.time-1e-7),node=gridTempos[index];
     if(index>0 && node?.nextTime!=null && Math.abs(node.time-point.time)<1e-7){
       return ["前段 "+gridTempos[index-1].bpm.toFixed(2)+" BPM","后段 "+node.bpm.toFixed(2)+" BPM",
-        "第 "+node.bar+" 小节 · 第 "+node.beat+" 拍"+(node.barBpm?" · 均速 "+node.barBpm.toFixed(2)+" BPM":"")];
+        "第 "+barNumber(node.bar)+" 小节 · 第 "+node.beat+" 拍"+(node.barBpm?" · 均速 "+node.barBpm.toFixed(2)+" BPM":"")];
     }
   }
   const n=gridTempoAt(audio.currentTime);
   if(!n)return ["— BPM","首拍前",""];
-  return [n.bpm.toFixed(2)+" BPM", "第 "+n.bar+" 小节 · 第 "+n.beat+" 拍",
+  return [n.bpm.toFixed(2)+" BPM", "第 "+barNumber(n.bar)+" 小节 · 第 "+n.beat+" 拍",
     n.nextTime===null?"末拍沿用上一拍":n.barBpm?"小节均速 "+n.barBpm.toFixed(2)+" BPM":""];
 }
 function drawTempoActions(){
@@ -1531,9 +1612,12 @@ function drawWave(c,w,h){
     visible(effectiveBars,w,(p,i,x)=>{
       const active=selected===p || (kind==="bars" && selected && sourceBar(p)===selected);
       const gap=((effectiveBars[i+1]?.time??duration())-p.time)*w/span;
-      mark(x,active?"#abffdf":barColor,active?3.4:gap<14?1.5:2.6);
+      mark(x,active?"#f3fffa":barColor,active?4:gap<14?1.5:2.6);
+      if(active){
+        c.fillStyle=barColor;c.fillRect(x-5,0,10,8);c.fillRect(x-5,h-8,10,8);
+      }
       if(overlayGrid() || x-lastText<41 || gap<41 || scaledAt(p.time))return;
-      const label=String(p.bar),unit=c.measureText(label).width+9;
+      const label=String(barNumber(p.bar)),unit=c.measureText(label).width+9;
       if(x+unit+1>w)return;
       c.fillStyle=active?"#abffdf":barColor;c.fillRect(x,0,unit,16);
       textAt(c,label,x+4,8,"#082b24");lastText=x;
@@ -1573,7 +1657,7 @@ function drawLane(k,range){
         line(c,x,6,x,h-4,active?"#fff":color,active?2.5:1);
         c.fillStyle=active?"#fff":color;c.fillRect(x,6,4,5);
         if(x-last>48 || active){
-          const label=showingScoreBars()?String(n.bar):barLabels.get(n.id).short;
+          const label=showingScoreBars()?String(barNumber(n.bar)):barLabels.get(n.id).short;
           textAt(c,label,x+5,22,active?"#fff":"#cbc3ec");last=x;
         }
       });
@@ -1663,7 +1747,7 @@ function draw(){
   if(rangeInfo){
     let desc="此位置没有实际小节";
     if(range){
-      desc="第 "+range.bar+" 小节 · "+range.count+" 个拍点 / "+range.expected+" 条主拍线。范围从 "+
+      desc="第 "+barNumber(range.bar)+" 小节 · "+range.count+" 个拍点 / "+range.expected+" 条主拍线。范围从 "+
         fmt(range.start,true)+" 到 "+fmt(range.end,true)+" 之前。";
       if(range.firstTime!==null){
         const delay=Math.round((range.firstTime-range.start)*1000);
@@ -1678,7 +1762,12 @@ function draw(){
   $("clock").textContent=fmt(audio.currentTime,true);
   const at=scoreEvents[lower(scoreEvents,audio.currentTime+1e-7)-1];
   const local=activeTempoPlan[lower(activeTempoPlan,audio.currentTime+1e-7)-1];
-  const position=at?"第 "+at.bar+" 小节 · 第 "+at.beat+" 拍"+(at.sub>1?" · 细分 "+at.sub:""):scoreEvents.length?"首个小节前":"—";
+  if(projectSource()){
+    const tempo=original.tempos[lower(original.tempos,audio.currentTime+1e-7)-1];
+    const label=(tempo?.bpm??projectSource().bpm).toFixed(2);
+    if($("bpmTop").textContent!==label)$("bpmTop").textContent=label;
+  }
+  const position=at?"第 "+barNumber(at.bar)+" 小节 · 第 "+at.beat+" 拍"+(at.sub>1?" · 细分 "+at.sub:""):scoreEvents.length?"首个小节前":"—";
   $("scorePosition").textContent=local?.corrected && !showingGridTempo()?position+" · 输入 "+Number(local.bpm.toFixed(4))+" BPM":position;
   const active=at?.meter || (!scoreEvents.length && meterAt(audio.currentTime)),m=active || data().meters[0],s=m?m.numerator+"/"+m.denominator:"—";
   const label=!active && m?"首个拍号":"当前拍号";
@@ -1712,6 +1801,12 @@ function hit(k,t,y,w){
   }
   return [k,null];
 }
+function gridBarAt(t,w){
+  const i=lower(effectiveBars,t),left=effectiveBars[i-1],right=effectiveBars[i];
+  const p=left && (!right || t-left.time<right.time-t)?left:right;
+  return p && p.time>=start && p.time<=start+span && Math.abs(p.time-t)*w/span<=6?p:null;
+}
+const waveBarAt=(t,w)=>waveEnabled("bars")?gridBarAt(t,w):null;
 function pointerTime(e,el){const r=el.getBoundingClientRect();return clamp(start+(e.clientX-r.left)*span/r.width,0,duration());}
 for(const k of Object.keys(info)){
   const el=$("c-"+k);
@@ -1726,31 +1821,41 @@ for(const k of Object.keys(info)){
       const edge=prior && [prior.start,prior.end].find(v=>Math.abs(v-t)*r.width/span<=6);
       const anchor=edge!=null?(edge===prior.start?prior.end:prior.start):selectionTime(t);
       const tag=e.clientY-r.top-waveBand()<=20?scaledAt(t):null;
-      gesture={mode:"selection",el,anchor,x:e.clientX,at:t,prior,tag,moved:false};
+      // Decide on release: a drag starting at a downbeat still selects audio.
+      gesture={mode:"selection",el,anchor,x:e.clientX,at:t,prior,tag,bar:waveBarAt(t,r.width),moved:false};
       return;
     }
     // Use the same beat-edit gesture as the input lane. The flag strip
     // always edits the source point, including in a scaled region.
-    const [target,n]=flagRow?hit("beats",t,18,r.width):k==="audio"?[k,null]:hit(k,t,e.clientY-r.top,r.width);
+    const line=k==="grid" && gridBarAt(t,r.width);
+    const [target,n]=line?["grid",line]:flagRow?hit("beats",t,18,r.width):k==="audio"?[k,null]:hit(k,t,e.clientY-r.top,r.width);
     if(n){
-      const editable=target==="bars" && showingScoreBars()?sourceBar(n):n;
-      const create=!editable && target==="bars" && $("gridMode").value==="anchors";
-      const readOnly=raw || opening || target==="grid" || (target==="tempos" && showingGridTempo()) || (!editable&&!create);
-      select(target,n.id);gesture={mode:readOnly?"raw":"mark",el,k:target,id:editable?.id,create,x:e.clientX,at:t,initial:n.time,moved:false,before:null};
+      const editable=line || (target==="bars" && showingScoreBars())?sourceBar(n):n;
+      const create=!editable && (line || (target==="bars" && $("gridMode").value==="anchors"));
+      const readOnly=raw || opening || (target==="grid" && !line) || (target==="tempos" && showingGridTempo()) || (!editable&&!create);
+      select(target,n.id);
+      gesture={mode:readOnly?"raw":"mark",el,k:line?"bars":target,id:editable?.id,create:!!create,
+        boundary:line?line.bar-1:undefined,x:e.clientX,at:t,initial:n.time,moved:false,before:null};
     }else{
       if(k!=="audio" || flagRow)select(target);
       seek(t);gesture={mode:"scrub",el};
     }
   };
   el.onpointermove=e=>{
+    if(k==="grid" && !gesture){
+      const bar=gridBarAt(pointerTime(e,el),el.getBoundingClientRect().width);
+      el.style.cursor=raw?"pointer":bar?"ew-resize":"crosshair";
+      el.title=raw?"查看原始网格":bar?"第 "+barNumber(bar.bar)+" 小节 · 拖动调整小节线"+(canMergeLine(bar)?" · Delete 合并":""):"双击添加小节线";
+    }
     if(k==="audio" && !gesture){
       const r=el.getBoundingClientRect(),t=pointerTime(e,el);
       const onFlags=e.clientY-r.top<waveBand();
       const point=onFlags && hit("beats",t,18,r.width)[1];
       const edge=audioSelection && [audioSelection.start,audioSelection.end].some(v=>Math.abs(v-t)*r.width/span<=6);
-      el.style.cursor=onFlags?(point?(raw?"pointer":"ew-resize"):"crosshair"):raw?"pointer":edge?"ew-resize":"text";
+      const bar=!onFlags && !raw && waveBarAt(t,r.width);
+      el.style.cursor=onFlags?(point?(raw?"pointer":"ew-resize"):"crosshair"):edge?"ew-resize":raw||bar?"pointer":"text";
       const title=onFlags?(point?"节拍 "+(data().beats.indexOf(point)+1)+" · "+fmt(point.time,true)+" · "+beatStatus(point)+(raw?"":" · 拖动调整")
-        :raw?"模型节拍":"双击空白处添加拍点"):raw?"点击波形定位":"单击定位，双击添加小节线，拖选调整倍率";
+        :raw?"原始节拍":"双击空白处添加拍点"):raw?"点击波形定位":bar?"第 "+barNumber(bar.bar)+" 小节 · 单击选中"+(canMergeLine(bar)?" · Delete 合并":""):"单击定位，双击添加小节线，拖选调整倍率";
       if(el.title!==title)el.title=title;
     }
     if(!gesture || gesture.el!==el)return;
@@ -1774,13 +1879,20 @@ for(const k of Object.keys(info)){
       if(gesture.k==="bars"){
         // Latch once, before any sorting. Crossing another beat must not pick it up.
         const beat=linkedBeatFor({id:gesture.id,time:gesture.initial});
-        gesture.barGrid={score:scoreEvents,ranges:gridRanges,initial:gesture.initial,beat};
+        gesture.barGrid={score:scoreEvents,ranges:gridRanges,initial:gesture.initial,beat,boundary:gesture.boundary};
       }
     }
     const n=edited[gesture.k].find(x=>x.id===gesture.id);
     const linked=gesture.barGrid?.beat;
     const targetTime=snapTime(gesture.initial+t-gesture.at,gesture.k,n.id,!!linked);
     gesture.moved=true;
+    if(gesture.boundary!=null){
+      const {score,ranges,boundary}=gesture.barGrid;
+      const left=boundary?score[ranges[boundary-1].left].time:-Infinity;
+      const right=score[ranges[boundary].right]?.time??duration();
+      gesture.outside=targetTime<=left+.0005 || targetTime>=right-.0005;
+      if(gesture.outside)return;
+    }
     gesture.blocked=linked && markerAt("beats",targetTime,linked.id);
     if(gesture.blocked)return;
     n.time=targetTime;
@@ -1806,20 +1918,29 @@ for(const k of Object.keys(info)){
     if(g.mode==="selection"){
       if(cancel){audioSelection=g.prior;redraw();return;}
       if(g.moved && audioSelection){selectAudio(audioSelection.start,audioSelection.end);return;}
+      if(!g.moved && g.bar){
+        audioSelection=null;select("grid",g.bar.id);seek(g.bar.time);
+        if(!canMergeLine(g.bar))notify("起始小节线没有前一小节可合并");
+        return;
+      }
       if(g.tag){selectAudio(g.tag.start,g.tag.end);return;}
-      clearAudioSelection();seek(g.at);return;
+      clearAudioSelection();if(kind==="grid" && selectedId)select("grid");seek(g.at);return;
     }
     if(g.moved){
       const n=edited[g.k].find(x=>x.id===g.id),overlap=markerAt(g.k,n.time,n.id);
-      if(cancel||overlap||g.blocked){
+      if(cancel||overlap||g.blocked||g.outside){
         edited=g.before;invalidateGrid();refresh();
-        if(g.blocked)notify("目标位置已有节拍点，小节和拍点未移动");
+        if(g.outside)notify("请在相邻小节线之间拖动");
+        else if(g.blocked)notify("目标位置已有节拍点，小节和拍点未移动");
         else if(overlap)notify("该位置已有同类标记");
       }
       else{
         if(g.k==="bars"){
           remember(g.before,false,false,!g.placed);
-          if(showingScoreBars())select("bars",effectiveBars.find(p=>p.barMarkerId===n.id || Math.abs(p.time-n.time)<1e-6)?.id??null);
+          if(g.boundary!=null || showingScoreBars()){
+            const moved=effectiveBars.find(p=>p.barMarkerId===n.id || Math.abs(p.time-n.time)<1e-6);
+            select(g.boundary!=null?"grid":"bars",moved?.id??null);
+          }
         }else rememberPoint(g.before,g.k,[g.initial,n.time],g.fitReference??g.beatGrid);
       }
     }else if(!cancel && (g.mode==="raw"||g.mode==="mark"))seek(g.initial);
@@ -1831,12 +1952,16 @@ for(const k of Object.keys(info)){
       const r=el.getBoundingClientRect(),t=pointerTime(e,el);
       if(e.clientY-r.top<waveBand()){
         if(!hit("beats",t,18,r.width)[1])addAt("beats",t);
-      }else{
+      }else if(!waveBarAt(t,r.width)){
         addAt("bars",t);
       }
       return;
     }
-    if(k==="grid"){addAt("beats",pointerTime(e,el));return;}
+    if(k==="grid"){
+      const t=pointerTime(e,el);
+      if(!gridBarAt(t,el.getBoundingClientRect().width))addAt("bars",t,true);
+      return;
+    }
     const r=el.getBoundingClientRect(),t=pointerTime(e,el),[target,n]=hit(k,t,e.clientY-r.top,r.width);
     if(k==="meters")openMeterEditor(t,n,e.clientX,e.clientY);
     else if(k==="tempos")openTempoEditor(t,n,e.clientX,e.clientY);
