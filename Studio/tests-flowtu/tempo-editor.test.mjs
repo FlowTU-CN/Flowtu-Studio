@@ -26,6 +26,11 @@ async function editorPage(t){
 
 test('Clip grid starts on the current project, edits waveform boundaries offline and switches only on successful detection',browserTest,async t=>{
     const {page,errors,origin}=await editorPage(t)
+    await page.addInitScript(()=>{
+        // Reopen a workspace that used to hide the actual bar lines.
+        if(!localStorage.getItem('tempo-lab:wave-layout'))
+            localStorage.setItem('tempo-lab:wave-layout',JSON.stringify({bars:false,gridStyle:'dashed'}))
+    })
     const open=async()=>{
         await page.goto(origin+'index.html')
         await page.evaluate(()=>{
@@ -49,11 +54,28 @@ test('Clip grid starts on the current project, edits waveform boundaries offline
     }
     const read=()=>page.evaluate(()=>({snapshot:window.editor.snapshot(),ready:window.ready,calls:window.calls}))
     const wave=page.locator('#c-audio')
+    const checkBarLines=async(visible=true)=>{
+        const lines=await wave.evaluate(async canvas=>{
+            await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+            const ctx=canvas.getContext('2d')
+            return [1.25,4.25].map(t=>{
+                const x=Math.floor(canvas.width*t/7.25)
+                const pixels=ctx.getImageData(x,Math.floor(canvas.height*.35),1,Math.floor(canvas.height*.45)).data
+                for(let i=0;i<pixels.length;i+=4){
+                    if(pixels[i]>100 || pixels[i+1]<220 || pixels[i+2]<150)return false
+                }
+                return true
+            })
+        })
+        assert.deepEqual(lines,[visible,visible],'the waveform downbeat switch controls both solid green lines')
+    }
     const click=async time=>{
         const b=await wave.boundingBox()
         await wave.click({position:{x:b.width*time/7.25,y:b.height*.6}})
     }
     await open()
+    assert.equal(await page.locator('#gridStyle').inputValue(),'dashed')
+    await checkBarLines()
     assert.deepEqual(await read(),{snapshot:null,ready:true,calls:0})
     const forWarp=()=>page.evaluate(()=>window.editor.snapshot({warp:true}))
     const initialWarp=await forWarp()
@@ -115,21 +137,31 @@ test('Clip grid starts on the current project, edits waveform boundaries offline
     await page.keyboard.press('Delete')
     assert.equal((await read()).snapshot,null)
     await page.locator('#gridPlacement').selectOption('below')
-    await page.locator('#showWaveBars').click()
+    await checkBarLines()
+    const barToggle=page.getByRole('button',{name:'小节头标线'})
+    assert.equal(await barToggle.getAttribute('aria-pressed'),'true')
+    await barToggle.click()
+    await checkBarLines(false)
     await gridGesture(4.25,4.55,wave,'text')
     assert.equal(await selection.isVisible(),true,'hidden lines must not intercept waveform selections')
     assert.deepEqual(await inputs(),before)
     await page.keyboard.press('Escape')
+    await barToggle.click()
+    await checkBarLines()
+    await gridGesture(4.25,4.55,wave)
+    assert.deepEqual((await read()).snapshot,dragged)
+    await undo()
     await gridGesture(4.25,4.05)
     assert.ok(Math.abs((await read()).snapshot.downbeats[1]-4.05)<.012)
     await undo()
-    await page.locator('#showWaveBars').click()
+    await page.locator('#gridStyle').selectOption('solid')
     await page.locator('#gridPlacement').selectOption('overlay')
     await page.locator('#rawTab').click()
     await gridGesture(3)
     assert.deepEqual(await inputs(),before)
     await page.locator('#editedTab').click()
     await page.locator('#audioOnly').click()
+    await checkBarLines()
     await click(4.25)
     assert.match(await page.locator('#markerPanel').innerText(),/删除小节线 · 合并第 8、9 小节/)
     await page.keyboard.press('Delete')
