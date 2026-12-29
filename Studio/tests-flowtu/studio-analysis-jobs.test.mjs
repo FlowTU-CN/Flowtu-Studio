@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
-import {analyzeWave,analysisStatus} from '../src/flowtu/analysis/analysis-jobs.ts'
+import {analyzeWave,analysisStatus,prepareScore} from '../src/flowtu/analysis/analysis-jobs.ts'
 import {requestAnalysis} from '../src/flowtu/analysis/analysis-trace.js'
 
 const root='/api/e/me/studio/',jobs='audio-analyses',uploads='analysis-audios'
@@ -34,7 +34,7 @@ function setup(t){
         assert.equal(init.redirect,'error')
         const path=url.slice(root.length),req={path,...init}
         calls.push(req)
-        if(path==='analysis-capabilities')return ok({kinds:run.kinds,upload:{maxBytes:1024},limits:{pollIntervalMs:1000,maxRunSeconds:2100}})
+        if(path==='analysis-capabilities')return ok({kinds:run.kinds,upload:{maxBytes:1024,maxDurationSeconds:900},limits:{pollIntervalMs:1000,maxRunSeconds:2100}})
         if(path===uploads){
             assert.equal(init.method,'POST')
             assert.equal(init.headers.get('Content-Type'),'audio/wav')
@@ -47,6 +47,10 @@ function setup(t){
             assert.equal(body.audioKey,audioKey)
             latest=body.kind
             return run.submit(body)
+        }
+        if(path===jobs+'/'+analysisKey+'/score.pdf'){
+            assert.equal(init.headers.get('Accept'),'application/pdf')
+            return run.pdf()
         }
         assert.equal(path,jobs+'/'+analysisKey)
         if(init.method==='DELETE')return ok({status:'cancelled'})
@@ -152,4 +156,69 @@ test('simultaneous identical analyses have one submit, timeouts preserve the pen
     assert.equal(r.requests(jobs).length,1)
     assert.equal(r.requests(uploads).length,1)
     assert.ok(!r.calls.some(c=>c.method==='DELETE'))
+})
+
+const scoreFile=jobs+'/'+analysisKey+'/score.pdf'
+function scoreSetup(t){
+    const r=setup(t)
+    r.kinds.push({kind:'score_pdf',mode:'direct',enabled:true,creditCost:0,maxDurationSeconds:3600})
+    r.get=kind=>ok({kind,analysisKey,status:'succeeded',result:{contentType:'application/pdf',sizeBytes:8,downloadPath:root+scoreFile}})
+    r.pdf=()=>new Response('%PDF-1.7',{headers:{'Content-Type':'application/pdf'}})
+    return r
+}
+test('sheet music uses one authenticated WAV job and can retry only the file download',async t=>{
+    const r=scoreSetup(t)
+    const prepare=await prepareScore(5,new AbortController().signal)
+    assert.deepEqual(r.calls.map(c=>c.path),['analysis-capabilities'])
+    const download=await prepare(wave)
+    const input=JSON.parse(r.requests(jobs)[0].body)
+    assert.equal(input.kind,'score_pdf')
+    assert.match(input.clientRequestId,/^[\w-]{8,64}$/)
+    assert.equal(input.audioKey,audioKey)
+    assert.ok(!('songId' in input))
+    const pdf=r.pdf
+    r.pdf=()=>new Response('<html/>')
+    await assert.rejects(download(),/下载失败/)
+    r.pdf=()=>new Response('%PDF-1',{headers:{'Content-Type':'application/pdf'}})
+    await assert.rejects(download(),/不完整/)
+    r.pdf=pdf
+    assert.equal(await (await download()).text(),'%PDF-1.7')
+    assert.equal(r.requests(scoreFile).length,3)
+    assert.equal(r.requests(uploads).length,1)
+    assert.equal(r.requests(jobs).length,1)
+    r.switch()
+    await assert.rejects(download(),{status:401})
+    assert.equal(r.requests(scoreFile).length,3)
+})
+test('sheet music checks availability and WAV limits before any upload',async t=>{
+    const r=setup(t)
+    const open=(duration=5)=>prepareScore(duration,new AbortController().signal)
+    await assert.rejects(open(),/尚未开通/)
+    const cap={kind:'score_pdf',mode:'direct',enabled:false,creditCost:0,maxDurationSeconds:3600}
+    r.kinds.push(cap)
+    await assert.rejects(open(),/暂不可用/)
+    cap.enabled=true
+    await assert.rejects(open(901),/900 秒/)
+    cap.creditCost=1
+    await assert.rejects(open(),/计费/)
+    assert(!r.calls.some(c=>c.method==='POST'))
+})
+test('score jobs expose terminal errors and reject unrelated or external download paths',async t=>{
+    const r=scoreSetup(t)
+    const submit=await prepareScore(5,new AbortController().signal)
+    r.get=kind=>ok({kind,analysisKey,status:'failed',message:'制谱失败',errorCode:'score_failed'})
+    await assert.rejects(submit(wave),/制谱失败（score_failed）/)
+    for(const downloadPath of ['https://other.invalid/file.pdf',root+scoreFile.replace(analysisKey,'aa-1111111111111111')]){
+        r.get=kind=>ok({kind,analysisKey,status:'succeeded',result:{downloadPath}})
+        await assert.rejects(submit(wave),/不匹配/)
+    }
+    assert.equal(r.requests(scoreFile).length,0)
+})
+test('cancelling an accepted score task discards late results and cancels only that job',async t=>{
+    const r=scoreSetup(t),c=new AbortController()
+    const submit=await prepareScore(5,c.signal)
+    r.get=kind=>{c.abort();return ok({kind,analysisKey,status:'running'})}
+    await assert.rejects(submit(wave),{name:'AbortError'})
+    assert.deepEqual(r.calls.filter(q=>q.method==='DELETE').map(q=>q.path),[jobs+'/'+analysisKey])
+    assert.equal(r.requests(scoreFile).length,0)
 })

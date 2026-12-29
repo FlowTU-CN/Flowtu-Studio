@@ -1004,6 +1004,13 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         options.action?.(clip.region instanceof AudioRegionBoxAdapter?'inspector':'edit-notes')
     }
     const soundChoice=(row:Row):Choice=>[tr('Choose instrument sound'),()=>chooseTrackSound(service,row.unit)]
+    function scoreChoice(row:Row,clip?:Clip,range=false):Choice{
+        // Bind the command to the right-clicked lane, even when another track is selected.
+        const span=range?{start:selection.start,end:selection.end}:
+            clip?{clipId:clip.id,start:clip.start,end:clip.end}:{start:0,end:0}
+        return ['生成五线谱…',row.clips.length?()=>analysis.run('score-pdf',{trackId:row.id,...span}):undefined,
+            range?'选区 PDF':clip?'片段 PDF':'整轨 PDF']
+    }
     const trackMenu = (p:Project,row:Row,x:number,y:number,rename:()=>void) => {
         const i=rows.findIndex(r=>r.id===row.id)
         const analyze=(name:string)=>()=>{
@@ -1031,6 +1038,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             ]:[]),
             ...(row.track.type===TrackType.Audio?[
                 ['分析和声',analyze('analyze-chords') ] as Choice,
+                scoreChoice(row),
                 ['校准速度…',analyze('calibrate-tempo')] as Choice,
                 ['按乐器拆分…',analyze('split-instruments')] as Choice
             ]:[soundChoice(row),['自动匹配音色',analyze('match-instruments')] as Choice]),
@@ -1471,6 +1479,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         const list:Choice[]=audio ? [
             ['节奏校准台…',()=>openClipGrid(row,clip,play),'完整片段',svg('audio')],
             ['分析和声',()=>analysis.run('analyze-chords'),'',svg('chords')],
+            scoreChoice(row,clip,local),
             ['校准速度…',()=>analysis.run('calibrate-tempo')],
             ['按乐器拆分为 MIDI',()=>analysis.run('dettato'),'自动匹配音色',glyph('midi')],
             ['转换为 MIDI',action('clip-midi'),'单旋律',glyph('midi')],
@@ -1513,7 +1522,8 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             const actions:Choice[]=inArea?[...creationActions(false),['取消选区',()=>adjustArea(0),'Esc']]:
                 areaBars.map((n):Choice=>[n+' 小节',()=>adjustArea(n),'从播放头开始'])
             popup.menu(e.clientX,e.clientY,[
-                ...actions,['循环开关',()=>options.action?.('loop')],[],
+                ...actions,...(!inArea&&row?.track.type===TrackType.Audio&&row.clips.length?[scoreChoice(row)]:[]),
+                ['循环开关',()=>options.action?.('loop')],[],
                 ['Add track',options.add],['Generate sample',()=>options.action?.('sample')]
             ])
             return
@@ -1537,7 +1547,8 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         }
         if(clip||inRange){
             list.push(['分析和声',()=>analysis.run('analyze-chords')])
-            if(row.track.type===TrackType.Audio)list.push(['校准速度…',()=>analysis.run('calibrate-tempo')],['按乐器拆分…',()=>analysis.run('split-instruments')],[])
+            if(row.track.type===TrackType.Audio)list.push(scoreChoice(row,clip,!!inRange),
+                ['校准速度…',()=>analysis.run('calibrate-tempo')],['按乐器拆分…',()=>analysis.run('split-instruments')],[])
             else list.push(soundChoice(row),['自动匹配音色',()=>analysis.run('match-instruments')],[])
         }
         if(clip || inRange)list.push(

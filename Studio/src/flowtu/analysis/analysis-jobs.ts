@@ -6,10 +6,10 @@ const kinds={'chord-analysis':'chords','beat-calibration':'tempo',dettato:'midi'
 type Analysis=keyof typeof kinds
 type Trace={step:(name:string,detail?:string,progress?:{completed:number,total:number})=>void}
 type Caps={kinds:{kind:string,mode:string,creditCost:number,enabled:boolean,maxDurationSeconds:number}[],
-    upload:{maxBytes:number},limits:{maxRunSeconds:number,pollIntervalMs:number}}
+    upload:{maxBytes:number,maxDurationSeconds?:number},limits:{maxRunSeconds:number,pollIntervalMs:number}}
 type Asset={audioKey:string,expiresAt:string,sha256:string,durationSeconds:number}
 type Task={analysisKey:string,kind:string,status:string,stage?:string,queuePosition?:number,completed:number,total:number,
-    result?:unknown,message?:string}
+    result?:unknown,message?:string,errorCode?:string}
 type Pending={audioKey:string,clientRequestId:string,analysisKey?:string,created:number}
 const assetKey=/^au-[0-9a-f]{16}$/,jobKey=/^aa-[0-9a-f]{16}$/
 const active=new Set<string>()
@@ -126,7 +126,7 @@ async function poll(session:string|null,key:string,kind:string,caps:Caps,signal:
         }else if(state.status==='running'){
             const {completed,total}=state
             const progress=Number.isInteger(total)&&total>0&&Number.isInteger(completed)&&completed>=0&&completed<=total
-            trace?.step(state.stage==='saving'?'正在保存结果':state.stage||'正在分析',
+            trace?.step(state.stage==='saving'?'正在保存结果':kind==='score_pdf'?'正在生成五线谱':state.stage||'正在分析',
                 progress?completed+' / '+total:undefined,progress?{completed,total}:undefined)
         }else throw Error('未知分析任务状态。')
         await wait(interval,child)
@@ -143,8 +143,56 @@ export async function analyzeWave<T>(name:Analysis,wav:ArrayBuffer|Blob,signal:A
         return response.json()
     }
     const session=local?await beginDevSession(signal):portalSession(),kind=kinds[name]
-    checkLogin(session)
     if(!kind)throw Error('不支持的音频分析类型。')
+    return (await platformTask(session,kind,wav,signal,trace)).result as T
+}
+
+// Only the authenticated Studio service can issue a score. Keep this separate
+// from the optional local analysis host and never pass an ACE token to the browser.
+export async function prepareScore(seconds:number,signal:AbortSignal){
+    const session=portalSession()
+    if(!isPortalOrigin()||!session)throw Error('请从已登录的 FlowTU 工作台生成五线谱。')
+    const caps=await request<Caps>(session,root+'analysis-capabilities',{signal})
+    const capability=available(caps,'score_pdf')
+    if(!capability){
+        const item=caps.kinds.find(k=>k.kind==='score_pdf'&&k.mode==='direct')
+        if(item?.enabled&&item.creditCost!==0)throw Error('五线谱需要计费，当前入口暂不支持付费制谱。未上传音频。')
+        throw Error(item?'五线谱服务暂不可用，请稍后重试。未上传音频。':'当前环境尚未开通五线谱。未上传音频。')
+    }
+    const limit=Math.min(capability.maxDurationSeconds,caps.upload.maxDurationSeconds??capability.maxDurationSeconds)
+    if(!(seconds>0&&seconds<=limit))throw Error('请选取不超过 '+limit+' 秒的音频生成五线谱。')
+    return async (wav:ArrayBuffer,trace?:Trace)=>{
+        const task=await platformTask(session,'score_pdf',wav,signal,trace,caps)
+        const result=task.result as {downloadPath?:string,contentType?:string,sizeBytes?:number}
+        const path=jobs+'/'+task.analysisKey+'/score.pdf'
+        // Only send login credentials to the file belonging to the completed job.
+        if(result.downloadPath!==path||result.contentType&&result.contentType!=='application/pdf')
+            throw Error('制谱结果与当前任务不匹配，已停止下载。')
+        return async ()=>{
+            signal.throwIfAborted()
+            checkLogin(session)
+            const response=await platformFetch(path,{signal:AbortSignal.any([signal,AbortSignal.timeout(60000)]),headers:{Accept:'application/pdf'}})
+            checkLogin(session)
+            if(!response.ok||response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/pdf'){
+                void response.body?.cancel().catch(()=>{})
+                if(response.status===401||response.status===403)throw Error('请重新登录后下载五线谱。')
+                if(response.status===404)throw Error('五线谱不存在或已过期。')
+                throw Error('五线谱下载失败，请重试。')
+            }
+            const pdf=await response.blob()
+            if((result.sizeBytes!==undefined&&pdf.size!==result.sizeBytes)||await pdf.slice(0,5).text()!=='%PDF-')
+                throw Error('五线谱文件不完整，请重新下载。')
+            signal.throwIfAborted()
+            checkLogin(session)
+            return pdf
+        }
+    }
+}
+
+async function platformTask(session:string|null,kind:string,wav:ArrayBuffer|Blob,signal:AbortSignal,trace?:Trace,snapshot?:Caps){
+    signal.throwIfAborted()
+    checkLogin(session)
+    const headers={'Content-Type':'audio/wav'}
     const bytes=wav instanceof Blob?wav.size:wav.byteLength
     const owner=await digest(new TextEncoder().encode(session).buffer)
     const namespace='studio.analysis.'+owner+'.'
@@ -158,8 +206,8 @@ export async function analyzeWave<T>(name:Analysis,wav:ArrayBuffer|Blob,signal:A
     if(pending&&(!assetKey.test(pending.audioKey)||!/^[-a-f0-9]{36}$/.test(pending.clientRequestId)||
         (pending.analysisKey&&!jobKey.test(pending.analysisKey))||!(Date.now()-pending.created<86400000)))pending=undefined
     try{
-        const caps=preflight?.owner===owner&&preflight.until>Date.now()?preflight.caps:
-            await request<Caps>(session,root+'analysis-capabilities',{signal})
+        const caps=snapshot??(preflight?.owner===owner&&preflight.until>Date.now()?preflight.caps:
+            await request<Caps>(session,root+'analysis-capabilities',{signal}))
         preflight=undefined
         const capability=available(caps,kind)
         if(!pending?.analysisKey){
@@ -209,8 +257,11 @@ export async function analyzeWave<T>(name:Analysis,wav:ArrayBuffer|Blob,signal:A
         save(slot)
         signal.throwIfAborted()
         checkLogin(session)
-        if(state.status!=='succeeded'||!state.result)throw Error(state.message||(state.status==='cancelled'?'分析任务已取消。':'未取得有效分析结果。'))
-        return state.result as T
+        if(state.status!=='succeeded'||!state.result){
+            const message=state.message||(state.status==='cancelled'?'分析任务已取消。':'未取得有效分析结果。')
+            throw Error(kind==='score_pdf'&&state.errorCode?message+'（'+state.errorCode+'）':message)
+        }
+        return state
     }catch(e){
         if(signal.aborted&&signal.reason?.name!=='TimeoutError'&&pending?.analysisKey){
             const key=pending.analysisKey

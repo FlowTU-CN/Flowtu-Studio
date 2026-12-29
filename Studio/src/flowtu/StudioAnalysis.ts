@@ -2,6 +2,7 @@ import {analysisEndpoint, hasAnalysisHost} from './studio-transport.mjs'
 import {chooseHarmonyEngine,checkHarmonyAccess,rateLimitMessage,withHarmonyDeadline,type HarmonyEngine} from './harmony-service'
 import {PPQN} from '@opendaw/lib-dsp'
 import {referenceRate,referenceWav} from './analysis/reference-wav'
+import {showScorePanel} from './analysis/score-panel'
 import {harmonyDisplay,showHarmonyReport,type HarmonyReport} from './analysis/harmony-display'
 import {AudioRegionBoxAdapter,MetaData,TrackType} from '@opendaw/studio-adapters'
 import type {Project} from '@opendaw/studio-core'
@@ -20,6 +21,7 @@ import type {BeginGeneration} from './GenerationPulse'
 import {labels,mountTempoCalibration,requestAnalysis} from './analysis/runtime.js'
 
 const actions=new Map([
+    ['score-pdf','生成五线谱'],
     ['edit-tempo-grid','音频节奏校准'],
     ['analyze-chords','分析和声'],['analyze-all-chords','分析全曲和声'],['calibrate-tempo','校准速度'],
     ['split-instruments','按乐器拆分'],['dettato','音频转多乐器 MIDI'],['match-instruments','自动匹配音色']
@@ -54,7 +56,7 @@ function selectedRows(p:Project,selection:SimpleSelection){
         .map(r=>({...r,clips:r.clips.filter(c=>(clipId?c.id===clipId:!c.region.mute)&&
             (!selected||c.end>selection.start&&c.start<selection.end))})).filter(r=>r.clips.length)
 }
-function source(p:Project,selection:SimpleSelection,oneTrack:boolean):Source{
+function source(p:Project,selection:SimpleSelection,oneTrack:boolean,maxSeconds=600):Source{
     const {clipId}=selection
     const selected=selection.end>selection.start
     let rows=selectedRows(p,selection)
@@ -68,7 +70,7 @@ function source(p:Project,selection:SimpleSelection,oneTrack:boolean):Source{
     const start=selected?Math.round(p.tempoMap.secondsToPPQN(selection.start)):Math.round(Math.min(...clips.map(c=>c.region.position)))
     const end=selected?Math.round(p.tempoMap.secondsToPPQN(selection.end)):Math.round(Math.max(...clips.map(c=>c.region.complete)))
     const area={trackId:rows.length===1?rows[0].id:undefined,clipId,start:p.tempoMap.ppqnToSeconds(start),end:p.tempoMap.ppqnToSeconds(end)}
-    if(!Number.isFinite(area.end-area.start)||start<0||end<=start||oneTrack&&area.end-area.start>600)
+    if(!Number.isFinite(area.end-area.start)||start<0||end<=start||oneTrack&&area.end-area.start>maxSeconds)
         throw Error('请选择一段不超过 10 分钟的音乐。')
     return {area,start,end,rows}
 }
@@ -294,6 +296,22 @@ export function createStudioAnalysis(service:StudioService,options:Options){
             })
         }
         const start=async()=>{
+            if(action==='score-pdf'){
+                if(!sel.trackId||sel.placement)throw Error('请在音频轨上选择制谱范围。')
+                // Score duration is limited by the current upload and model capabilities.
+                const input=source(p,sel,true,Infinity)
+                const scope=sel.clipId?'音频片段':sel.end>sel.start?'选中区域':'整条音轨'
+                await showScorePanel({
+                    name:input.rows[0].label,scope,area:input.area,panel,choices,stage,trace,signal,choice,close,
+                    render:async()=>{
+                        check()
+                        const wav=await renderReference(p,input,signal,trace)
+                        check()
+                        return wav
+                    }
+                })
+                return
+            }
             if(action==='match-instruments'){
                 const rows=liteTracks(p).filter(r=>r.track.type===TrackType.Notes)
                 const row=rows.find(r=>r.id===sel.trackId||r.clips.some(c=>c.id===sel.clipId))??(!sel.trackId&&!sel.clipId&&rows.length===1?rows[0]:undefined)
