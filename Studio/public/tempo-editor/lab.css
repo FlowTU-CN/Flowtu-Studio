@@ -80,7 +80,8 @@
 #waveTools [role=group] button[aria-pressed=false]{color:#a0a6a4;background:transparent}
 #waveTools i{width:10px;display:inline-block}
 #showWaveBeats i{background:#ffa52c;height:10px;clip-path:polygon(0 0,100% 0,100% 65%,50% 100%,0 65%)}
-#showWaveBars i{border-top:2px solid var(--grid-line)}
+#showWaveBars i{height:12px;background:linear-gradient(var(--grid-line),var(--grid-line)) center/3px 100% no-repeat}
+#showWaveBars[aria-pressed=true]{color:var(--grid-line);border-color:#38826e;background:#193831}
 #showWaveUnused i{border-top:2px dashed #c6baff}
 #waveTools #dropAudio{width:auto;padding:3px 7px;min-height:25px;border:0;margin-left:auto;border-radius:4px}
 #waveTools #dropAudio strong{font-size:11px}

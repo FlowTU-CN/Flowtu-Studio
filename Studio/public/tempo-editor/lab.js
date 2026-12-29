@@ -36,7 +36,8 @@ for (const [key, [name]] of Object.entries(info)) {
   if(key==="audio")$("selectionTools").before(row);else $("tracks").appendChild(row);
 }
 $("label-audio").append($("audioMix"));
-const waveOptions={beats:$("showWaveBeats"),bars:$("showWaveBars"),unused:$("showWaveUnused")};
+// Start with visible downbeats even for layouts saved with the old bars:false.
+const waveOptions={beats:$("showWaveBeats"),barHeads:$("showWaveBars"),unused:$("showWaveUnused")};
 const waveEnabled=k=>waveOptions[k].getAttribute("aria-pressed")==="true";
 const waveBand=()=>waveEnabled("beats")?22:0;
 const overlayGrid=()=>!$("row-grid").hidden && $("gridPlacement").value==="overlay";
@@ -1586,30 +1587,30 @@ function drawWave(c,w,h){
     });
     c.restore();
   }
-  if(waveEnabled("bars")){
-    let lastText=-Infinity;
-    visible(effectiveBars,w,(p,i,x)=>{
-      const active=selected===p || (kind==="bars" && selected && sourceBar(p)===selected);
-      const gap=((effectiveBars[i+1]?.time??duration())-p.time)*w/span;
-      mark(x,active?"#f3fffa":barColor,active?4:gap<14?1.5:2.6);
-      if(active){
-        c.fillStyle=barColor;c.fillRect(x-5,0,10,8);c.fillRect(x-5,h-8,10,8);
-      }
-      if(overlayGrid() || x-lastText<41 || gap<41 || scaledAt(p.time))return;
-      const label=String(barNumber(p.bar)),unit=c.measureText(label).width+9;
-      if(x+unit+1>w)return;
-      c.fillStyle=active?"#abffdf":barColor;c.fillRect(x,0,unit,16);
-      textAt(c,label,x+4,8,"#082b24");lastText=x;
-    });
-  }
   if(selected && !["bars","audio"].includes(kind) && !(kind==="grid" && selected.accent==="down") &&
     (kind!=="beats" || waveEnabled("beats"))){
     const x=xpos(selected.time,w);
-    if(x>=0 && x<=w && !(kind==="beats" && alignedBeats.get(selected.time)?.accent==="down" && waveEnabled("bars"))){
+    if(x>=0 && x<=w && !(kind==="beats" && alignedBeats.get(selected.time)?.accent==="down" && waveEnabled("barHeads"))){
       const ink=kind==="beats"?(alignedBeats.has(selected.time)?"#ffb140":"#d3d9de"):info[kind][1];
       mark(x,ink,1.5);
     }
   }
+  // Paint the applied downbeats last, above selections and optional guides.
+  c.setLineDash([]);
+  let lastText=-Infinity;
+  if(waveEnabled("barHeads"))visible(effectiveBars,w,(p,i,x)=>{
+    const active=selected===p || (kind==="bars" && selected && sourceBar(p)===selected);
+    const gap=((effectiveBars[i+1]?.time??duration())-p.time)*w/span;
+    mark(x,barColor,active?4:gap<14?1.5:2.6);
+    if(active){
+      c.fillStyle="#f3fffa";c.fillRect(x-5,0,10,8);c.fillRect(x-5,h-8,10,8);
+    }
+    if(overlayGrid() || x-lastText<41 || gap<41 || scaledAt(p.time))return;
+    const label=String(barNumber(p.bar)),unit=c.measureText(label).width+9;
+    if(x+unit+1>w)return;
+    c.fillStyle=active?"#abffdf":barColor;c.fillRect(x,0,unit,16);
+    textAt(c,label,x+4,8,"#082b24");lastText=x;
+  });
   c.restore();
 }
 function drawLane(k,range){
@@ -1796,7 +1797,7 @@ function gridBarAt(t,w,onWave=false){
   const radius=onWave && left && right?Math.min(6,(right.time-left.time)*w/span/4):6;
   return p && p.time>=start && p.time<=start+span && Math.abs(p.time-t)*w/span<=radius?p:null;
 }
-const waveBarAt=(t,w)=>waveEnabled("bars")?gridBarAt(t,w,true):null;
+const waveBarAt=(t,w)=>waveEnabled("barHeads")?gridBarAt(t,w,true):null;
 const barDragTitle=bar=>"第 "+barNumber(bar.bar)+" 小节 · 拖动调整小节线"+(canMergeLine(bar)?" · Delete 合并":"");
 function pointerTime(e,el){const r=el.getBoundingClientRect();return clamp(start+(e.clientX-r.left)*span/r.width,0,duration());}
 for(const k of Object.keys(info)){

@@ -66,13 +66,13 @@
                 <option value="overlay">网格叠在波形上</option>
                 <option value="below">网格独立在下</option>
               </select>
-              <select id="gridStyle" aria-label="网格线样式" title="切换实际网格轨、波形拍线和各轨时间辅助线的线型。波形上的实际小节始终用薄荷绿实线。">
-                <option value="solid">实线网格</option>
-                <option value="dashed">虚线网格</option>
+              <select id="gridStyle" aria-label="辅助线样式" title="调整辅助线样式，不影响绿色小节头标线。">
+                <option value="solid">辅助线 · 实线</option>
+                <option value="dashed">辅助线 · 虚线</option>
               </select>
               <div role="group" aria-label="波形标记显示">
                 <button type="button" id="showWaveBeats" aria-pressed="true" title="橙色标签已对齐主拍，灰白三角为未对齐的拍点。两种都可以拖动。"><i></i>节拍标签</button>
-                <button type="button" id="showWaveBars" aria-pressed="true" title="实线标出实际网格每个小节的第一拍"><i></i>实际小节</button>
+                <button type="button" id="showWaveBars" aria-pressed="true" title="显示或隐藏波形上每小节第一拍的绿色实线。显示时可拖动或选中删除。"><i></i>小节头标线</button>
                 <button type="button" id="showWaveUnused" aria-pressed="false" title="虚线标出未成为实际小节线的标记"><i></i>未采用</button>
               </div>
               <span id="dragHint">双击波形添加小节线 · 拖选调整倍率</span>
