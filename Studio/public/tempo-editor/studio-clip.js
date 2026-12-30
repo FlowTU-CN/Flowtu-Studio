@@ -1,5 +1,36 @@
 "use strict";
 
+// Keep the same source selector and scheduler when switching editor modes.
+function mountClipMetronome(controls) {
+  const mode=$("clickMode");
+  const group=document.createElement("div");
+  group.className="clip-metro";
+  group.innerHTML=`
+    <button type="button" aria-label="节拍器">
+      <svg aria-hidden="true" width="17" height="17" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M10 3h4l6 18H4ZM6 16h12m-7 2 7-13M8 8h2"/></svg>
+    </button>
+    <div class="metro-source">
+      <svg aria-hidden="true" width="13" height="13" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+    </div>`;
+  const toggle=group.querySelector("button");
+  group.querySelector(".metro-source").append(mode);
+  controls.append(group);
+  let lastSource="grid";
+  function sync() {
+    const enabled=mode.value!=="off";
+    if(enabled)lastSource=mode.value;
+    toggle.setAttribute("aria-pressed",String(enabled));
+    toggle.title=enabled?"关闭节拍器 · "+mode.selectedOptions[0].textContent:"开启节拍器";
+    mode.title="节拍器试听来源 · "+mode.selectedOptions[0].textContent;
+  }
+  toggle.onclick=()=>{
+    mode.value=mode.value==="off"?lastSource:"off";
+    mode.dispatchEvent(new Event("change"));
+  };
+  mode.addEventListener("change",sync);
+  sync();
+}
+
 // The same-origin Studio dialog supplies the selected clip and owns project edits.
 // All times passed through this interface are seconds relative to the rendered clip.
 window.connectTempoClip = function connectTempoClip(clip) {
@@ -12,6 +43,27 @@ window.connectTempoClip = function connectTempoClip(clip) {
   $("songMeta").textContent = "选中的音频片段";
   $("durationTop").textContent = fmt(duration());
   $("barView").value = "anchors";
+  const choices=$("trackChoices");
+  const setDetailed=enabled=>{
+    if(!clip.seek || disposed || gesture || busy)return false;
+    closeMeterEditor();
+    if(!enabled && raw)setRaw(false);
+    const inspector=document.querySelector(".inspector");
+    if(inspector.matches(":popover-open"))inspector.hidePopover();
+    compactView=!enabled;
+    document.documentElement.classList.toggle("compact",compactView);
+    const grid=trackChoices.get("grid");
+    grid.row.hidden=!enabled;
+    if(enabled)choices.append(grid.button);
+    else $("waveTools").append(grid.button);
+    for(const key of ["audio","grid"]){
+      $("c-"+key).style.cursor="";
+      $("c-"+key).title=compactView?"点击或拖动定位":"";
+    }
+    updateTrackVisibility();
+    redraw();
+    return true;
+  };
   if (clip.seek) {
     document.documentElement.classList.add("docked");
     const find=selector=>document.querySelector(selector);
@@ -19,7 +71,47 @@ window.connectTempoClip = function connectTempoClip(clip) {
     inspector.prepend(find(".songhead"));
     inspector.append(find(".gridtools"),find(".modelbox"));
     transport.insertBefore($("trackMenu"),find(".options"));
+    // Reuse the lane buttons and their visibility state in Studio's top tool row.
+    clip.trackTools?.append(choices);
+    $("waveTools").prepend(find("#waveTools [role=group]"));
     find(".overviewrow").append(find(".viewtools"));
+    const reserved=document.createElement("aside");
+    reserved.className="agent-space";
+    reserved.setAttribute("aria-hidden","true");
+    find(".workspace").append(reserved);
+    inspector.popover="auto";
+    inspector.id="clipInspector";
+    const parameters=document.createElement("button");
+    parameters.textContent="编辑参数";
+    parameters.popoverTargetElement=inspector;
+    parameters.id="clipParameters";
+    const history=find(".history");
+    for(const btn of history.querySelectorAll("button"))btn.setAttribute("aria-label",btn.textContent.trim());
+    transport.append(history,parameters);
+    onDetectionHistory=back=>clip.historyStatus?.(back?"已撤销节奏检测，恢复检测前的网格":"已重做节奏检测");
+    info.grid[0]="工程网格";
+    $("label-grid").querySelector("strong").textContent="工程网格";
+    $("c-grid").setAttribute("aria-label","工程网格");
+    const grid=trackChoices.get("grid");
+    grid.button.lastChild.textContent="工程网格";
+    $("gridPlacement").title="工程网格位置";
+    $("gridPlacement").setAttribute("aria-label","工程网格位置");
+    $("clickMode").options[0].textContent="试听工程网格";
+    $("clock").insertAdjacentHTML("beforebegin",'<span id="clipPosition" title="小节 · 拍"></span>');
+    $("clock").insertAdjacentHTML("afterend",'<span class="clip-timing" title="播放头处的网格速度和拍号"><span id="clipBpm"></span><span id="clipMeter"></span></span>');
+    mountClipMetronome(find(".controls"));
+    $("gridPlacement").options[0].textContent="工程网格叠在波形上";
+    $("gridPlacement").options[1].textContent="工程网格独立在下";
+    for(const [key,button] of Object.entries(waveOptions)){
+      button.title={beats:"显示或隐藏节拍标签",barHeads:"显示或隐藏小节起始线",unused:"显示或隐藏未采用的小节记号"}[key];
+    }
+    const channels=document.createElement("div");
+    channels.className="channel-labels";
+    for(const name of track.channels?.length===2?["L","R"]:["M"]){
+      const label=document.createElement("span");label.textContent=name;channels.append(label);
+    }
+    $("label-audio").append(channels);
+    setDetailed(false);
   }
   for (const selector of [".topbar", "#otherEdit", "#dropAudio"]) {
     document.querySelector(selector).style.display = "none";
@@ -178,7 +270,11 @@ window.connectTempoClip = function connectTempoClip(clip) {
     try {
       const {result, key, meter} = await clip.detect();
       if (disposed) return;
-      install({key, result});
+      // Explicit detection starts from the response, even when the content
+      // hash matches a cached draft. The previous draft stays in local undo.
+      const history=undoStack.slice(-59);
+      history.push({source:analysis,state:edited});
+      install({key, result},{fresh:true});
       $("saved").textContent="识别结果的编辑保存在此浏览器";
       if (!result.meters.length && !edited.meters.length) {
         edited.meters=[{id:"project-meter",time:result.downbeats[0] ?? result.beats[0],numerator:meter[0],denominator:meter[1],beatQuarters:1}];
@@ -186,7 +282,8 @@ window.connectTempoClip = function connectTempoClip(clip) {
         invalidateGrid();
         refresh();
       }
-      loadMarks();
+      undoStack=history;
+      resetClicks();
       status((clip.platform?"FlowTU · ":"")+(result.detector || "检测完成")+(result.meters.length?"":" · 暂用工程拍号"));
     } catch (error) {
       if (!disposed) status(error.message+(projectSource()?"（保留工程网格）":"（保留上次结果）"), true);
@@ -196,6 +293,15 @@ window.connectTempoClip = function connectTempoClip(clip) {
     }
   };
   return {
+    setDetailed,
+    async detect(){
+      const previous=JSON.stringify(scoreEvents.map(n=>[n.time,n.bar,n.beat]));
+      await $("detect").onclick();
+      if(disposed)return "";
+      if($("state").classList.contains("error"))return $("state").textContent;
+      const same=previous===JSON.stringify(scoreEvents.map(n=>[n.time,n.bar,n.beat]));
+      return "检测完成 · "+Number(analysis.result.bpm.toFixed(2))+" BPM · "+(same?"网格无变化":"未应用");
+    },
     dispose() { disposed = true; clip.rhythm?.close(); audio.pause(); resetClicks(); },
     position:()=>audio.currentTime,
     follow(time,playing){

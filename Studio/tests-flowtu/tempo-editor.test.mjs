@@ -220,7 +220,158 @@ test('Clip grid starts on the current project, edits waveform boundaries offline
     assert.deepEqual(errors,[])
 })
 
-test('Warp commits the current grid on one click and the follow button ignores the Warp target',browserTest,async t=>{
+test('Docked audio starts read-only and keeps the draft across detail and preview',browserTest,async t=>{
+    const {page,errors,origin}=await editorPage(t)
+    const {outputFiles}=await require('esbuild').build({
+        entryPoints:[fileURLToPath(new URL('../src/flowtu/analysis/tempo-grid-editor.js',import.meta.url))],
+        define:{'import.meta.env.BASE_URL':'"/"'},write:false,format:'esm'
+    })
+    await page.route(origin+'panel',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><style>body{margin:0}</style><div class="fs-main" style="height:880px"><div class="ft-tempo-dialog ft-grid-dialog"><main class="ft-clip-grid"></main></div></div>'}))
+    await page.route(origin+'panel.js',route=>route.fulfill({contentType:'text/javascript',body:outputFiles[0].text}))
+    await page.goto(origin+'panel')
+    await page.addStyleTag({path:fileURLToPath(new URL('../src/flowtu/analysis/tempo-calibration.css',import.meta.url))})
+    await page.evaluate(async()=>{
+        const {openTempoGrid}=await import('/panel.js')
+        const beats=Array.from({length:32},(_,i)=>i/2)
+        const grid={bpm:120,beats,downbeats:beats.filter((_,i)=>!(i%4)),firstBeat:1,firstBar:1,
+            leadTicks:0,nextBeatTime:16,tempos:[{time:0,bpm:120}],
+            meters:[{time:0,numerator:4,denominator:4,beatQuarters:1,groups:[1,1,1,1]}]}
+        window.commits=[]
+        window.seeks=[]
+        const frames=[0,1].map(c=>Float32Array.from({length:128000},(_,i)=>
+            (Math.random()-.5)*(.9+.45*Math.sin(i/1170+c)+.3*Math.sin(i/275))))
+        await openTempoGrid({
+            panel:document.querySelector('main'),projectGrid:grid,lastBpm:120,regionId:'clip',name:'clip',offset:0,
+            audio:{sampleRate:8000,numberOfFrames:128000,frames},wav:new ArrayBuffer(32),
+            signal:new AbortController().signal,check(){},lock(){},seek:t=>window.seeks.push(t),
+            detect:async()=>({...grid,bpm:114,beats:beats.map(t=>t===2?2.1:t),downbeats:grid.downbeats.map(t=>t===2?2.1:t)}),
+            commit:async(snapshot,bpm)=>{window.commits.push([bpm,snapshot.downbeats]);return 16}
+        })
+    })
+    const frame=page.frameLocator('iframe'),wave=frame.locator('#c-audio')
+    const detail=page.locator('.ft-clip-detail'),apply=page.getByRole('button',{name:'轨道设置应用到工程'})
+    await wave.waitFor({timeout:4000})
+    await frame.locator('html.compact').waitFor({timeout:2000})
+    const grid=frame.getByRole('button',{name:'工程网格',exact:true})
+    const metro=frame.getByRole('button',{name:'节拍器',exact:true})
+    const source=frame.locator('#clickMode')
+    const channelLabels=frame.locator('.channel-labels span:visible')
+    assert.equal(await detail.textContent(),'网格编辑')
+    assert.deepEqual(await channelLabels.allTextContents(),['L','R'])
+    assert.equal(await metro.getAttribute('aria-pressed'),'true')
+    await source.selectOption('beats')
+    await metro.click()
+    assert.equal(await source.inputValue(),'off')
+    assert.equal(await grid.getAttribute('aria-expanded'),'false')
+    await grid.click()
+    assert.equal(await grid.getAttribute('aria-expanded'),'true')
+    assert.equal(await frame.locator('#trackMenu').isVisible(),false)
+    assert.equal(await apply.isVisible(),true)
+    assert.equal(await apply.isDisabled(),true)
+    const compactBox=await apply.boundingBox()
+    const toolBox=await page.locator('.ft-clip-placeholders button').first().boundingBox()
+    const layout=()=>Promise.all(['#play','#clock','.clip-metro','#ruler','#c-audio','#c-grid','.overviewrow','#showWaveBeats','#showWaveBars','#showWaveUnused']
+        .map(selector=>frame.locator(selector).boundingBox()))
+    const previewLayout=await layout()
+    assert.ok((await grid.boundingBox()).x>previewLayout.at(-1).x)
+    assert.equal(await frame.locator('#clipBpm').textContent(),'120 bpm')
+    assert.equal(await frame.locator('#clipMeter').textContent(),'4/4')
+    assert.equal(await frame.locator('.inspector').isVisible(),false)
+    for(const name of ['工程网格','节拍标签','小节头标线','未采用']){
+        const btn=frame.getByRole('button',{name,exact:true})
+        const attr=name==='工程网格'?'aria-expanded':'aria-pressed'
+        const initial=await btn.getAttribute(attr)
+        await btn.click()
+        assert.notEqual(await btn.getAttribute(attr),initial)
+        await btn.click()
+    }
+    const clickWave=async()=>{
+        const r=await wave.boundingBox()
+        await page.mouse.dblclick(r.x+r.width*.19,r.y+r.height*.55)
+    }
+    await clickWave()
+    const r=await wave.boundingBox()
+    await page.mouse.move(r.x+r.width*.25,r.y+6)
+    await page.mouse.down()
+    await page.mouse.move(r.x+r.width*.28,r.y+6,{steps:3})
+    await page.mouse.up()
+    await page.keyboard.press('Delete')
+    assert.ok(await page.evaluate(()=>window.seeks.length>0))
+    await detail.click()
+    assert.equal(await apply.isDisabled(),true)
+    const panelBox=await page.locator('.ft-clip-grid').boundingBox()
+    const applyBox=await apply.boundingBox()
+    assert.ok(Math.abs(panelBox.x+panelBox.width-applyBox.x-applyBox.width)<=12)
+    assert.ok(Math.abs(panelBox.y+panelBox.height-applyBox.y-applyBox.height)<=12)
+    assert.equal(await frame.locator('#trackMenu').isVisible(),true)
+    assert.equal(await frame.locator('#c-grid').isVisible(),true)
+    assert.equal(await detail.textContent(),'收起编辑')
+    const lanes=page.locator('.ft-clip-tracks button')
+    assert.deepEqual(await lanes.allTextContents(),['速度','拍号','小节','节拍','工程网格'])
+    const laneBox=await lanes.first().boundingBox()
+    assert.equal(laneBox.y,toolBox.y)
+    assert.equal(laneBox.height,toolBox.height)
+    assert.deepEqual(await layout(),previewLayout)
+    const iconColor=()=>lanes.first().locator('svg').evaluate(el=>getComputedStyle(el).stroke)
+    const inactive=await iconColor()
+    await lanes.first().click()
+    assert.notEqual(await iconColor(),inactive)
+    assert.equal(await frame.locator('#row-tempos').isVisible(),true)
+    await lanes.first().click()
+    assert.equal(await frame.locator('#row-tempos').isVisible(),false)
+    assert.deepEqual(await channelLabels.allTextContents(),['L','R'])
+    assert.equal(await metro.getAttribute('aria-pressed'),'false')
+    await metro.click()
+    assert.equal(await source.inputValue(),'beats')
+    await source.selectOption('grid')
+    await frame.locator('#clipParameters').click()
+    assert.equal(await frame.locator('.inspector').isVisible(),true)
+    await page.keyboard.press('Escape')
+    assert.equal(await frame.locator('.inspector').isVisible(),false)
+    await clickWave()
+    assert.equal(await apply.isEnabled(),true)
+    await detail.click()
+    assert.equal(await apply.isVisible(),true)
+    assert.equal(await source.inputValue(),'grid')
+    assert.equal(await metro.getAttribute('aria-pressed'),'true')
+    await clickWave()
+    await page.keyboard.press('Delete')
+    await page.keyboard.press('Control+z')
+    assert.equal(await grid.getAttribute('aria-expanded'),'false')
+    assert.equal(await frame.locator('#c-grid').isVisible(),false)
+    await detail.click()
+    assert.equal(await frame.locator('#c-grid').isVisible(),true)
+    assert.equal(await apply.isEnabled(),true)
+    await detail.click()
+    const detect=page.getByRole('button',{name:'节奏检测',exact:true})
+    await detect.click()
+    await page.getByText(/检测完成/).waitFor()
+    assert.equal(await apply.isEnabled(),true)
+    assert.deepEqual(await page.evaluate(()=>window.commits),[])
+    await detail.click()
+    const barCount=()=>frame.locator('#count-grid').innerText()
+    assert.match(await barCount(),/^8 /)
+    await clickWave()
+    assert.match(await barCount(),/^9 /)
+    await detect.click()
+    await page.getByText(/检测完成/).waitFor()
+    assert.match(await barCount(),/^8 /)
+    await page.keyboard.press('Control+z')
+    assert.match(await barCount(),/^9 /)
+    await frame.locator('#undo').click()
+    assert.match(await barCount(),/^8 /)
+    await frame.locator('#redo').click()
+    assert.match(await barCount(),/^9 /)
+    await frame.locator('#redo').click()
+    assert.match(await barCount(),/^8 /)
+    await detail.click()
+    assert.deepEqual(await apply.boundingBox(),compactBox)
+    await apply.click()
+    assert.equal(await page.evaluate(()=>window.commits[0][1][1]),2.1)
+    assert.deepEqual(errors,[])
+})
+
+test('Warp requests confirmation, can leave the project tempo untouched and stays separate from follow',browserTest,async t=>{
     const {page,errors,origin}=await editorPage(t)
     const {outputFiles}=await require('esbuild').build({
         entryPoints:[fileURLToPath(new URL('../src/flowtu/analysis/tempo-grid-editor.js',import.meta.url))],
@@ -232,7 +383,9 @@ test('Warp commits the current grid on one click and the follow button ignores t
     const target=page.getByLabel('Warp 目标 BPM')
     const follow=page.getByRole('button',{name:'轨道设置应用到工程'})
     const calls=()=>page.evaluate(()=>window.commits)
-    for(const action of [warp,follow]){
+    const confirm=page.getByRole('button',{name:'确认拉伸'})
+    const write=page.getByRole('checkbox',{name:'把音频速度应用到工程'})
+    for(const action of ['warp','audio','follow']){
         await page.goto(origin+'dock')
         await page.evaluate(async()=>{
             const {openTempoGrid}=await import('/dock.js')
@@ -245,21 +398,35 @@ test('Warp commits the current grid on one click and the follow button ignores t
                 audio:{sampleRate:8000,numberOfFrames:32000,frames:[new Float32Array(32000)]},wav:new ArrayBuffer(32),
                 signal:new AbortController().signal,check(){},lock(){},
                 detect:async()=>({...grid,beats:[0,.5,1,1.5,2.1,2.5,3,3.5],downbeats:[0,2.1]}),
-                commit:async(snapshot,bpm)=>{window.commits.push([bpm,snapshot.downbeats]);return bpm?5:4}
+                commit:async(snapshot,bpm,onWrite,writeTempo)=>{window.commits.push([bpm,snapshot.downbeats,writeTempo]);return bpm?5:4}
             })
         })
+        assert.equal(await target.isVisible(),false)
         await warp.click()
-        assert.match(await page.locator('output').innerText(),/工程已是目标速度/)
+        assert.equal(await write.isChecked(),true)
+        assert.equal(await target.inputValue(),'120')
+        await confirm.click()
+        assert.match(await page.getByRole('dialog').innerText(),/工程已是目标速度/)
         await target.fill('96')
+        await write.uncheck()
+        await page.keyboard.press('Escape')
+        assert.equal(await target.isVisible(),false)
         assert.equal(await follow.isDisabled(),true)
         assert.deepEqual(await calls(),[])
         await page.frameLocator('iframe').locator('#detect').click()
+        await warp.click()
+        assert.equal(await write.isChecked(),true)
         await target.fill('301')
-        assert.equal(await warp.isDisabled(),true)
-        assert.equal(await follow.isEnabled(),true)
-        if(action===warp)await target.fill('96')
-        await action.click()
-        assert.deepEqual(await calls(),[[action===warp?96:null,[0,2.1]]])
+        assert.equal(await confirm.isDisabled(),true)
+        if(action==='follow'){
+            await page.getByRole('button',{name:'取消'}).click()
+            await follow.click()
+        }else{
+            await target.fill('96')
+            if(action==='audio')await write.uncheck()
+            await confirm.click()
+        }
+        assert.deepEqual(await calls(),[[action==='follow'?null:96,[0,2.1],action!=='audio']])
         assert.equal(await warp.isDisabled(),true)
         assert.equal(await follow.isDisabled(),true)
     }

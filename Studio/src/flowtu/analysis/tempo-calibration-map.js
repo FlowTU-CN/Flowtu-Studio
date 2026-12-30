@@ -10,7 +10,7 @@ function interpolate(knots, entry, exit, value) {
   const a = knots[i-1], b = knots[i]
   return a[exit] + (b[exit]-a[exit])*(value-a[entry])/(b[entry]-a[entry])
 }
-export function curve(project, analysis, anchor, end, duration, fixed, firstDownbeat=0) {
+export function curve(project, analysis, anchor, end, duration, fixed, firstDownbeat=0, audioOnly=false) {
   const a = project.timelineBoxAdapter
   const previousMeters = [...a.signatureTrack.iterateAll()].map(x=>({tick:x.accumulatedPpqn,n:x.nominator,d:x.denominator,index:x.index}))
   const existing = lastAt(previousMeters,Math.max(anchor,firstDownbeat))
@@ -30,7 +30,12 @@ export function curve(project, analysis, anchor, end, duration, fixed, firstDown
   const firstTick=anchor+lead, downbeat=firstTick+first.pos
   const keepPhase=analysis.exactGrid && Number.isInteger(lead) && lead>=0 &&
     (!analysis.downbeats.length || a.signatureTrack.floorToBar(downbeat)===downbeat)
-  const phase=keepPhase
+  // A local render has no bar-boundary constraint. Keep an off-grid clip at
+  // its exact start and preserve the lead-in without writing pickup bars.
+  const localLead=lead>=0 ? lead : grid[0].sec>0 ? Math.max(1,Math.round(grid[0].sec*bpm0*quarter/60)) : 0
+  const phase=audioOnly
+    ? {from:anchor,start:anchor,firstBeat:anchor+localLead,downbeat:anchor+localLead+first.pos,meters:[]}
+    : keepPhase
     ? {from:downbeat,start:anchor,firstBeat:firstTick,downbeat,
       meters:analysis.downbeats.length?[{tick:downbeat,n:meter0.numerator,d:meter0.denominator}]:[]}
     : pickupPlan(a.signatureTrack,anchor,grid[0].sec,first.pos,bpm0,meter0.numerator,meter0.denominator,analysis.exactGrid)
@@ -87,7 +92,7 @@ export function curve(project, analysis, anchor, end, duration, fixed, firstDown
     tempos.unshift({tick:tempoStart,value:bridge})
   }
   const endTick=points.at(-1).tick
-  const meters=phase.meters.length>1||analysis.meters.length ?
+  const meters=!audioOnly && (phase.meters.length>1||analysis.meters.length) ?
     [...phase.meters,...analysis.meters.slice(1).map(m=>({tick:nearest(grid,m.time,'sec').tick,n:m.numerator,d:m.denominator}))] : []
   if(meters.length&&!analysis.meters.length){
     // A new pickup must not silently erase later time signatures when the

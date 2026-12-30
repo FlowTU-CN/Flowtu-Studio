@@ -540,6 +540,17 @@ assert.deepEqual(projectClicks(p,0,13440).filter(t=>t.accent).map(t=>t.time),[0,
     assert.deepEqual(warp.meters,[{tick:7680,n:3,d:4}])
     near(warp.sourceToOutput(clip.beats[0]),840/960*60/96)
     near(warp.sourceToOutput(duration),(end-anchor)/960*60/96)
+    // A local Warp must not relocate the head to a representable pickup bar.
+    const local=curve(p,{...clip,exactGrid:true,projectLead:null,beatLengths:clip.beats.map(()=>1)},
+        anchor+17,end,duration,96,0,true)
+    assert.equal(local.outputAnchor,anchor+17)
+    assert.equal(local.sourceToOutput(0),0)
+    assert.deepEqual(local.meters,[])
+    let checked=false,committed=false
+    await applyCalibration({project:p,service,map:local,options:{audioOnly:true},
+        staged:{apply(){assert.ok(checked);committed=true}}},()=>{checked=true})
+    assert.ok(committed)
+    assert.deepEqual(projectGrid(p,anchor,end,pickupInfo(p)),clip)
     p.editing.undo()
 }
 assert.equal(tempoAt(p,7679),120)

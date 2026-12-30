@@ -6,12 +6,18 @@ let native
 export function configureCalibrationGraph(deps) { native=deps }
 const lengthOf = audio=>audio.numberOfFrames/audio.sampleRate
 export async function prepareCalibration(options) {
-  const {project,service,regions,anchor,end,audio,analysis,mode,targetBpm,signal}=options
+  const {project,service,regions,anchor,end,audio,analysis,mode,targetBpm,signal,audioOnly=false}=options
   signal.throwIfAborted()
   if (!Number.isFinite(anchor)||!(end>anchor)||!regions.length) throw Error('请选择有效的参考音频。')
   if(mode==='fixed' && (!Number.isFinite(targetBpm)||targetBpm<30||targetBpm>300))
     throw Error('目标速度需要在 30 到 300 BPM 之间。')
-  const map=curve(project,analysis,anchor,end,lengthOf(audio),mode==='fixed'?targetBpm:0,native.pickupInfo(project).first)
+  if(audioOnly && (mode!=='fixed'||!analysis.exactGrid||regions.length!==1))throw Error('仅拉伸音频需要选择一个音频片段。')
+  const map=curve(project,analysis,anchor,end,lengthOf(audio),mode==='fixed'?targetBpm:0,native.pickupInfo(project).first,audioOnly)
+  if(audioOnly){
+    const {prepareFixed}=await import('./tempo-calibration-stretch.js')
+    const staged=await prepareFixed({native,project,service,regions,anchor,end,audio,signal,plan:map})
+    return {project,service,options,map,staged,duration:staged.duration}
+  }
   const capture=captureConductor(project)
   const clone=project.copy()
   let rendered=audio, staged, clicks,duration
@@ -58,6 +64,13 @@ export async function applyCalibration(p,check) {
   const {project,map,capture,options,staged,service}=p
   if(p.applied) return
   if(!service.hasProfile || service.project!==project || project.engine.isRecording.getValue()) throw Error('当前工程或录音状态已变化。')
+  if(options.audioOnly){
+    // Commit just the replacement sample in one undoable transaction.
+    check()
+    staged.apply()
+    p.applied=true
+    return
+  }
   const clips=[]
   for(const unit of project.rootBoxAdapter.audioUnits.adapters()){
     for(const lane of unit.tracks.values())for(const r of lane.regions.collection.asArray()){

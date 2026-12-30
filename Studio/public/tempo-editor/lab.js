@@ -39,6 +39,7 @@ $("label-audio").append($("audioMix"));
 // Start with visible downbeats even for layouts saved with the old bars:false.
 const waveOptions={beats:$("showWaveBeats"),barHeads:$("showWaveBars"),unused:$("showWaveUnused")};
 const waveEnabled=k=>waveOptions[k].getAttribute("aria-pressed")==="true";
+let compactView=false;
 const waveBand=()=>waveEnabled("beats")?22:0;
 const overlayGrid=()=>!$("row-grid").hidden && $("gridPlacement").value==="overlay";
 const layoutKey="tempo-lab:wave-layout";
@@ -62,6 +63,9 @@ for(const key of ["tempos","meters","bars","beats","grid"]){
   trackChoices.set(key,{row,button});
 }
 function updateTrackVisibility(){
+  if(document.documentElement.classList.contains("docked")){
+    document.querySelector(".rulerlabel").textContent=compactView&&overlayGrid()?"小节":"时间轴";
+  }
   let count=0;
   for(const [key,{row,button}] of trackChoices){
     button.setAttribute("aria-expanded",String(!row.hidden));
@@ -181,7 +185,7 @@ let track = null, analysis = null, original = blank(), edited = blank();
 const projectSource=()=>analysis?.key==="project"?analysis.result:null;
 const barNumber=bar=>bar+(projectSource()?.firstBar??1)-1;
 let reportReady=()=>{};
-let onMarkerEdit;
+let onMarkerEdit,onDetectionHistory;
 let raw = false, kind = "bars", selectedId = null, snap = false, beatEditTime=null;
 let undoStack = [], redoStack = [], start = 0, span = 24, generation = 0, busy = false, opening = false;
 let gesture = null, rememberedX = 0, scheduledUntil = 0, soundContext, activeClicks = [];
@@ -365,15 +369,15 @@ function modelNodes(r) {
   }
   return out;
 }
-function install(a) {
+function install(a,{fresh=false}={}) {
   closeMeterEditor();
   const nextOriginal=a ? modelNodes(a.result) : blank();
-  const sameGrid=a && analysis && a.key===analysis.key && installedTrackId===track.id && JSON.stringify(original)===JSON.stringify(nextOriginal);
+  const sameGrid=!fresh && a && analysis && a.key===analysis.key && installedTrackId===track.id && JSON.stringify(original)===JSON.stringify(nextOriginal);
   const previousEdits=sameGrid ? edited : null;
   analysis=a; installedTrackId=track.id; original=nextOriginal; edited=previousEdits || structuredClone(original);
   // Reopening a clip always reads today's conductor, even after an undo or a
   // move. A saved model calibration must never replace this local snapshot.
-  if(!projectSource())try {
+  if(!fresh && !projectSource())try {
     const saved=JSON.parse(localStorage.getItem(keyFor()));
     if(saved && Object.keys(original).every(k=>Array.isArray(saved[k]) && saved[k].every(n=>typeof n.id==="string" && Number.isFinite(n.time)))) edited=saved;
     else if(a){
@@ -513,8 +517,18 @@ function rememberPoint(before,lane,positions,reference){
 }
 function applyHistory(back) {
   const from=back?undoStack:redoStack, to=back?redoStack:undoStack;
-  if(raw || !from.length) return;
-  const {state,markersOnly,steadyGrid}=from.pop();
+  if(raw || busy || !from.length) return;
+  const {state,markersOnly,steadyGrid,source}=from.pop();
+  if(source){
+    // A new analysis changes the reference grid as well as the edited
+    // positions. Never send this transition through the marker diff writer.
+    to.push({source:analysis,state:edited});
+    analysis=source;original=modelNodes(source.result);edited=state;
+    selectedId=null;beatEditTime=null;audioSelection=null;previousMeter=null;
+    closeMeterEditor();invalidateGrid(true);resetClicks();refresh();
+    onDetectionHistory?.(back);
+    return;
+  }
   to.push({state:edited,markersOnly,steadyGrid});edited=state;refreshEdit(markersOnly,steadyGrid);
   onMarkerEdit?.(to.at(-1).state);
 }
@@ -896,7 +910,7 @@ function panel() {
     return;
   }
   if(kind==="grid" || scoreBar){
-    title.textContent=n?"第 "+barNumber(n.bar)+" 小节"+(scoreBar?"":" · 第 "+n.beat+" 拍"):scoreBar?"实际小节":"实际网格轨";
+    title.textContent=n?"第 "+barNumber(n.bar)+" 小节"+(scoreBar?"":" · 第 "+n.beat+" 拍"):scoreBar?"实际小节":info.grid[0];
     area.append(title);
     if(n){
       const dl=document.createElement("dl");dl.className="gridFacts";
@@ -948,7 +962,7 @@ function panel() {
     if(analysis && $("gridMode").value==="anchors" && data().bars.length && scoreEvents.some(p=>p.accent==="down" && p.time>data().bars.at(-1).time+.0001)){
       const tail=document.createElement("p");tail.textContent="末条检测或编辑小节线之后的网格按速度推算，点小节线可查看定位来源。";area.append(tail);
     }
-    if(analysis&&!n){const note=document.createElement("p");note.textContent="拖动波形或实际网格轨上的绿线调整小节位置，双击空白处添加小节线。选中绿线后按 Delete 合并两侧小节。";area.append(note);}
+    if(analysis&&!n){const note=document.createElement("p");note.textContent="拖动波形或"+info.grid[0]+"上的绿线调整小节位置，双击空白处添加小节线。选中绿线后按 Delete 合并两侧小节。";area.append(note);}
     if(analysis && !raw && data().meters.length){
       const edit=document.createElement("button");edit.className="addMark";edit.textContent="编辑此处拍号与分组";
       edit.onclick=()=>{const meter=n?.meter || meterAt(audio.currentTime) || data().meters[0];select("meters",meter.id);};
@@ -1063,7 +1077,7 @@ function panel() {
     const locked=$("gridMode").value==="anchors";
     const impact={meters:"换拍号沿用已有主拍和 BPM，只重排小节、重音和拍内细分。换拍点落在两拍之间时，从下一主拍起算。",
       bars:locked?"双击波形另起小节。单击波形上的绿线，按 Delete 合并两侧小节。":"按速度推演时，从首个计时位置按 BPM 数拍。删除小节标记仅影响标记轨的显示和试听。",
-      beats:"当实际小节里显示的主拍线和节拍点数量相等时，每条主拍线依次吸附到对应拍点，包括第一拍。选择「试听实际网格」可听到结果。",
+      beats:"当小节内的主拍线和节拍点数量相等时，网格会依次吸附到拍点，包括第一拍。选择「"+$("clickMode").options[0].textContent+"」可听到结果。",
       tempos:"从这个速度点到下一个速度点，主拍和小节重音按新 BPM 与当前拍号重算。"};
     const note=document.createElement("p");note.textContent=impact[kind];area.append(note);
   }
@@ -1080,7 +1094,7 @@ function refresh(){
       if(!showingGridTempo())drawTempoActions();
       continue;
     }
-    $("count-"+k).textContent=k==="audio" ? (track?"STEREO":"—") : k==="grid" ? (scoreEvents.length ? scoreEvents.at(-1).bar+" 小节":"—") : k==="meters" ? (track?data().meters.length+" 段":"—") : (track ? data()[k].length+" 拍":"—");
+    $("count-"+k).textContent=k==="audio" ? (track?(track.channels?.length===1?"MONO":"STEREO"):"—") : k==="grid" ? (scoreEvents.length ? scoreEvents.at(-1).bar+" 小节":"—") : k==="meters" ? (track?data().meters.length+" 段":"—") : (track ? data()[k].length+" 拍":"—");
   }
   if(currentRegions().length || activeTempoPlan.some(n=>n.corrected))$("count-beats").textContent="上校正 · 下输入";
   const r=analysis?.result;
@@ -1217,9 +1231,9 @@ const line=(c,x,y,x2,y2,color,width=1)=>{
   c.strokeStyle=color;c.lineWidth=width;c.beginPath();c.moveTo(x,y);c.lineTo(x2,y2);c.stroke();
 };
 function textAt(c,s,x,y,color){c.fillStyle=color;c.fillText(s,x,y);}
-function renderPeaks(c,w,h,left,width,color){
+function renderPeaks(c,w,h,left,width,color,peaks=track?.peaks){
   if(!track || !width)return;
-  const {peaks,peakStep}=track,scale=width/(w*peakStep),base=left/peakStep;
+  const {peakStep}=track,scale=width/(w*peakStep),base=left/peakStep;
   c.fillStyle=color;
   for(let x=0;x<w;x++){
     const i=Math.floor(base+x*scale),end=Math.min(peaks.length/2,Math.max(i+1,Math.floor(base+(x+1)*scale)));
@@ -1240,6 +1254,16 @@ function withGridStyle(c,render){
   try{render();}finally{c.restore();}
 }
 function grid(c,w,h,ruler=false){
+  if(compactView && ruler && overlayGrid()){
+    let last=-Infinity;
+    visible(effectiveBars,w,(p,i,x)=>{
+      if(x-last<29)return;
+      line(c,x+.5,5,x+.5,h,"#535961");
+      textAt(c,String(barNumber(p.bar)),x+5,12,"#bcc1c8");
+      last=x;
+    });
+    return;
+  }
   const step=ticks(w),sub=step/5;
   for(let i=Math.ceil(start/sub-1e-7);i*sub<=start+span+.00001;i++){
     const t=i*sub,x=Math.round(xpos(t,w))+.5,major=i%5===0;
@@ -1540,7 +1564,7 @@ function drawBeatFlags(c,w,h){
   line(c,0,h-.5,w,h-.5,"#414846");
   const beats=data().beats;
   visible(beats,w,(p,i,x)=>{
-    const active=kind==="beats" && p.id===selectedId;
+    const active=!compactView && kind==="beats" && p.id===selectedId;
     const gap=Math.min(p.time-(beats[i-1]?.time??-Infinity),(beats[i+1]?.time??Infinity)-p.time)*w/span;
     const width=active?6:Math.min(5,Math.floor((gap-2)/2));
     if(!alignedBeats.has(p.time)){
@@ -1567,21 +1591,27 @@ function drawWave(c,w,h){
   if(band)drawBeatFlags(c,w,band);
   c.save();c.translate(0,band);h-=band;
   c.beginPath();c.rect(0,0,w,h);c.clip();
-  line(c,0,h/2,w,h/2,"#344153");
-  c.globalAlpha=.88;
-  renderPeaks(c,w,h,start,span,waveColor);
-  c.globalAlpha=1;
+  const channels=track?.channels?.length?track.channels:[track?.peaks];
+  const height=h/channels.length;
+  for(const [i,peaks] of channels.entries()){
+    c.save();c.translate(0,i*height);
+    if(i)line(c,0,.5,w,.5,"#394656");
+    line(c,0,height/2,w,height/2,"#344153");
+    c.globalAlpha=.88;
+    renderPeaks(c,w,height,start,span,waveColor,peaks);
+    c.restore();
+  }
   if(overlayGrid()){
     let last=-Infinity;
     withGridStyle(c,()=>visible(scoreEvents,w,(p,i,x)=>{
       if(p.accent==="down" || x-last<(p.sub>1?10:5))return;
       last=x;
       const px=Math.floor(x)+.5;
-      line(c,px,0,px,h,p.sub>1?"#ffdeb13d":"#ffdfaa91",1);
+      line(c,px,0,px,h,compactView?"#e0e6ef2e":p.sub>1?"#ffdeb13d":"#ffdfaa91",1);
     }));
   }
-  drawSelection(c,w,h,"audio");
-  const selected=chosen();
+  if(!compactView)drawSelection(c,w,h,"audio");
+  const selected=compactView?null:chosen();
   // Draw on top of the waveform. The dark outline keeps both line styles
   // readable on peaks and in silence, including during a range selection.
   function mark(x,color,width){
@@ -1608,13 +1638,17 @@ function drawWave(c,w,h){
   c.setLineDash([]);
   let lastText=-Infinity;
   if(waveEnabled("barHeads"))visible(effectiveBars,w,(p,i,x)=>{
+    if(compactView){
+      line(c,Math.floor(x)+.5,0,Math.floor(x)+.5,h,"#a5f4dcbd",1);
+      return;
+    }
     const active=selected===p || (kind==="bars" && selected && sourceBar(p)===selected);
     const gap=((effectiveBars[i+1]?.time??duration())-p.time)*w/span;
     mark(x,barColor,active?4:gap<14?1.5:2.6);
     if(active){
       c.fillStyle="#f3fffa";c.fillRect(x-5,0,10,8);c.fillRect(x-5,h-8,10,8);
     }
-    if(overlayGrid() || x-lastText<41 || gap<41 || scaledAt(p.time))return;
+    if((overlayGrid() && !onClipSeek) || x-lastText<41 || gap<41 || scaledAt(p.time))return;
     const label=String(barNumber(p.bar)),unit=c.measureText(label).width+9;
     if(x+unit+1>w)return;
     c.fillStyle=active?"#abffdf":barColor;c.fillRect(x,0,unit,16);
@@ -1725,7 +1759,7 @@ function draw(){
   if(!$("row-tempos").hidden)drawTempoActions();
   const ruler=canvasInfo($("ruler"));
   if(ruler){grid(ruler.c,ruler.w,ruler.h,true);head(ruler.c,ruler.w,ruler.h,true);}
-  const editingBeats=kind==="beats" && !raw;
+  const editingBeats=!compactView && kind==="beats" && !raw;
   const status=$("beatStatus"),point=status && kind==="beats" && chosen();
   if(point){
     const text=beatStatus(point);
@@ -1766,6 +1800,14 @@ function draw(){
   const position=at?"第 "+barNumber(at.bar)+" 小节 · 第 "+at.beat+" 拍"+(at.sub>1?" · 细分 "+at.sub:""):scoreEvents.length?"首个小节前":"—";
   $("scorePosition").textContent=local?.corrected && !showingGridTempo()?position+" · 输入 "+Number(local.bpm.toFixed(4))+" BPM":position;
   const active=at?.meter || (!scoreEvents.length && meterAt(audio.currentTime)),m=active || data().meters[0],s=m?m.numerator+"/"+m.denominator:"—";
+  if($("clipPosition")){
+    const bpm=gridTempoAt(cursor)?.quarterBpm??local?.bpm??projectSource()?.bpm;
+    const counter=at?String(barNumber(at.bar)).padStart(3,"0")+" "+String(at.beat).padStart(2,"0"):"—  —";
+    const speed=Number.isFinite(bpm)?Number(bpm.toFixed(2))+" bpm":"— bpm";
+    if($("clipPosition").textContent!==counter)$("clipPosition").textContent=counter;
+    if($("clipBpm").textContent!==speed)$("clipBpm").textContent=speed;
+    if($("clipMeter").textContent!==s)$("clipMeter").textContent=s;
+  }
   const label=!active && m?"首个拍号":"当前拍号";
   if(label+s!==previousMeter){$("meterLabel").textContent=label;$("meterTop").textContent=s;previousMeter=label+s;}
 }
@@ -1811,11 +1853,12 @@ const barDragTitle=bar=>"第 "+barNumber(bar.bar)+" 小节 · 拖动调整小节
 function pointerTime(e,el){const r=el.getBoundingClientRect();return clamp(start+(e.clientX-r.left)*span/r.width,0,duration());}
 for(const k of Object.keys(info)){
   const el=$("c-"+k);
-  $("label-"+k).onclick=()=>{if(k!=="audio")select(k);};
+  $("label-"+k).onclick=()=>{if(!compactView && k!=="audio")select(k);};
   el.onpointerdown=e=>{
     if(e.button!==0 || !track)return;
     el.setPointerCapture(e.pointerId);
     const t=pointerTime(e,el),r=el.getBoundingClientRect();
+    if(compactView){seek(t);gesture={mode:"scrub",el};return;}
     const flagRow=k==="audio" && e.clientY-r.top<waveBand();
     const waveBody=k==="audio" && !flagRow && !raw && !opening;
     // Visible bar lines take priority over starting or resizing a waveform selection.
@@ -1845,6 +1888,10 @@ for(const k of Object.keys(info)){
     }
   };
   el.onpointermove=e=>{
+    if(compactView){
+      if(gesture?.el===el && gesture.mode==="scrub")seek(pointerTime(e,el));
+      return;
+    }
     if(k==="grid" && !gesture){
       const bar=gridBarAt(pointerTime(e,el),el.getBoundingClientRect().width);
       el.style.cursor=raw?"pointer":bar?"ew-resize":"crosshair";
@@ -1948,7 +1995,7 @@ for(const k of Object.keys(info)){
   };
   el.onpointerup=()=>end(false);el.onpointercancel=()=>end(true);
   el.ondblclick=e=>{
-    if(!track || opening || raw)return;
+    if(!track || opening || raw || compactView)return;
     if(k==="audio"){
       const r=el.getBoundingClientRect(),t=pointerTime(e,el);
       if(e.clientY-r.top<waveBand()){
@@ -2101,7 +2148,11 @@ setInterval(()=>{
   scheduleClicks();redraw();
 },32);
 document.addEventListener("keydown",e=>{
-  if(e.code==="Space" && e.target.closest("#trackMenu button"))return;
+  if(compactView && (["Delete","Backspace","Escape"].includes(e.key) ||
+      ((e.ctrlKey||e.metaKey)&&["y","z"].includes(e.key.toLowerCase())))){
+    e.preventDefault();return;
+  }
+  if(e.code==="Space" && e.target.closest("#trackMenu button,.clip-metro button"))return;
   if(e.key==="Escape" && audioSelection && !$("meterEditor").matches(":popover-open") && !$("jsonDialog").open){
     if(gesture?.mode==="selection")gesture=null;
     clearAudioSelection();return;

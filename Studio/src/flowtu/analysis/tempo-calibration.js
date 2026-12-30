@@ -356,22 +356,24 @@ export async function mountTempoCalibration(service, target, panel, session) {
           try { return await analyzeBeats(session, wav, project, anchor, end, controller.signal) }
           finally { session.trace.finish() }
         },
-        commit:async (candidate,targetBpm,onWrite) => {
+        commit:async (candidate,targetBpm,onWrite,applyTempo=true) => {
           check();
           const before=version
           if(pendingFrame)throw Error('正在同步工程网格，请稍后再应用。')
           const plan = await prepareCalibration({project, service, regions, anchor, end, audio,
-            analysis:candidate, mode:targetBpm==null?'follow':'fixed', targetBpm, signal:controller.signal});
+            analysis:candidate, mode:targetBpm==null?'follow':'fixed', audioOnly:!applyTempo, targetBpm, signal:controller.signal});
           try {
             check();
             if(version!==before)throw Error('工程网格已变动，请核对后重新应用。')
             onWrite();
             committing = true;
             await applyCalibration(plan, ()=>{check();if(version!==before)throw Error('工程已变化，请重新应用。')});
-            service.timeline?.primaryVisibility?.tempo?.setValue(true);
-            service.timeline?.primaryVisibility?.signature?.setValue(true);
+            if(applyTempo){
+              service.timeline?.primaryVisibility?.tempo?.setValue(true);
+              service.timeline?.primaryVisibility?.signature?.setValue(true);
+            }
             subscriptions.splice(0).forEach(subscription => subscription.terminate());
-            session.onApplied();
+            if(applyTempo)session.onApplied();
             session.editor.reload(gridView.position())
             return plan.duration;
           } finally { committing = false; disposeCalibration(plan); }
