@@ -5,6 +5,8 @@ import {InstrumentFactories,ProjectSkeleton} from '@opendaw/studio-adapters'
 import {createSimpleTimeline} from '../src/flowtu/SimpleTimeline'
 import {getExplicitTimelineSelection,getTimelineSelection} from '../src/flowtu/timeline-selection'
 import {timelinePosition} from '../src/flowtu/timeline-seek'
+import {clipRhythm} from '../src/flowtu/StudioRhythmMarkers'
+import {projectGrid} from '../src/flowtu/analysis/tempo-calibration-clicks.js'
 import '../src/flowtu/simple-studio.css'
 
 const env={
@@ -39,5 +41,10 @@ function insert(){
     timeline.refresh(selection)
 }
 Object.assign(window,{state,insert,
+    clipRhythm:()=>clipRhythm(p,()=>2,8),
+    clipGrid:()=>projectGrid(p,Math.round(p.tempoMap.secondsToPPQN(2)),Math.round(p.tempoMap.secondsToPPQN(10)),{first:0,bars:0}),
+    followGrid:(sync:()=>void)=>p.tempoMap.subscribe(sync),
+    gridTimes:()=>Array.from({length:40},(_,i)=>p.tempoMap.ppqnToSeconds(i*PPQN.Quarter)),
+    undoMark:()=>p.editing.undo(),redoMark:()=>p.editing.redo(),
     record:(on:boolean)=>timeline.setRecording(undefined,on,on?selection:undefined),
     snap:()=>{snapping.gridEnabled=snapping.enabled=true}})

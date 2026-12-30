@@ -65,7 +65,8 @@ import './simple-timeline.css'
 import {createStudioFilmstrip,type PictureSource} from './StudioFilmstrip'
 import './studio-filmstrip.css'
 import './studio-conductor.css'
-import {editTempoPoint,moveGridPulse,nearestTempoBeat,removeTempoPoint,tempoEvent} from './StudioTempoEdit'
+import {editTempoPoint,nearestTempoBeat,removeTempoPoint,tempoEvent} from './StudioTempoEdit'
+import {editRhythmMark,rhythmMarks,watchRhythm,type MarkerLane} from './StudioRhythmMarkers'
 
 type Row = ReturnType<typeof liteTracks>[number]
 type Clip = Row['clips'][number]
@@ -152,18 +153,18 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
     const line = el('i', 'line'), knob = el('i', 'knob'), preview = el('div', 'preview'), marker = el('i', 'drop')
     const footer = el('div', 'footer'), domain = el('div', 'domain')
     const guides = el('div','guides'), tools = el('div','tools'), popup = timelinePopover(attempt)
-    const showAutomation = tool('automation','Show automation'), snap = tool('snap','Snap to grid')
+    const snap = tool('snap','Snap to grid')
     const settings = tool('settings','Timeline settings'), magnify = tool('zoom','Zoom')
     const toolMenu = tool('select','Edit tools')
     const {snapping,followCursor,range:nativeRange} = service.timeline
     const automation = new Map<string,'volume'|'panning'>()
     let showTime = false, showChords = true, showArrangement = true
     let showTempo=true,tempoReading:HTMLElement|undefined, meterReading:HTMLElement|undefined,tempoSelection:number|undefined
-    const guideNames={meter:'拍号',bar:'小节',beat:'节拍'}
+    const guideNames={meter:'拍号',bar:'小节记号',beat:'节拍记号'}
     const guideIcons={meter:'M4 5h6l-5 6h6m2 8 5-15m-1 11h4m-1-3v8',bar:'M5 20V4m1 1h13l-4 4 4 4H6',beat:'M4 8v8m5-12v16m5-12v8m5-10v12'}
     type GridLane=keyof typeof guideNames
     const gridLanes=Object.keys(guideNames) as GridLane[]
-    const visibleLanes=new Set(gridLanes), rhythmBodies=new Map<GridLane,HTMLElement>()
+    const visibleLanes=new Set<GridLane>(), rhythmBodies=new Map<GridLane,HTMLElement>()
     let revealArea=false
     let lastClick:{id:string,time:number,x:number,y:number,area?:{start:number,end:number}}|undefined
     const views = new Map<string, HTMLElement>(), projectLife = new Terminator()
@@ -236,9 +237,11 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
     element.setAttribute('aria-label', 'Timeline')
     element.tabIndex = -1
     element.setAttribute('role', 'region')
-    const globals=button('globals','总轨显示与隐藏','总轨')
+    const globals=button('globals','轨道自动化','轨道自动化')
+    globals.title='轨道自动化 · 显示或隐藏总轨与自动化'
+    globals.insertAdjacentHTML('afterbegin',svg('automation'))
     globals.setAttribute('aria-haspopup','menu')
-    corner.append(add,globals,showAutomation)
+    corner.append(add,globals)
     axis.append(marks, times, cap, knob)
     tools.append(toolMenu,snap,settings,magnify)
     ruler.append(corner, axis, tools)
@@ -314,23 +317,29 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
     const waveChoices=(trackId?:string):Choice[]=>(['auto','stereo','mono'] as const).map(mode=>[
         waveNames[mode],()=>setWaveMode(mode,trackId),getWaveMode(trackId)===mode?'✓':''
     ])
-    const guideChoices=():Choice[]=>[
-        ['速度轨',()=>{showTempo=!showTempo;guidesDirty=true;refresh(selection)},showTempo?'✓':''],
-        ...gridLanes.map((k):Choice=>[guideNames[k]+'轨',()=>{
+    const visibilityChoice=(name:string,visible:boolean,toggle?:()=>void):Choice=>[
+        (visible?'隐藏':'显示')+name,toggle,visible?'✓':''
+    ]
+    globals.onclick=()=>menuAt(globals,[
+        visibilityChoice('速度轨',showTempo,()=>{showTempo=!showTempo;guidesDirty=true;refresh(selection)}),
+        ...gridLanes.map(k=>visibilityChoice(k==='meter'?'拍号轨':guideNames[k],visibleLanes.has(k),()=>{
             if(visibleLanes.has(k))visibleLanes.delete(k);else visibleLanes.add(k)
             guidesDirty=true;refresh(selection)
-        },visibleLanes.has(k)?'✓':'']),
-        ['Chords',()=>{showChords=!showChords;refresh(selection)},showChords?'✓':''],
-        ['Arrangement',()=>{showArrangement=!showArrangement;refresh(selection)},showArrangement?'✓':''],
-    ]
-    globals.onclick=()=>menuAt(globals,guideChoices().map(([name,action,checked]):Choice=>
-        [(checked?'隐藏':'显示')+caption(name!),action,checked]))
+        })),
+        visibilityChoice(caption('Chords'),showChords,()=>{showChords=!showChords;refresh(selection)}),
+        visibilityChoice(caption('Arrangement'),showArrangement,()=>{showArrangement=!showArrangement;refresh(selection)}),
+        [],
+        visibilityChoice('自动化',automation.size>0,rows.length?()=>{
+            if(automation.size)automation.clear()
+            else rows.forEach(row=>automation.set(row.id,'volume'))
+            refresh(selection)
+        }:undefined)
+    ],'track-visibility')
     settings.onclick = () => menuAt(settings,[
         ['所有轨道波形…',()=>menuAt(settings,waveChoices()),waveNames[getWaveMode()].split(' · ')[0]],
         ['Keyboard & appearance…',()=>options.action?.('keyboard-settings')],
         ...heightChoices(project), [],
         ['Time only',()=>{showTime=!showTime;layout()},showTime?'✓':''],
-        ...guideChoices(),
         ['Follow playhead',()=>followCursor.setValue(!followCursor.getValue()),followCursor.getValue()?'✓':''],
         ['Snap grid…',snapMenu,snapping.enabled?snapping.unit.name:'Off']
     ])
@@ -339,11 +348,6 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         ['Project width',contentSeconds?()=>showProjectWidth(2):undefined,'50%'],
         ['Project width',contentSeconds?()=>showProjectWidth(overviewFactor):undefined,'25%']
     ])
-    showAutomation.onclick = () => {
-        if (automation.size) automation.clear()
-        else rows.forEach(row=>automation.set(row.id,'volume'))
-        refresh(selection)
-    }
     const rowAt = (target: Element | null) => {
         const id = target?.closest<HTMLElement>('.ft-st-row')?.dataset.trackId
         return id ? rows.find(r => r.id === id) : undefined
@@ -607,11 +611,15 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             visibleLanes.delete('meter');guidesDirty=true;refresh(selection)
         }}:undefined)
     }
+    function changeMark(p:Project,k:MarkerLane,from:number|null,to:number|null){
+        if(source()!==p||p.isRecording()||options.canEdit?.()===false)return
+        attempt(()=>editRhythmMark(p,k,from,to===null?null:Math.max(0,Math.min(extent,to))))
+    }
     function rhythmRow(p:Project,k:GridLane){
         const row=el('div','guide'), body=el('div','guide-body')
         row.classList.add('ft-st-rhythm','ft-st-'+k)
         const name=guideNames[k],meter=k==='meter'
-        const label=button('guide-label',name+'轨','')
+        const label=button('guide-label',meter?'拍号轨':name,'')
         label.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="'+guideIcons[k]+'"/></svg>'
         label.append(el('span','guide-name',name))
         if(meter){
@@ -623,8 +631,8 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             const r=label.getBoundingClientRect()
             if(meter)editMeter(p,timelinePosition(p),r.right,r.bottom,true)
             else menuAt(label,[
-                [k==='bar'?'拖动小节线调整小节位置':'拖动拍点调整节拍位置',undefined],
-                ['隐藏'+name+'轨',()=>{visibleLanes.delete(k);guidesDirty=true;refresh(selection)}]
+                ['在播放头添加'+name,()=>changeMark(p,k,null,p.tempoMap.ppqnToSeconds(timelinePosition(p)))],
+                ['隐藏'+name,()=>{visibleLanes.delete(k);guidesDirty=true;refresh(selection)}]
             ])
         }
         const locate=(event:MouseEvent)=>{
@@ -635,6 +643,13 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         if(meter){
             const edit=(e:MouseEvent)=>{e.preventDefault();editMeter(p,locate(e),e.clientX,e.clientY)}
             body.ondblclick=edit;body.oncontextmenu=edit
+        }else{
+            body.title='双击添加'+name+' · 拖动调整位置 · Delete 删除'
+            body.ondblclick=e=>{
+                e.preventDefault();e.stopPropagation()
+                const rect=body.getBoundingClientRect()
+                changeMark(p,k,null,extent*(e.clientX-rect.left)/rect.width)
+            }
         }
         rhythmBodies.set(k,body)
         row.append(label,body)
@@ -663,22 +678,39 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
                     node.ondblclick=edit;node.oncontextmenu=edit
                 }
             }else{
-                const bar=k==='bar'
+                const bar=k==='bar',name=guideNames[k]
+                const points=rhythmMarks(p,k,pulses.filter(pt=>!bar||pt.beat===1).map(pt=>({
+                    time:p.tempoMap.ppqnToSeconds(pt.tick),label:String(bar?pt.bar:pt.beat)
+                })))
                 let labelAt=-Infinity
-                for(const [i,pt] of pulses.entries()){
-                    if(bar && pt.beat!==1)continue
-                    const {tick}=pt, next=pulses[i+1]
-                    const title='第 '+pt.bar+' 小节'+(bar?'':' · 第 '+pt.beat+' 拍')
-                    const text=bar?(pt.x-labelAt>=30?String(pt.bar):''):!next||next.x-pt.x>23?String(pt.beat):''
-                    if(text)labelAt=pt.x
-                    const node=marker(tick,title+(tick>first?' · 拖动调整位置':''),text)
-                    node.classList.toggle('downbeat',pt.beat===1)
-                    if(tick<=first)continue
+                for(const pt of points){
+                    const {time}=pt,x=time*width/extent
+                    if(x<rulerFrom-24||x>rulerTo+24||time>extent)continue
+                    const text=pt.label&&x-labelAt>=(bar?30:23)?pt.label:''
+                    if(text)labelAt=x
+                    const title=(pt.manual?'手动':'')+name+' · '+clock(time,true)
+                    const node=marker(pulse(p,time),title+' · 拖动定位，右键删除',text)
+                    node.style.left=pct(time/extent)
+                    node.classList.toggle('downbeat',bar||pt.label==='1')
+                    node.classList.toggle('manual',!!pt.manual)
+                    const remove=()=>changeMark(p,k,time,null)
+                    node.oncontextmenu=e=>{
+                        e.preventDefault();e.stopPropagation()
+                        popup.menu(e.clientX,e.clientY,[['删除'+name,remove,'Del']])
+                    }
+                    node.onkeydown=e=>{
+                        if(e.key!=='Delete'&&e.key!=='Backspace')return
+                        e.preventDefault();e.stopPropagation()
+                        if(!e.repeat)remove()
+                    }
+                    // Labels extend beyond the tick. Only the stem itself is occupied.
+                    node.ondblclick=e=>{
+                        if(pt.manual||Math.abs(e.clientX-node.getBoundingClientRect().left)<3)e.stopPropagation()
+                    }
                     node.onpointerdown=e=>{
-                        if(e.button||options.canEdit?.()===false)return
+                        if(e.button||p.isRecording()||options.canEdit?.()===false)return
                         e.stopPropagation()
                         const start=e.clientX,scale=extent/body.getBoundingClientRect().width
-                        const time=p.tempoMap.ppqnToSeconds(tick)
                         node.setPointerCapture(e.pointerId)
                         node.onpointermove=move=>{node.style.transform='translateX('+(move.clientX-start)+'px)'}
                         node.onlostpointercapture=()=>{
@@ -687,7 +719,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
                         node.onpointerup=up=>{
                             const dx=up.clientX-start
                             if(Math.abs(dx)<3||source()!==p||options.canEdit?.()===false)return
-                            attempt(()=>moveGridPulse(p,tick,time+dx*scale,bar))
+                            changeMark(p,k,time,time+dx*scale)
                         }
                     }
                 }
@@ -1283,16 +1315,31 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             projectLife.terminate()
             tracks.clear()
             showTempo=true
+            visibleLanes.clear()
             tempoSelection=undefined
             gridDirty=true
             guidesDirty=true
             if(p){
                 const dirty=()=>{guidesDirty=true}
+                let conductorPending=false
+                const conductorChanged=()=>{
+                    dirty();gridDirty=true
+                    if(conductorPending)return
+                    conductorPending=true
+                    queueMicrotask(()=>{
+                        conductorPending=false
+                        if(project===p&&element.isConnected)refresh(selection)
+                    })
+                }
                 projectLife.ownAll(
                     MetaData.catchupAndSubscribe(p.rootBox,folderOrigin,()=>{tints=studioTintMap(p)}),
+                    watchRhythm(p,()=>{
+                        gridDirty=true
+                        if(project===p&&rhythmBodies.size)layout()
+                    }),
                     p.boxGraph.subscribeTransaction({onBeginTransaction(){},onEndTransaction(rolledBack){if(!rolledBack)revision++}}),
-                    p.tempoMap.subscribe(()=>{dirty();gridDirty=true;revision++;tracks.tempoChanged()}),
-                    p.timelineBoxAdapter.signatureTrack.subscribe(()=>{dirty();gridDirty=true}),
+                    p.tempoMap.subscribe(()=>{conductorChanged();revision++;tracks.tempoChanged()}),
+                    p.timelineBoxAdapter.signatureTrack.subscribe(conductorChanged),
                     MetaData.catchupAndSubscribe(p.rootBox,songKeyId,dirty),
                     MetaData.catchupAndSubscribe(p.rootBox,'flowtu:timeline:Chords:v1',dirty),
                     MetaData.catchupAndSubscribe(p.rootBox,'flowtu:timeline:Arrangement:v1',dirty)
@@ -1329,9 +1376,6 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         const limit = p ? p.tempoMap.ppqnToSeconds(nativeRange.maxUnits) : 0
         extent = Number.isFinite(limit) && limit>0 ? Math.max(limit,end,selection.end) : fitted
         if(add.disabled!==!p)add.disabled=!p
-        if(showAutomation.disabled!==!rows.length)showAutomation.disabled=!rows.length
-        const auto=String(automation.size>0)
-        if(showAutomation.getAttribute('aria-pressed')!==auto)showAutomation.setAttribute('aria-pressed',auto)
         if(guidesDirty || guideExtent!==extent || guideChords!==showChords || guideArrangement!==showArrangement){
             guidesDirty=false
             if(guideExtent!==extent)gridDirty=true

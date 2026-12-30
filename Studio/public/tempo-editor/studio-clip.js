@@ -39,9 +39,114 @@ window.connectTempoClip = function connectTempoClip(clip) {
           p.meter.numerator===old.meter.numerator && p.meter.denominator===old.meter.denominator;
       });
   }
-  reportReady=ready=>clip.ready(ready,ready && !matchesProjectGrid());
+  // Restore marker edits in clip seconds. Project timing comes from syncProject.
+  let importing=false, lastMarks="";
+  function editMark(lane,from,to){
+    const k=lane==="bar"?"bars":"beats";
+    if(from===null){
+      if(!markerAt(k,to))addAt(k,to);
+      return;
+    }
+    const n=markerAt(k,from);
+    if(!n){
+      if(to!==null && !markerAt(k,to))addAt(k,to);
+      return;
+    }
+    kind=k;selectedId=n.id;
+    if(to===null){removeMark();return;}
+    const beat=k==="bars"?linkedBeatFor(n):null;
+    const time=snapTime(to,k,n.id,!!beat);
+    if(markerAt(k,time,n.id) || (beat && markerAt("beats",time,beat.id))){
+      return;
+    }
+    const before=structuredClone(edited);
+    n.time=time;n.manual=true;
+    if(k==="bars")commitBar(n,before,{initial:from,beat});
+    else{
+      sorted(edited.beats);
+      rememberPoint(before,k,[from,time],unscaledGrid);
+    }
+  }
+  function publishMarks(){
+    if(!clip.rhythm || disposed || importing)return;
+    const bars=barMarkers.map(n=>({time:n.time,manual:!!n.manual,
+      label:n.manual?"":barLabels.get(n.id)?.short.replace(/^\D+/,"")}));
+    const beats=data().beats.map(n=>({time:n.time,manual:!!n.manual,
+      label:n.manual?"":String(alignedBeats.get(n.time)?.beat??"")}));
+    const signature=JSON.stringify([bars,beats]);
+    if(signature===lastMarks)return;
+    lastMarks=signature;
+    clip.rhythm.publish(bars,beats,()=>!busy&&!raw&&!gesture&&clip.canEditMarks?.()!==false,edits=>{
+      if(!disposed && !raw && !busy && clip.canEditMarks?.()!==false)loadMarks(edits);
+    });
+  }
+  // Capture only the user's marker edits. Installing a detector result or a
+  // project grid must never create hundreds of independent project markers.
+  if(clip.rhythm)onMarkerEdit=before=>{
+    if(disposed || importing || raw)return;
+    const edits=[];
+    for(const lane of ["bar","beat"]){
+      const hidden=new Set(lane==="bar"?before.hiddenBarIds:[]);
+      const old=new Map(before[lane+"s"].filter(n=>!hidden.has(n.id)).map(n=>[n.id,n.time]));
+      for(const {id,time} of lane==="bar"?barMarkers:edited.beats){
+        const from=old.get(id)??null;
+        if(from!==time)edits.push({lane,from,to:time});
+        old.delete(id);
+      }
+      for(const from of old.values())edits.push({lane,from,to:null});
+    }
+    clip.rhythm.record(edits);
+  };
+  function loadMarks(edits){
+    if(!clip.rhythm)return;
+    const wasSnapping=snap;
+    importing=true;
+    snap=false;
+    try{
+      const list=edits??clip.rhythm.initial();
+      // A committed grid already contains the retiming. Restore the separate
+      // input points in one pass, without splitting bars or fitting again.
+      if(!edits && projectSource() && list.some(c=>c.committed)){
+        initializeBeatSnaps(original.beats);
+        for(const {lane,from,to,manual,committed} of list){
+          if(!committed)continue;
+          const points=lane==="bar"?edited.bars:edited.beats;
+          if(from!==null){
+            const i=points.findIndex(n=>Math.abs(n.time-from)<.0005);
+            if(i>=0)points.splice(i,1);
+          }
+          if(to!==null){
+            const mark=points.find(n=>Math.abs(n.time-to)<.0005);
+            if(mark)mark.manual=manual;
+            else points.push({time:to,manual,id:crypto.randomUUID()});
+          }
+        }
+        sorted(edited.beats);sorted(edited.bars);
+        invalidateGrid();syncGrid();
+      }
+      for(const {lane,from,to,manual,committed} of list){
+        if(!edits && committed && projectSource())continue;
+        if(committed && !projectSource() && !manual)continue;
+        editMark(lane,from,to);
+        if(to!==null && manual===false){
+          const mark=markerAt(lane==="bar"?"bars":"beats",to);
+          if(mark)mark.manual=false;
+        }
+      }
+    }finally{
+      snap=wasSnapping;
+      importing=false;
+      undoStack=[];redoStack=[];selectedId=null;lastMarks="";
+      refresh();
+    }
+  }
+  reportReady=ready=>{
+    clip.ready(ready,ready && !matchesProjectGrid());
+    publishMarks();
+  };
   $("saved").textContent="应用到工程后保留修改";
   install({key:"project",result:clip.projectGrid});
+  loadMarks();
   // Keep the full source for analysis. Start the view at the clicked point
   // in clip-relative seconds, including when the clip is offset in the project.
   if (clip.offset > 0 && clip.offset < duration()) {
@@ -81,6 +186,7 @@ window.connectTempoClip = function connectTempoClip(clip) {
         invalidateGrid();
         refresh();
       }
+      loadMarks();
       status((clip.platform?"FlowTU · ":"")+(result.detector || "检测完成")+(result.meters.length?"":" · 暂用工程拍号"));
     } catch (error) {
       if (!disposed) status(error.message+(projectSource()?"（保留工程网格）":"（保留上次结果）"), true);
@@ -90,7 +196,7 @@ window.connectTempoClip = function connectTempoClip(clip) {
     }
   };
   return {
-    dispose() { disposed = true; audio.pause(); resetClicks(); },
+    dispose() { disposed = true; clip.rhythm?.close(); audio.pause(); resetClicks(); },
     position:()=>audio.currentTime,
     follow(time,playing){
       if(disposed || !Number.isFinite(time) || time===lastTime)return;
@@ -112,6 +218,7 @@ window.connectTempoClip = function connectTempoClip(clip) {
       clip.projectGrid=grid;
       $("gridMode").value="anchors";
       install({key:"project",result:grid});
+      loadMarks();
       resetClicks();
       status(draft?"已同步工程 · 可恢复草稿":"已同步工程网格");
     },

@@ -181,6 +181,7 @@ let track = null, analysis = null, original = blank(), edited = blank();
 const projectSource=()=>analysis?.key==="project"?analysis.result:null;
 const barNumber=bar=>bar+(projectSource()?.firstBar??1)-1;
 let reportReady=()=>{};
+let onMarkerEdit;
 let raw = false, kind = "bars", selectedId = null, snap = false, beatEditTime=null;
 let undoStack = [], redoStack = [], start = 0, span = 24, generation = 0, busy = false, opening = false;
 let gesture = null, rememberedX = 0, scheduledUntil = 0, soundContext, activeClicks = [];
@@ -472,6 +473,7 @@ function refreshEdit(markersOnly,steadyGrid,reconcile=false){
 function remember(before=structuredClone(edited),markersOnly=false,steadyGrid=false,reconcile=true) {
   undoStack.push({state:before,markersOnly,steadyGrid}); if(undoStack.length>60) undoStack.shift();
   redoStack=[];refreshEdit(markersOnly,steadyGrid,reconcile);
+  onMarkerEdit?.(before);
 }
 function beatFitFor(time,reference){
   if(time>=duration())return null;
@@ -514,6 +516,7 @@ function applyHistory(back) {
   if(raw || !from.length) return;
   const {state,markersOnly,steadyGrid}=from.pop();
   to.push({state:edited,markersOnly,steadyGrid});edited=state;refreshEdit(markersOnly,steadyGrid);
+  onMarkerEdit?.(to.at(-1).state);
 }
 function setRaw(value) {
   if(raw===value) return;

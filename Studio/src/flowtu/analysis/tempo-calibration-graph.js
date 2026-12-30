@@ -1,6 +1,7 @@
 import { curve } from './tempo-calibration-map.js'
 import { captureConductor, writeConductor } from './tempo-calibration-conductor.js'
 import { projectClicks } from './tempo-calibration-clicks.js'
+import {consumeRhythmMarks} from '../StudioRhythmMarkers'
 let native
 export function configureCalibrationGraph(deps) { native=deps }
 const lengthOf = audio=>audio.numberOfFrames/audio.sampleRate
@@ -75,7 +76,10 @@ export async function applyCalibration(p,check) {
     })
     if(staged?.precommit)await staged.precommit()
     check()
+    const startSec=project.tempoMap.ppqnToSeconds(options.anchor)
+    const endSec=project.tempoMap.ppqnToSeconds(options.end)
     project.editing.modify(()=>{
+      if(options.analysis.exactGrid)consumeRhythmMarks(project,startSec,endSec)
       writeConductor(project,map,capture,native)
       if(map.anchor===0)native.savePickup(project,map.firstBar)
       regrid?.()

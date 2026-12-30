@@ -31,6 +31,12 @@
 .ft-st-bar .ft-st-grid-point:after {content:"";position:absolute;top:4px;left:0;width:4px;height:4px;background:currentColor}
 .ft-st-scroll .ft-st-beat .ft-st-grid-point {color:#82a1ae;font-size:10px}
 .ft-st-scroll .ft-st-beat .ft-st-grid-point.downbeat {color:var(--pulse)}
+.ft-st-scroll .ft-st-rhythm .ft-st-grid-point.manual {z-index:1;color:var(--pulse);background:color-mix(in srgb,var(--pulse) 16%,transparent);width:10px;min-width:10px;padding:0;overflow:visible}
+.ft-st-scroll .ft-st-rhythm .ft-st-grid-point.manual:not(:empty) {width:auto;padding:0 3px 0 7px}
+.ft-st-scroll .ft-st-rhythm .ft-st-grid-point.manual:before {top:0;bottom:0;width:2px}
+.ft-st-scroll .ft-st-rhythm .ft-st-grid-point.manual:after {top:2px;left:0;width:9px;height:7px;border-radius:0;clip-path:polygon(0 0,100% 0,100% 75%,0 100%)}
+.ft-st-scroll .ft-st-beat .ft-st-grid-point.manual:after {top:8px;left:-2px;width:6px;height:6px;clip-path:none}
+.ft-st-scroll .ft-st-rhythm .ft-st-grid-point:focus {outline:1px solid var(--pulse);outline-offset:-1px;color:white;z-index:3}
 .ft-st-beat .ft-st-grid-point:after {content:"";position:absolute;top:10px;left:-1.5px;width:4px;height:4px;border-radius:50%;background:currentColor}
 .ft-st-scroll .ft-st-grid-point:is(:hover,:active) {z-index:2;background:#414244;color:#fff}
 .ft-st-scroll .ft-st-tempo .ft-st-guide-body {overflow:hidden;background-color:#faad5710;cursor:crosshair}

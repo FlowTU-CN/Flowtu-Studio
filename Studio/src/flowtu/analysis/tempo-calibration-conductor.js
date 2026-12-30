@@ -49,7 +49,7 @@ function writeTempo(project, plan, snap, deps) {
   for(const point of plan.tempos) if(point.tick>=start&&point.tick<finish)add(point.tick,point.value)
   // Warp is local even on the final clip. Resume the previous clock at the
   // rendered end, reusing an existing boundary event if there is one.
-  if((plan.warp || snap.lastRegion > end + 0.5 || active.some(v => v.tick >= end) || snap.meters.some(m => m.tick >= end)) && !active.some(v=>v.tick===end)) {
+  if((plan.resume || plan.warp || snap.lastRegion > end + 0.5 || active.some(v => v.tick >= end) || snap.meters.some(m => m.tick >= end)) && !active.some(v=>v.tick===end)) {
     const shape=after&&afterNext ? cutInterpolation(after.interpolation,(afterNext.tick-end)/(afterNext.tick-after.tick)) : none
     add(finish,restore,shape)
   }
@@ -57,7 +57,14 @@ function writeTempo(project, plan, snap, deps) {
   // native adapters are unsubscribed when the surrounding transaction commits.
   for(const v of snap.values) {
     if(v.tick>=start && v.tick<end) v.adapter.box.delete()
-    else if(v.tick>=end && delta) v.adapter.box.position.setValue(v.tick+delta)
+    else if(v.tick>=end && delta) {
+      // Moving the tail in place can collide with another event still indexed
+      // at the destination during the transaction (especially after a merge).
+      if(plan.resume){
+        v.adapter.box.delete()
+        add(v.tick+delta,v.value,v.interpolation)
+      }else v.adapter.box.position.setValue(v.tick+delta)
+    }
   }
   for(const point of additions.values())collection.createEvent(point)
   t.box.tempoTrack.enabled.setValue(true)
@@ -100,7 +107,7 @@ function writeMeters(project, plan, snap, deps) {
     result.push({...meter,tick,count})
   }
   for(const m of plan.meters.filter(m=>m.tick>=start&&m.tick<finish))emit(m,'detected')
-  const continues=plan.warp||snap.lastRegion>end+.5||snap.values.some(p=>p.tick>=end)||after.length>0
+  const continues=plan.resume||plan.warp||snap.lastRegion>end+.5||snap.values.some(p=>p.tick>=end)||after.length>0
   if(continues&&!after.some(m=>m.tick===finish)&&!sameMeter(result.at(-1),restored)) {
     const prev=result.at(-1)
     const nextBar=prev.tick+Math.ceil((finish-prev.tick)/barSize(prev)-1e-8)*barSize(prev)

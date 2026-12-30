@@ -1,5 +1,6 @@
 import {analysisStatus,analyzeWave,usePlatformTempo} from './analysis-jobs.ts'
 import {analysisEndpoint} from '../studio-transport.mjs'
+import {clipRhythm} from '../StudioRhythmMarkers'
 import { withFirstDownbeat } from './tempo-pickup.js'
 import { requestAnalysis } from './analysis-trace.js'
 import { audioRegions, fingerprint } from './audio-source.js'
@@ -343,6 +344,7 @@ export async function mountTempoCalibration(service, target, panel, session) {
       for (const child of panel.children) child.hidden = true;
       session.trace.finish();
       gridView=await openTempoGrid({
+        rhythm:clipRhythm(project,()=>project.tempoMap.ppqnToSeconds(anchor),originalSeconds),
         panel, audio, wav, name:session.editor.name, offset:session.editor.offset, regionId:ids[0], signal:controller.signal, check,
         seek:time=>session.editor.seek(project.tempoMap.ppqnToSeconds(anchor)+time),
         onPlay:()=>{if(project.engine.isPlaying.getValue())project.engine.stop()},

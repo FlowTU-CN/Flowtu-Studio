@@ -23,11 +23,11 @@
 .ft-st-ruler {position:sticky;top:0;height:var(--st-top);z-index:8;background:var(--st-base);grid-template-rows:minmax(0,1fr)}
 .ft-st-corner,.ft-st-head,.ft-st-scroll .ft-st-guide-label,.ft-st-auto-label {position:sticky;left:0;z-index:5;background:var(--st-base);border-right:1px solid var(--st-rule)}
 .ft-st-corner {display:flex;align-items:center;padding:0 14px;justify-content:space-between}
-.ft-st-scroll .ft-st-globals {flex:none;gap:6px;padding:5px 7px;font-size:12px;border-radius:5px;color:#ddd;background:#303030}
+.ft-st-scroll .ft-st-globals {flex:none;gap:6px;height:29px;padding:0 8px;font-size:12px;font-weight:550;border-radius:6px;color:#bdbdbd}
 .ft-st-globals:after {content:"";border:4px solid transparent;border-top-color:currentColor;margin-top:5px}
 .ft-st-scroll .ft-st-add {padding:0 6px;height:32px;gap:10px;border-radius:5px;color:#f5f5f5;font-size:14px;font-weight:550}
 .ft-st-add:before {content:"";width:15px;height:15px;background:linear-gradient(currentColor,currentColor) center/100% 1.7px no-repeat,linear-gradient(currentColor,currentColor) center/1.7px 100% no-repeat}
-.ft-st-scroll .ft-st-add:hover,.ft-st-scroll :is(.ft-st-tool,.ft-st-fx):hover {background:#2c2c2c;color:#fff}
+.ft-st-scroll :is(.ft-st-add,.ft-st-globals,.ft-st-tool,.ft-st-fx):hover {background:#2c2c2c;color:#fff}
 .ft-st-axis,.ft-st-marks {position:relative;height:100%;overflow:hidden;cursor:crosshair;touch-action:none;grid-area:1/2}
 .ft-st-marks {pointer-events:none;background:linear-gradient(90deg,#464646 1px,transparent 1px) left bottom / var(--st-step) 8px repeat-x}
 .ft-st-mark {position:absolute;bottom:0;display:block;height:24px;padding-left:6px;border-left:1px solid #676767;white-space:nowrap;color:#bdbdbd;font-size:11px;line-height:1;font-variant-numeric:tabular-nums}
@@ -162,11 +162,15 @@
 }
 @container (max-width:650px) {
     .ft-st-scroll .ft-st-sheet {--st-head:14rem}
+    .ft-st-corner {padding-inline:6px}
+    .ft-st-scroll .ft-st-globals {gap:4px;padding-inline:5px}
 }
 @container (max-width:425px) {
     .ft-st-scroll .ft-st-sheet {--st-head:137px}
     .ft-st-head {padding-inline:13px 5px;gap:5px}
     .ft-st-corner {padding:0 4px}
+    .ft-st-scroll .ft-st-globals {font-size:11px;gap:3px;padding-inline:4px}
+    .ft-st-scroll .ft-st-globals svg {width:14px;height:14px}
     .ft-st-scroll .ft-st-add {font-size:0;gap:0;padding:0 5px}
     .ft-st-icon,.ft-st-strip .ft-st-tool:first-of-type,.ft-st-guide-label svg:first-child {display:none}
     .ft-st-strip .ft-st-tool[aria-pressed] {display:none}
