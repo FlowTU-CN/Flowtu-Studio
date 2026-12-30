@@ -383,13 +383,33 @@ const ScoreGrid = (() => {
   }
   // The native clock already knows every pulse. Do not try to infer a new
   // downbeat at time zero or quantize a ramp from the list of tempo changes.
-  function projectTiming(project,meters,includeNext){
+  // Keep the native pulses before the edit (including a partial first bar).
+  // Integrate quarter-note BPM between control points, carrying the fraction
+  // of the current beat across changes instead of restarting the beat there.
+  function retimeProject(project,meters,plan,duration,includeNext){
+    const change=plan.find(p=>p.corrected)?.time;
+    if(change==null)return includeNext && project.nextBeatTime!=null?[...project.beats,project.nextBeatTime]:project.beats;
+    const clock=clockFor(plan,project.bpm);
+    const times=project.beats.filter(time=>time<=change+EPS);
+    let time=times.at(-1)??project.beats[0],mi=0;
+    if(!times.length)times.push(time);
+    while(time<duration-EPS){
+      while(mi+1<meters.length && meters[mi+1].time<=time+EPS)mi++;
+      const next=clock.seconds(clock.quarters(time)+4/meters[mi].denominator);
+      time=Math.min(next,meters[mi+1]?.time??Infinity);
+      if(includeNext || time<duration-EPS)times.push(time);
+    }
+    return times;
+  }
+  function projectTiming(project,meters,times){
     const events=[];
     let mi=0,bar=1,beat=project.firstBeat;
-    const times=includeNext && project.nextBeatTime!=null?[...project.beats,project.nextBeatTime]:project.beats;
     for(const time of times){
       if(beat>meters[mi].numerator){beat=1;bar++;}
-      while(mi+1<meters.length && meters[mi+1].time<=time+EPS)mi++;
+      while(mi+1<meters.length && meters[mi+1].time<=time+EPS){
+        mi++;
+        if(beat!==1){bar++;beat=1;}
+      }
       const meter=meters[mi],groups=meter.groups;
       const accent=beat===1?"down":beat===3 && meter.numerator===4?"secondary":"beat";
       events.push({time,bar,beat,unit:beat,sub:1,meter,groups,accent,source:"project",id:bar+"."+beat+".1"});
@@ -403,8 +423,12 @@ const ScoreGrid = (() => {
     if(!meters.length || !reference.length)return [];
     const changed=meters.length!==reference.length || meters.some((m,i)=>!sameNotation(m,reference[i]));
     if(project && project.beats.length && mode==="anchors" &&
-      plan.length===project.tempos.length && !plan.some(p=>p.corrected)){
-      const timing=projectTiming(project,reference,changed);
+      (plan.length===project.tempos.length || plan.some(p=>p.corrected))){
+      const beats=retimeProject(project,reference,plan,duration,changed);
+      const timing=projectTiming(project,reference,beats);
+      for(const event of timing)if(plan[firstAt(plan,event.time+EPS)-1]?.corrected){
+        event.corrected=true;event.source="tempo";
+      }
       return changed?regroup(timing,meters,duration,plan):timing;
     }
     const referenceById=new Map(reference.filter(m=>m.id!=null).map(m=>[m.id,m]));
@@ -593,6 +617,7 @@ const ScoreGrid = (() => {
     const previous=new Set(Object.keys(snaps).map(sameStartAndNotation));
     const updates={};
     for(const range of ranges){
+      if(range.main.some(i=>score[i].corrected))continue;
       if(!previous.has(sameStartAndNotation(range.key)))continue;
       const fit=matchBeatRange(score,range,beats,duration);
       if(fit.times && !fit.aligned)updates[range.key]=fit.times;

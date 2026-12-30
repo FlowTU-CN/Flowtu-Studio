@@ -351,8 +351,10 @@ window.connectTempoClip = function connectTempoClip(clip) {
           meters.push({time:head.time, numerator:units, denominator:head.meter.denominator});
         }
       }
+      const controls=edited.tempos.filter(p=>p.manual && !scaledAt(p.time)).map(({time,bpm})=>({time,bpm}));
       return {
         exactGrid:true, bpm:gridTempos[0].quarterBpm,
+        ...(controls.length?{tempoControls:controls}:{}),
         keepProjectLength:!!unchanged,
         projectLead:project && gridTempos[0].time===project.beats[0] ? project.leadTicks : null,
         beats:gridTempos.map(p => p.time), beatLengths:gridTempos.map(p => p.quarters),

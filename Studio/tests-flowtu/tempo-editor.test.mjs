@@ -220,6 +220,78 @@ test('Clip grid starts on the current project, edits waveform boundaries offline
     assert.deepEqual(errors,[])
 })
 
+test('Tempo handles retime the live grid, keep the earlier beats and undo each drag as one edit',browserTest,async t=>{
+    const {page,errors,origin}=await editorPage(t)
+    await page.goto(origin+'index.html')
+    await page.evaluate(()=>{
+        // The clip starts halfway through a beat, before beat 3.
+        const beats=Array.from({length:16},(_,i)=>.25+i*.5)
+        const projectGrid={bpm:120,beats,downbeats:beats.filter((_,i)=>i%4===2),firstBeat:3,firstBar:7,
+            leadTicks:480,nextBeatTime:8.25,tempos:[{time:0,bpm:120}],
+            meters:[{time:0,numerator:4,denominator:4,beatQuarters:1,groups:[1,1,1,1]}]}
+        window.editor=window.connectTempoClip({track:{id:'tempo-drag',name:'clip',duration:8,peaks:[0,0],peakStep:8},
+            url:'',offset:0,projectGrid,ready(){},detect:async()=>({key:'detected-drag',result:{
+                ...projectGrid,beats:beats.map(t=>t-.25),downbeats:[0,2,4,6],firstBeat:1,leadTicks:0}})})
+        if(document.getElementById('row-tempos').hidden)document.querySelector('#trackChoices button').click()
+    })
+    const lane=page.locator('#c-tempos')
+    await lane.scrollIntoViewIfNeeded()
+    const r=await lane.boundingBox()
+    const read=()=>page.evaluate(()=>window.editor.snapshot())
+    const drag=async(time,dy)=>{
+        const x=r.x+r.width*time/8,y=r.y+r.height*.6
+        await page.mouse.move(x,y)
+        await page.mouse.down()
+        await page.mouse.move(x,y+dy,{steps:6})
+        return read()
+    }
+    const preview=await drag(1.25,-30)
+    assert.deepEqual(preview.beats.slice(0,3),[.25,.75,1.25])
+    assert.ok(Math.abs(preview.beats[3]-1.65)<1e-6)
+    assert.ok(Math.abs(preview.downbeats[1]-2.85)<1e-6)
+    assert.equal(preview.projectLead,480)
+    await page.mouse.up()
+    assert.deepEqual(await read(),preview)
+    await page.keyboard.press('Control+z')
+    assert.equal(await read(),null)
+    await page.keyboard.press('Control+y')
+    assert.deepEqual(await read(),preview)
+    await lane.click({position:{x:r.width*1.25/8,y:20}})
+    await page.keyboard.press('Delete')
+    assert.equal(await read(),null)
+    assert.ok((await drag(1.25,20)).beats[3]>1.75)
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    assert.equal(await read(),null)
+    await lane.dblclick({position:{x:r.width*2/8,y:22}})
+    const pop=page.locator('#meterEditor')
+    assert.ok(Math.abs(Number(await pop.locator('[name=at]').inputValue())-2)<.02)
+    await pop.locator('[name=at]').fill('2')
+    await pop.locator('[name=bpm]').fill('60')
+    await pop.getByText('应用速度').click()
+    const custom=await read()
+    assert.deepEqual(custom.beats.slice(0,6),[.25,.75,1.25,1.75,2.5,3.5])
+    const {curve}=await import('../src/flowtu/analysis/tempo-calibration-map.js')
+    const signatureTrack={iterateAll:()=>[{accumulatedPpqn:0,nominator:4,denominator:4}],floorToBar:t=>t-t%3840}
+    const applied=curve({timelineBoxAdapter:{signatureTrack}},custom,1440,16800,8,0)
+    assert.deepEqual(applied.tempos,[{tick:1440,value:120},{tick:5280,value:60}])
+    await page.locator('#tempoView').selectOption('input')
+    const faster=await drag(2,-10)
+    await page.mouse.up()
+    assert.ok(faster.beats[4]<2.5)
+    assert.equal(await page.evaluate(()=>edited.tempos[1].time),2)
+    await page.evaluate(()=>window.editor.detect())
+    await page.locator('#tempoView').selectOption('grid')
+    const detected=await drag(2,-30)
+    await page.mouse.up()
+    assert.ok(Math.abs(detected.beats[5]-2.4)<1e-6)
+    assert.ok(Math.abs(detected.downbeats[2]-3.6)<1e-6)
+    assert.deepEqual(await read(),detected)
+    await page.keyboard.press('Control+z')
+    assert.deepEqual((await read()).downbeats,[0,2,4,6])
+    assert.deepEqual(errors,[])
+})
+
 test('Docked audio starts read-only and keeps the draft across detail and preview',browserTest,async t=>{
     const {page,errors,origin}=await editorPage(t)
     const {outputFiles}=await require('esbuild').build({

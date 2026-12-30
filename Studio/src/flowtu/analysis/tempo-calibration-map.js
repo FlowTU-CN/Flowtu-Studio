@@ -56,6 +56,18 @@ export function curve(project, analysis, anchor, end, duration, fixed, firstDown
   const warp=Boolean(fixed && analysis.exactGrid)
   const finish=warp && analysis.keepProjectLength ? end : last.tick+Math.round((duration-last.sec)*finalTempo*quarter/60)
   points.push({tick:Math.max(last.tick+1,finish),sec:duration})
+  // A speed handle may sit between two pulses. Split that interval at the
+  // authored time instead of writing one average BPM across the whole beat.
+  if(!fixed && analysis.tempoControls?.length){
+    let right=points.length-1
+    for(const {time,bpm} of [...analysis.tempoControls].reverse()){
+      while(right>0 && points[right-1].sec>time)right--
+      const b=points[right],a=points[right-1]
+      if(!a || time<=a.sec+1e-7 || time>=b.sec-1e-7)continue
+      const tick=b.tick-Math.round((b.sec-time)*bpm*quarter/60)
+      if(tick>a.tick && tick<b.tick)points.splice(right,0,{tick,sec:time})
+    }
+  }
   // Compress straight portions of the detected beat grid while retaining phase.
   const essential = new Set([0,points.length-1])
   if(offset&&usable.length)essential.add(1)
@@ -81,6 +93,12 @@ export function curve(project, analysis, anchor, end, duration, fixed, firstDown
     : knots.slice(1).map((p,i)=>{
       const l=knots[i];return {tick:l.tick,value:60*(p.tick-l.tick)/quarter/(p.sec-l.sec)}
     })
+  // Do not turn every generated beat into a new speed change on reopening.
+  if(!fixed && analysis.tempoControls?.length){
+    for(let i=tempos.length-1;i>0;i--){
+      if(Math.abs(tempos[i].value-tempos[i-1].value)<1e-7)tempos.splice(i,1)
+    }
+  }
   let tempoStart=anchor
   if(start!==anchor){
     // Re-time only the end of the preceding incomplete beat. Outside that

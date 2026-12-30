@@ -174,6 +174,7 @@ tempoView.innerHTML='<option value="grid">网格速度</option><option value="in
 tempoView.onclick=e=>e.stopPropagation();
 $("label-tempos").append(tempoView);
 const tempoCanvas=$("c-tempos"),tempoColumn=document.createElement("div"),tempoActions=document.createElement("div");
+let tempoAxis;
 const tempoReadout=document.createElement("div");
 tempoReadout.id="tempoReadout";
 tempoReadout.innerHTML='<strong></strong><span></span><span></span>';
@@ -540,7 +541,8 @@ function setRaw(value) {
 }
 function select(k,id=null) {kind=k;selectedId=id;beatEditTime=null;refresh();}
 const laneEvents=k=>k==="grid"?scoreEvents:k==="bars"?barLaneEvents():k==="tempos"?tempoLaneEvents():data()[k];
-const chosen = () => laneEvents(kind)?.find(n=>n.id===selectedId);
+const chosen = () => laneEvents(kind)?.find(n=>n.id===selectedId) ??
+  (kind==="tempos" && showingGridTempo()?edited.tempos.find(n=>n.id===selectedId):undefined);
 function sourceBar(event){
   if(!event)return null;
   if(event.barMarkerId)return barMarkers.find(b=>b.id===event.barMarkerId)??null;
@@ -662,7 +664,12 @@ function canMergeLine(event){
 function removeMark() {
   if(raw || kind==="audio") return;
   if(kind==="tempos" && showingGridTempo()){
-    notify("网格速度由主拍生成，请移动拍点或切到「输入速度」编辑");return;
+    const point=chosen();
+    if(!point?.manual){notify("圆点显示网格主拍速度。双击设置速度点，上下拖动调整 BPM。");return;}
+    const before=structuredClone(edited),source=original.tempos.find(n=>n.id===point.id);
+    if(source)edited.tempos[edited.tempos.indexOf(point)]={...source};
+    else edited.tempos=edited.tempos.filter(n=>n!==point);
+    sorted(edited.tempos);selectedId=null;remember(before,false,false,false);return;
   }
   const selected=chosen(),scoreBar=kind==="grid" || (kind==="bars" && showingScoreBars());
   if(scoreBar && !canMergeLine(selected))return;
@@ -818,10 +825,9 @@ function applyTempo(marker,time,bpm){
     notify("该位置已有速度点");return false;
   }
   const before=structuredClone(edited),node=marker || {id:crypto.randomUUID()};
-  node.time=time;node.bpm=bpm;
+  node.time=time;node.bpm=bpm;node.manual=true;
   if(!marker)edited.tempos.push(node);
-  sorted(edited.tempos);kind="tempos";selectedId=node.id;closeMeterEditor();remember(before);
-  if(showingGridTempo())select("tempos",gridTempoAt(time)?.id);
+  sorted(edited.tempos);kind="tempos";selectedId=node.id;closeMeterEditor();remember(before,false,false,false);
   return true;
 }
 function tempoForm(marker,time,popup=false){
@@ -835,13 +841,17 @@ function tempoForm(marker,time,popup=false){
   const actions=document.createElement("div");actions.className="actionrow";actions.innerHTML='<button type="submit">应用速度</button>';
   if(marker){
     const del=document.createElement("button");del.type="button";del.textContent="删除";
-    del.onclick=()=>{closeMeterEditor();if(showingGridTempo())setTempoView(false);kind="tempos";selectedId=marker.id;removeMark();};actions.append(del);
+    del.onclick=()=>{closeMeterEditor();if(showingGridTempo()&&!marker.manual)setTempoView(false);kind="tempos";selectedId=marker.id;removeMark();};actions.append(del);
   }
   if(popup){
     const cancel=document.createElement("button");cancel.type="button";cancel.textContent="取消";cancel.onclick=closeMeterEditor;actions.append(cancel);
   }
   form.append(actions);
-  form.onsubmit=e=>{e.preventDefault();applyTempo(marker,at.valueAsNumber,bpm.valueAsNumber);};
+  form.onsubmit=e=>{
+    e.preventDefault();
+    const t=Math.abs(at.valueAsNumber-time)<.00000051?time:at.valueAsNumber;
+    applyTempo(marker,t,bpm.valueAsNumber);
+  };
   return form;
 }
 function openTempoEditor(time,marker,x,y){
@@ -886,7 +896,7 @@ function panel() {
     return;
   }
   const scoreBar=kind==="bars" && showingScoreBars();
-  if(kind==="tempos" && showingGridTempo()){
+  if(kind==="tempos" && showingGridTempo() && !n?.manual){
     title.textContent=n?"第 "+barNumber(n.bar)+" 小节 · 第 "+n.beat+" 拍":"网格速度";
     area.append(title);
     if(n){
@@ -903,7 +913,7 @@ function panel() {
       area.append(dl);
     }
     const hint=document.createElement("p");
-    hint.textContent="网格速度随实际主拍更新。拖动拍点或小节线后，可在这里检查相邻两拍的速度。拍内细分不单独计拍。";
+    hint.textContent="上下拖动圆点调整速度，双击空白处新增速度点。菱形表示手动速度点，按 Delete 可撤销该点的调整。";
     const input=document.createElement("button");input.className="addMark";input.textContent="编辑输入速度与倍率";
     input.onclick=()=>setTempoView(false);
     area.append(hint,input);
@@ -1512,7 +1522,7 @@ function syncTempoView(){
   tempoView.value=auto?"grid":"input";
   tempoReadout.hidden=!auto;
   tempoActions.hidden=auto;
-  tempoCanvas.title=auto?"点击查看主拍速度，双击设置输入速度。可在左侧切换到输入速度编辑倍率。":"双击设置速度点，拖动圆点调整生效位置";
+  tempoCanvas.title="上下拖动调整 BPM，按住 Shift 微调，双击设置速度点。"+(auto?"菱形是手动速度点。":"左右拖动调整生效位置。");
   $("count-tempos").textContent=track?tempoLaneEvents().length+(auto?" 拍":" 点"):"—";
 }
 function setTempoView(auto){
@@ -1524,6 +1534,11 @@ function setTempoView(auto){
 }
 tempoView.onchange=()=>setTempoView(tempoView.value==="grid");
 function gridTempoReadout(){
+  const control=kind==="tempos" && chosen();
+  if(control?.manual){
+    const next=edited.tempos[edited.tempos.indexOf(control)+1];
+    return [control.bpm.toFixed(2)+" BPM",fmt(control.time,true)+" – "+(next?fmt(next.time,true):"片段末尾"),"手动速度 · 四分音符"];
+  }
   // Use the dragged marker, even when the transport is parked elsewhere.
   // Keep both intervals visible while the aligned beat is selected and paused.
   const moving=gesture?.moved && (gesture.k==="bars" || gesture.k==="beats");
@@ -1706,14 +1721,17 @@ function drawLane(k,range){
       });
     }else{
       const a=Math.max(0,lower(nodes,start)-1);
-      // Plot at label precision. A minimum 1 BPM span keeps tiny differences
-      // from filling the lane without changing the playback or grid data.
+      // Keep the scale fixed under the pointer while the grid is regenerated.
       const labels=nodes.slice(a,lower(nodes,start+span+1e-7)).map(n=>n.bpm.toFixed(2));
       const bpms=labels.map(Number);
-      const lo=Math.min(...bpms),hi=Math.max(...bpms);
-      const center=(lo+hi)/2,spread=Math.max(1,hi-lo);
-      const y=i=>h*(.625-(bpms[i-a]-center)/spread*.39);
       const auto=showingGridTempo(),current=auto && gridTempoAt(audio.currentTime);
+      const handles=auto?edited.tempos.filter(p=>p.manual && p.time>=start && p.time<=start+span):[];
+      const displayBpm=p=>p.bpm/(gridTempoAt(p.time)?.quarters||1);
+      const values=bpms.concat(handles.map(displayBpm));
+      const lo=Math.min(...values),hi=Math.max(...values);
+      tempoAxis=gesture?.axis??{center:(lo+hi)/2,step:Math.max(1,(hi-lo)/(h*.39))};
+      const levelAt=bpm=>clamp(h*.625-(bpm-tempoAxis.center)/tempoAxis.step,5,h-5);
+      const y=i=>levelAt(bpms[i-a]);
       let last=-70;
       for(let i=a;i<nodes.length && nodes[i].time<=start+span;i++){
         const n=nodes[i],x=xpos(n.time,w),end=nodes[i+1]?xpos(nodes[i+1].time,w):w,level=y(i);
@@ -1729,6 +1747,13 @@ function drawLane(k,range){
           const label=labels[i-a];
           if(end>labelX+c.measureText(label).width+2 || isActive(n)){textAt(c,label,labelX,Math.max(10,level-12),color);last=labelX;}
         }
+      }
+      for(const p of handles){
+        const x=xpos(p.time,w),level=levelAt(displayBpm(p));
+        line(c,x,0,x,h,"#edb47d77");
+        c.save();c.translate(x,level);c.rotate(Math.PI/4);
+        c.fillStyle=isActive(p)?"#fff":"#ffb465";c.fillRect(-4,-4,8,8);
+        c.strokeStyle="#422f20";c.strokeRect(-4,-4,8,8);c.restore();
       }
     }
   }
@@ -1828,8 +1853,10 @@ function hit(k,t,y,w){
   }
   const nodes=laneEvents(k) || [];
   if(k==="tempos" && showingGridTempo()){
-    const i=lower(nodes,t);
-    return [k,nodes[i] && (nodes[i].time-t)*w/span<=Math.min(4,w/span*.025)?nodes[i]:nodes[i-1]];
+    const reach=6*span/w;
+    const near=list=>list.slice(lower(list,t-reach),lower(list,t+reach+1e-7));
+    const nearest=list=>list.sort((a,b)=>Math.abs(a.time-t)-Math.abs(b.time-t))[0];
+    return [k,nearest(near(edited.tempos).filter(n=>n.manual))??nearest(near(nodes))];
   }
   const i=lower(nodes,t);
   const candidates=[nodes[i-1],nodes[i]].filter(Boolean);
@@ -1876,9 +1903,16 @@ for(const k of Object.keys(info)){
     // always edits the source point, including in a scaled region.
     const [target,n]=line?["grid",line]:flagRow?hit("beats",t,18,r.width):k==="audio"?[k,null]:hit(k,t,e.clientY-r.top,r.width);
     if(n){
+      if(target==="tempos" && !raw && !opening){
+        const auto=showingGridTempo(),marker=auto?markerAt("tempos",n.time):n;
+        select(target,n.id);
+        gesture={mode:"tempo",el,k:target,auto,axis:tempoAxis,initial:n.time,at:t,x:e.clientX,y:e.clientY,
+          id:marker?.id,bpm:n.quarterBpm??n.bpm,quarters:auto?(n.quarters??gridTempoAt(n.time)?.quarters??1):1};
+        return;
+      }
       const editable=line || (target==="bars" && showingScoreBars())?sourceBar(n):n;
       const create=!editable && (line || (target==="bars" && $("gridMode").value==="anchors"));
-      const readOnly=raw || opening || (target==="grid" && !line) || (target==="tempos" && showingGridTempo()) || (!editable&&!create);
+      const readOnly=raw || opening || (target==="grid" && !line) || (!editable&&!create);
       select(target,n.id);
       gesture={mode:readOnly?"raw":"mark",el,k:line?"bars":target,id:editable?.id,create:!!create,
         boundary:line?line.bar-1:undefined,x:e.clientX,at:t,initial:n.time,moved:false,before:null};
@@ -1891,6 +1925,10 @@ for(const k of Object.keys(info)){
     if(compactView){
       if(gesture?.el===el && gesture.mode==="scrub")seek(pointerTime(e,el));
       return;
+    }
+    if(k==="tempos" && !gesture){
+      const r=el.getBoundingClientRect();
+      el.style.cursor=!raw && hit(k,pointerTime(e,el),e.clientY-r.top,r.width)[1]?"ns-resize":"crosshair";
     }
     if(k==="grid" && !gesture){
       const bar=gridBarAt(pointerTime(e,el),el.getBoundingClientRect().width);
@@ -1918,6 +1956,30 @@ for(const k of Object.keys(info)){
       redraw();return;
     }
     if(gesture.mode==="scrub"){seek(t);return;}
+    if(gesture.mode==="tempo"){
+      const g=gesture,dy=g.y-e.clientY,dx=e.clientX-g.x;
+      if(!g.moved){
+        if(Math.max(Math.abs(dy),g.auto?0:Math.abs(dx))<3)return;
+        g.vertical=g.auto || Math.abs(dy)>=Math.abs(dx);
+        g.before=structuredClone(edited);
+        if(!g.id){
+          g.id=crypto.randomUUID();
+          edited.tempos.push({id:g.id,time:g.initial,bpm:g.bpm});
+          sorted(edited.tempos);
+        }
+        selectedId=g.id;g.moved=true;
+      }
+      const point=edited.tempos.find(n=>n.id===g.id);
+      point.manual=true;
+      if(g.vertical){
+        const step=e.shiftKey ? .1 : Math.min(2,g.axis?.step??1);
+        point.bpm=clamp(+(g.bpm+dy*step*g.quarters).toFixed(2),1,999);
+      }else{
+        point.time=snapTime(g.initial+t-g.at,"tempos",g.id);
+        sorted(edited.tempos);
+      }
+      invalidateGrid();redraw();return;
+    }
     if(gesture.mode!=="mark" || (!gesture.moved && Math.abs(e.clientX-gesture.x)<3))return;
     if(!gesture.moved){
       gesture.before=structuredClone(edited);
@@ -1965,6 +2027,16 @@ for(const k of Object.keys(info)){
   const end=cancel=>{
     if(!gesture || gesture.el!==el)return;
     const g=gesture;gesture=null;
+    if(g.mode==="tempo"){
+      if(!g.moved){if(!cancel)seek(g.initial);return;}
+      const point=edited.tempos.find(n=>n.id===g.id);
+      const overlap=markerAt("tempos",point.time,g.id);
+      if(cancel || overlap || (g.vertical?Math.abs(point.bpm-g.bpm)<.005:point.time===g.initial)){
+        edited=g.before;selectedId=null;invalidateGrid();refresh();
+        if(overlap)notify("该位置已有速度点");
+      }else remember(g.before,false,false,false);
+      return;
+    }
     if(g.mode==="selection"){
       if(cancel){audioSelection=g.prior;redraw();return;}
       if(g.moved && audioSelection){selectAudio(audioSelection.start,audioSelection.end);return;}
@@ -2148,6 +2220,10 @@ setInterval(()=>{
   scheduleClicks();redraw();
 },32);
 document.addEventListener("keydown",e=>{
+  if(gesture?.mode==="tempo"){
+    if(e.key==="Escape"){e.preventDefault();gesture.el.onpointercancel();}
+    return;
+  }
   if(compactView && (["Delete","Backspace","Escape"].includes(e.key) ||
       ((e.ctrlKey||e.metaKey)&&["y","z"].includes(e.key.toLowerCase())))){
     e.preventDefault();return;
