@@ -9,7 +9,7 @@ import {Button} from "@/ui/components/Button"
 import {Icon} from "@/ui/components/Icon"
 import {IconSymbol} from "@opendaw/studio-enums"
 import {ConductorPoint} from "../ConductorPoint"
-import {TempoRange} from "@opendaw/studio-adapters"
+import {TempoRange} from "../../../../../tempo-range.js"
 import {Checkbox} from "@/ui/components/Checkbox"
 import {EditWrapper} from "@/ui/wrapper/EditWrapper"
 

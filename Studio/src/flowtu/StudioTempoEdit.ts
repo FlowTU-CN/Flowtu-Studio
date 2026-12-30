@@ -1,3 +1,4 @@
+import {TempoRange} from '../tempo-range.js'
 import {Interpolation,PPQN} from '@opendaw/lib-dsp'
 import type {Project} from '@opendaw/studio-core'
 import {prepareTempoPoint} from '../ui/timeline/tracks/primary/conductor-points'
@@ -17,7 +18,7 @@ export function nearestTempoBeat(p:Project,tick:number){
 // Commit once on release, so even a long drag is a single undo entry. The
 // origin holds the calibrated offset. Meter events are managed independently.
 export function editTempoPoint(p:Project,tick:number,bpm:number,moveTo=tick,ramp?:boolean){
-    if(!Number.isFinite(bpm)||bpm<30||bpm>1000)throw Error('速度范围为 30 到 1000 BPM。')
+    if(!Number.isFinite(bpm)||bpm<30||bpm>TempoRange.max)throw Error('速度范围为 30 到 300 BPM。')
     const first=pickupInfo(p).first
     if(!Number.isSafeInteger(tick)||tick<first||!Number.isSafeInteger(moveTo)||moveTo<first)throw Error('请选择首拍以后的速度点。')
     const adapter=p.timelineBoxAdapter,collection=adapter.tempoTrackEvents.unwrap(),point=tempoEvent(p,tick)
@@ -59,7 +60,7 @@ export function moveGridPulse(p:Project, tick:number, seconds:number, bar:boolea
     const points=[left,tick,right,...events.events.asArray().map(e=>e.position).filter(at=>at>left&&at<right&&at!==tick)]
     const edits=points.map(at=>{
         const value=clock.getTempoAt(at)*(at===right?1:at<tick?(b-a)/(seconds-a):(c-b)/(c-seconds))
-        if(!Number.isFinite(value)||value<30||value>1000)throw Error('移动幅度过大，局部速度超出范围。')
+        if(!Number.isFinite(value)||value<30||value>TempoRange.max+1e-6)throw Error('移动幅度过大，局部速度须在 30 到 300 BPM 之间。')
         return {at,value,existing:tempoEvent(p,at)}
     })
     p.editing.modify(()=>{

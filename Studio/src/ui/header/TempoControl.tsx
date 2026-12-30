@@ -1,3 +1,4 @@
+import {TempoRange} from "../../tempo-range.js"
 import {
     DefaultObservableValue,
     EmptyExec,
@@ -32,7 +33,7 @@ export const TempoControl = ({lifecycle, service}: Construct) => {
                 const bpmValue = parseFloat(value)
                 if (isNaN(bpmValue)) {return}
                 projectProfileService.getValue().ifSome(({project: {editing, timelineBox: {bpm}}}) =>
-                    editing.modify(() => bpm.setValue(Validator.clampBpm(bpmValue))))
+                    editing.modify(() => bpm.setValue(Validator.clampBpm(Math.min(TempoRange.max, bpmValue)))))
             }, EmptyExec)
             return resolvers
         }} provider={() => projectProfileService.getValue().match({
@@ -62,7 +63,7 @@ export const TempoControl = ({lifecycle, service}: Construct) => {
                                 const oldValue = bpmField.getValue()
                                 return Option.wrap({
                                     update: (event: Dragging.Event) => {
-                                        const newValue = Validator.clampBpm(oldValue + (pointer - event.clientY) * 2.0)
+                                        const newValue = Validator.clampBpm(Math.min(TempoRange.max, oldValue + (pointer - event.clientY) * 2.0))
                                         editing.modify(() => project.timelineBox.bpm.setValue(Math.round(newValue)), false)
                                     },
                                     cancel: () => editing.modify(() => project.timelineBox.bpm.setValue(oldValue), false),

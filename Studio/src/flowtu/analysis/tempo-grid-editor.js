@@ -23,7 +23,7 @@ async function digest(buffer) {
   return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
 }
 
-export async function openTempoGrid({panel, audio, wav, name, offset, regionId, meter, projectGrid, lastBpm, platform, signal, detect, check, commit, lock,seek,onPlay,tell,rhythm}) {
+export async function openTempoGrid({panel, audio, wav, name, offset, regionId, meter, projectGrid, lastBpm, platform, signal, detect, check, commit, lock,seek,onPlay,tell,rhythm,metronome}) {
   const id = regionId + '-' + await digest(wav);
   check();
   const frame = document.createElement('iframe');
@@ -206,7 +206,7 @@ export async function openTempoGrid({panel, audio, wav, name, offset, regionId, 
     try {
       const track={id, name, duration:audio.numberOfFrames/audio.sampleRate, ...peaksFor(audio)};
       editor = frame.contentWindow.connectTempoClip({
-        track, url, offset, platform, projectGrid, seek, onPlay, rhythm, trackTools,
+        track, url, offset, platform, projectGrid, seek, onPlay, rhythm, trackTools, metronome,
         canEditMarks:()=>!writing&&!applied&&!signal.aborted,
         historyStatus(message){feedback.textContent=message;feedback.title=message;},
         ready(value, changed) { ready = value; gridChanged = changed; controls(); },

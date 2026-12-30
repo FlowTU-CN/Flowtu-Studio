@@ -1,3 +1,4 @@
+import {TempoRange} from "../../tempo-range.js"
 import css from "./TapButton.sass?inline"
 import {Html} from "@opendaw/lib-dom"
 import {createElement} from "@opendaw/lib-jsx"
@@ -39,7 +40,7 @@ export const TapButton = ({service}: Construct) => {
                 lastFilteredBpm *= Math.pow(measuredBpm / lastFilteredBpm, coeff)
                 profileOption
                     .ifSome(({project: {editing, timelineBox: {bpm}}}) =>
-                        editing.modify(() => bpm.setValue(lastFilteredBpm), false))
+                        editing.modify(() => bpm.setValue(Math.min(TempoRange.max, lastFilteredBpm)), false))
             }
             lastTapTime = tapTime
             lastMeasuredBpm = measuredBpm

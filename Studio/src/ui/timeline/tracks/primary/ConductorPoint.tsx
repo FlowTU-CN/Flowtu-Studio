@@ -1,7 +1,7 @@
 import {createElement} from "@opendaw/lib-jsx"
 import {Lifecycle} from "@opendaw/lib-std"
 import {Interpolation} from "@opendaw/lib-dsp"
-import {TempoRange} from "@opendaw/studio-adapters"
+import {TempoRange} from "../../../../tempo-range.js"
 import {StudioService} from "@/service/StudioService"
 import {setMeterPoint, setTempoPoint} from "./conductor-points"
 

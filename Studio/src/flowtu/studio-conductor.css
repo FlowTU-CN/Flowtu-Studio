@@ -14,6 +14,13 @@
     border-radius:5px;
 }
 .ft-st-scroll .ft-st-tempo {height:37px}
+.ft-st-scroll[data-tempo-pen] .ft-st-tempo {height:78px}
+.ft-st-scroll[data-tempo-pen] .ft-st-tempo .ft-st-guide-body svg {stroke:#ffb463;stroke-width:1.8}
+.ft-st-scroll[data-tempo-pen] .ft-st-tempo .ft-st-guide-body {
+    touch-action:none;cursor:crosshair;
+    background-image:repeating-linear-gradient(to bottom,transparent 0,transparent calc(25% - 1px),#f6b6721a calc(25% - 1px),#f6b6721a 25%);
+}
+.ft-st-scroll[data-tempo-pen] .ft-st-tempo-ghost {width:max-content;align-items:start;padding-top:4px;background:transparent;text-shadow:0 1px 3px #000,0 0 4px #000}
 .ft-st-scroll .ft-st-rhythm {height:24px;--pulse:#c0a6ed}
 .ft-st-scroll .ft-st-meter {--pulse:#e9a5c6}
 .ft-st-scroll .ft-st-beat {--pulse:#8ac8e7}
@@ -27,6 +34,8 @@
 }
 .ft-st-scroll .ft-st-grid-point:before {content:"";position:absolute;top:4px;bottom:4px;left:0;width:1px;background:currentColor}
 .ft-st-scroll .ft-st-meter .ft-st-grid-point {cursor:pointer;background:#e9a5c61a;font-weight:600}
+.ft-st-scroll .ft-st-meter .ft-st-grid-point.movable {cursor:ew-resize}
+.ft-st-scroll .ft-st-meter .ft-st-grid-point:focus {outline:1px solid var(--pulse);outline-offset:-1px;z-index:1;background:#553746;color:white}
 .ft-st-scroll .ft-st-meter .ft-st-grid-point:before {top:0;bottom:0}
 .ft-st-bar .ft-st-grid-point:after {content:"";position:absolute;top:4px;left:0;width:4px;height:4px;background:currentColor}
 .ft-st-scroll .ft-st-beat .ft-st-grid-point {color:#82a1ae;font-size:10px}

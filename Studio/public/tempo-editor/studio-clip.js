@@ -1,7 +1,7 @@
 "use strict";
 
 // Keep the same source selector and scheduler when switching editor modes.
-function mountClipMetronome(controls) {
+function mountClipMetronome(controls,metronome) {
   const mode=$("clickMode");
   const group=document.createElement("div");
   group.className="clip-metro";
@@ -27,14 +27,26 @@ function mountClipMetronome(controls) {
     mode.value=mode.value==="off"?lastSource:"off";
     mode.dispatchEvent(new Event("change"));
   };
-  mode.addEventListener("change",sync);
+  mode.addEventListener("change",()=>{
+    sync();
+    const enabled=mode.value!=="off";
+    if(metronome&&metronome.getValue()!==enabled)metronome.setValue(enabled);
+  });
+  if(metronome&&!metronome.getValue())mode.value="off";
+  $("gridDensity").disabled=mode.value!=="grid";
   sync();
+  return metronome?.subscribe(()=>{
+    const enabled=metronome.getValue();
+    if(enabled===(mode.value!=="off"))return;
+    mode.value=enabled?lastSource:"off";
+    mode.dispatchEvent(new Event("change"));
+  });
 }
 
 // The same-origin Studio dialog supplies the selected clip and owns project edits.
 // All times passed through this interface are seconds relative to the rendered clip.
 window.connectTempoClip = function connectTempoClip(clip) {
-  let disposed = false;
+  let disposed = false, metroSubscription;
   track = clip.track;
   start = 0;
   span = Math.min(24, duration());
@@ -99,7 +111,7 @@ window.connectTempoClip = function connectTempoClip(clip) {
     $("clickMode").options[0].textContent="试听工程网格";
     $("clock").insertAdjacentHTML("beforebegin",'<span id="clipPosition" title="小节 · 拍"></span>');
     $("clock").insertAdjacentHTML("afterend",'<span class="clip-timing" title="播放头处的网格速度和拍号"><span id="clipBpm"></span><span id="clipMeter"></span></span>');
-    mountClipMetronome(find(".controls"));
+    metroSubscription=mountClipMetronome(find(".controls"),clip.metronome);
     $("gridPlacement").options[0].textContent="工程网格叠在波形上";
     $("gridPlacement").options[1].textContent="工程网格独立在下";
     for(const [key,button] of Object.entries(waveOptions)){
@@ -302,7 +314,7 @@ window.connectTempoClip = function connectTempoClip(clip) {
       const same=previous===JSON.stringify(scoreEvents.map(n=>[n.time,n.bar,n.beat]));
       return "检测完成 · "+Number(analysis.result.bpm.toFixed(2))+" BPM · "+(same?"网格无变化":"未应用");
     },
-    dispose() { disposed = true; clip.rhythm?.close(); audio.pause(); resetClicks(); },
+    dispose() { disposed = true; metroSubscription?.terminate(); clip.rhythm?.close(); audio.pause(); resetClicks(); },
     position:()=>audio.currentTime,
     follow(time,playing){
       if(disposed || !Number.isFinite(time) || time===lastTime)return;

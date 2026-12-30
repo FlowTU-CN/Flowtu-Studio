@@ -1,3 +1,4 @@
+import {TempoRange} from "../../../../../tempo-range.js"
 import {ValueContext} from "@/ui/timeline/editors/value/ValueContext"
 import {
     clamp,
@@ -9,7 +10,7 @@ import {
     unitValue,
     ValueMapping
 } from "@opendaw/lib-std"
-import {TempoRange, TimelineBoxAdapter} from "@opendaw/studio-adapters"
+import {TimelineBoxAdapter} from "@opendaw/studio-adapters"
 import {bpm} from "@opendaw/lib-dsp"
 
 export class TempoValueContext implements ValueContext, Terminable {

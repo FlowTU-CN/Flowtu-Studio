@@ -1,3 +1,4 @@
+import {TempoRange} from '../../tempo-range.js'
 export function captureConductor(project) {
   const t = project.timelineBoxAdapter
   const signatureTrack = t.signatureTrack
@@ -41,12 +42,14 @@ function writeTempo(project, plan, snap, deps) {
   const additions=new Map()
   const add=(tick,value,interpolation=none)=>additions.set(tick,{position:tick,index:0,value,interpolation})
   if(!before&&start>0)add(0,leftValue)
+  // A previously unconnected ramp must not start interpolating towards the new stroke.
+  if(before && !beforeNext && before.interpolation.type!=='none')before.adapter.interpolation=none
   if(before && beforeNext && before.interpolation.type!=='none' && before.tick < start-1) {
     const part=(start-1-before.tick)/(beforeNext.tick-before.tick)
     before.adapter.interpolation=cutInterpolation(before.interpolation,part)
     add(start-1,leftValue)
   }
-  for(const point of plan.tempos) if(point.tick>=start&&point.tick<finish)add(point.tick,point.value)
+  for(const point of plan.tempos) if(point.tick>=start&&point.tick<finish)add(point.tick,point.value,point.interpolation)
   // Warp is local even on the final clip. Resume the previous clock at the
   // rendered end, reusing an existing boundary event if there is one.
   if((plan.resume || plan.warp || snap.lastRegion > end + 0.5 || active.some(v => v.tick >= end) || snap.meters.some(m => m.tick >= end)) && !active.some(v=>v.tick===end)) {
@@ -136,6 +139,10 @@ export function writeConductor(project,plan,capture,deps) {
     addWarning('应用后将启用原先关闭的速度轨，选区以外已保存的速度节点也会生效。')
   if (plan.meters?.length && !capture.signatureEnabled && capture.hiddenMeters.length)
     addWarning('应用后将启用原先关闭的拍号轨，选区以外已保存的拍号也会生效。')
+  // Reject instead of clipping the tempo and silently shifting later beats.
+  if (plan.tempos.some(p=>p.value>TempoRange.max+1e-6) ||
+      ((plan.tempoStart??plan.anchor)===0 && (plan.fixed||plan.nominalBpm)>TempoRange.max+1e-6))
+    throw Error('局部速度超过 300 BPM，请调整拍点或速度后再应用。')
   // Signature feasibility is checked before tempo mutations.
   writeMeters(project,plan,capture,deps)
   writeTempo(project,plan,capture,deps)

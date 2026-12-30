@@ -343,7 +343,10 @@ export async function mountTempoCalibration(service, target, panel, session) {
       panel.classList.add('ft-clip-grid');
       for (const child of panel.children) child.hidden = true;
       session.trace.finish();
+      const metronome=service.engine.preferences.createMutableObservableValue('metronome','enabled')
+      session.onDispose(()=>metronome.terminate())
       gridView=await openTempoGrid({
+        metronome,
         rhythm:clipRhythm(project,()=>project.tempoMap.ppqnToSeconds(anchor),originalSeconds),
         panel, audio, wav, name:session.editor.name, offset:session.editor.offset, regionId:ids[0], signal:controller.signal, check,
         seek:time=>session.editor.seek(project.tempoMap.ppqnToSeconds(anchor)+time),

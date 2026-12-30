@@ -1,3 +1,4 @@
+import {TempoRange} from '../tempo-range.js'
 import type {Project} from '@opendaw/studio-core'
 import {Interpolation,PPQN} from '@opendaw/lib-dsp'
 import {MetaData} from '@opendaw/studio-adapters'
@@ -24,8 +25,9 @@ export function pickupInfo(p:Project){
 export function seedSongTempo(p:Project,bpm:number,onset:number,n=4,d=4){
     const t=p.timelineBoxAdapter, collection=t.tempoTrackEvents.unwrap()
     if(!collection.events.isEmpty()||t.signatureTrack.size)throw Error('已有速度或拍号事件，请使用速度校准。')
-    if(!Number.isFinite(bpm)||bpm<30||bpm>1000||!Number.isFinite(onset)||onset<0)throw Error('速度或首拍位置无效。')
+    if(!Number.isFinite(bpm)||bpm<30||bpm>TempoRange.max||!Number.isFinite(onset)||onset<0)throw Error('速度或首拍位置无效。')
     const {downbeat,meters}=pickupPlan(t.signatureTrack,0,onset,0,bpm,n,d)
+    if(downbeat>0&&60*downbeat/(PPQN.Quarter*onset)>TempoRange.max+1e-6)throw Error('弱起速度超过 300 BPM，请调整首拍位置。')
     p.api.setBpm(bpm)
     t.box.tempoTrack.enabled.setValue(true)
     t.box.signatureTrack.enabled.setValue(true)
@@ -53,7 +55,7 @@ export function hasTempoLane(p:Project){
         !p.timelineBoxAdapter.tempoTrackEvents.unwrap().events.isEmpty()
 }
 export function updateBpm(p:Project,tick:number,bpm:number) {
-    if(!Number.isFinite(bpm)||bpm<30||bpm>1000)throw Error('速度范围为 30 到 1000 BPM。')
+    if(!Number.isFinite(bpm)||bpm<30||bpm>TempoRange.max)throw Error('速度范围为 30 到 300 BPM。')
     // A scalar BPM edit is inaudible under automation. Keep earlier and later events intact.
     if(hasTempoLane(p))setTempoPoint(p,tick,bpm)
     else p.editing.modify(()=>p.api.setBpm(bpm),true)

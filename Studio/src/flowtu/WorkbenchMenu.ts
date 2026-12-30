@@ -1,3 +1,4 @@
+import {TempoRange} from '../tempo-range.js'
 import {MetaData} from '@opendaw/studio-adapters'
 import type {StudioService} from '../service/StudioService'
 import {setMeterPoint} from '../ui/timeline/tracks/primary/conductor-points'
@@ -14,6 +15,10 @@ const choices:Record<string,string[][]>={
 const keys='C C♯ D E♭ E F F♯ G A♭ A B♭ B'.split(' ')
 export function createWorkbenchMenu(root:HTMLElement,service:StudioService,tell:(s:string)=>void,signal:AbortSignal,updatePartTools:()=>void){
     const menu=root.querySelector<HTMLElement>('.wb-menu')!
+    const metroButton=root.querySelector<HTMLElement>('[data-do="metro"]')!
+    const metroEnabled=service.engine.preferences.createMutableObservableValue('metronome','enabled')
+    const watchMetro=metroEnabled.catchupAndSubscribe(()=>metroButton.setAttribute('aria-pressed',String(metroEnabled.getValue())))
+    signal.addEventListener('abort',()=>{watchMetro.terminate();metroEnabled.terminate()},{once:true})
     const key=()=>keyName(MetaData.read(service.project.rootBox,songKeyId))||'C'
     let current:HTMLElement|undefined
     const close=()=>{current?.setAttribute('aria-expanded','false');menu.hidden=true;menu.removeAttribute('data-id');current=undefined}
@@ -45,7 +50,6 @@ export function createWorkbenchMenu(root:HTMLElement,service:StudioService,tell:
     const refresh=()=>{
         lastKey=key();lastBpm=NaN;firstDownbeat=pickupInfo(service.project).first
         paint(timelinePosition(service.project))
-        root.querySelector('[data-do="metro"]')!.setAttribute('aria-pressed',String(service.engine.preferences.settings.metronome.enabled))
     }
     function open(id:string,anchor:HTMLElement){
         if(!menu.hidden&&menu.dataset.id===id){close();return}
@@ -58,14 +62,14 @@ export function createWorkbenchMenu(root:HTMLElement,service:StudioService,tell:
             const track=p.timelineBoxAdapter.signatureTrack
             const meters=new Set(['2/4','3/4','4/4','5/4','7/4','6/8','7/8','9/8','12/8',track.signatureAt(songPosition()).join('/')])
             const tones=new Set([...keys,...keys.map(k=>k+'m'),key()])
-            menu.innerHTML=`<h4>${hasTempoLane(p)?'跟随速度轨 · 在播放头改速':'SONG SETTINGS'}</h4><label>Tempo<input type="number" min="30" max="1000" step="0.01" aria-label="BPM"></label>
+            menu.innerHTML=`<h4>${hasTempoLane(p)?'跟随速度轨 · 在播放头改速':'SONG SETTINGS'}</h4><label>Tempo<input type="number" min="30" max="${TempoRange.max}" step="0.01" aria-label="BPM"></label>
               <label>Meter<select aria-label="拍号">${[...meters].map(s=>'<option>'+s+'</option>').join('')}</select></label>
               <label>Key<select aria-label="调性">${[...tones].map(k=>'<option>'+k+'</option>').join('')}</select></label>`
             const bpm=get<HTMLInputElement>('input'),[meter,tonic]=menu.querySelectorAll('select')
             bpm.value=String(tempoAt(p,songPosition()))
             bpm.onchange=()=>{
                 if(!bpm.checkValidity()||!Number.isFinite(bpm.valueAsNumber)){
-                    bpm.value=String(tempoAt(p,songPosition()));tell('速度范围为 30 到 1000 BPM，最多两位小数。');return
+                    bpm.value=String(tempoAt(p,songPosition()));tell('速度范围为 30 到 300 BPM，最多两位小数。');return
                 }
                 updateBpm(p,songPosition(),bpm.valueAsNumber)
             }

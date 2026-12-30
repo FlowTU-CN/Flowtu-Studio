@@ -1,5 +1,6 @@
+import {TempoRange} from "../../../../tempo-range.js"
 import {Interpolation} from "@opendaw/lib-dsp"
-import {TempoRange, TimelineBoxAdapter, Validator} from "@opendaw/studio-adapters"
+import {TimelineBoxAdapter, Validator} from "@opendaw/studio-adapters"
 import type {Project} from "@opendaw/studio-core"
 
 /** Called inside the edit transaction used by the graph, brush or numeric entry. */

@@ -1,4 +1,5 @@
-import {Interpolation, PPQN} from '@opendaw/lib-dsp'
+import {TempoRange} from '../../tempo-range.js'
+import {Interpolation, PPQN, TimeBase} from '@opendaw/lib-dsp'
 import {AudioRegionBoxAdapter} from '@opendaw/studio-adapters'
 import {SignatureEventBox} from '@opendaw/studio-boxes'
 import {UUID} from '@opendaw/lib-std'
@@ -12,6 +13,77 @@ import {captureConductor, writeConductor} from './tempo-calibration-conductor.js
 const native={noInterpolation:Interpolation.None,uuid:UUID,signatureEvent:SignatureEventBox}
 const same=(a,b)=>Math.abs(a-b)<.0005
 const sorted=items=>items.sort((a,b)=>a.time-b.time)
+
+// A linear ramp in ticks is exponential in seconds. Keep only bends needed
+// to reproduce the stroke within half a BPM, including both endpoints.
+function simplifyStroke(points){
+    const keep=new Set([0,points.length-1]),pending=[[0,points.length-1]]
+    while(pending.length){
+        const [lo,hi]=pending.pop(),a=points[lo],b=points[hi]
+        let error=.5,split
+        for(let i=lo+1;i<hi;i++){
+            const t=(points[i].time-a.time)/(b.time-a.time)
+            const diff=Math.abs(points[i].bpm-a.bpm*(b.bpm/a.bpm)**t)
+            if(diff>error){error=diff;split=i}
+        }
+        if(split!==undefined){
+            keep.add(split)
+            pending.push([lo,split],[split,hi])
+        }
+    }
+    return points.filter((_,i)=>keep.has(i))
+}
+
+// The pencil is drawn in seconds. A native linear BPM ramp is linear in
+// musical ticks, so its elapsed-time average is the logarithmic mean.
+export function drawProjectTempo(p,points){
+    if(points.length<2)return
+    for(const [i,{time,bpm}] of points.entries()){
+        if(!Number.isFinite(time)||!Number.isFinite(bpm)||bpm<30||bpm>TempoRange.max)throw Error('速度范围为 30 到 300 BPM。')
+        if(i&&time<=points[i-1].time)throw Error('速度线的位置需要按时间递增。')
+    }
+    points=simplifyStroke(points)
+    const clock=p.tempoMap,first=pickupInfo(p).first
+    const anchor=Math.max(first,Math.round(clock.secondsToPPQN(points[0].time)))
+    const end=Math.round(clock.secondsToPPQN(points.at(-1).time))
+    if(end<=anchor)return
+    const tempos=[]
+    let position=anchor
+    for(const [i,{time,bpm}] of points.entries()){
+        if(i){
+            const prev=points[i-1]
+            const mean=bpm===prev.bpm?bpm:(bpm-prev.bpm)/Math.log(bpm/prev.bpm)
+            position+=(time-prev.time)*mean*PPQN.Quarter/60
+        }
+        const tick=Math.round(position)
+        if(tempos.at(-1)?.tick===tick)tempos.pop()
+        tempos.push({tick,value:bpm,interpolation:Interpolation.Curve(.5)})
+    }
+    const endTick=Math.round(position)
+    if(endTick<=anchor)return
+    // Leave the release tick for the original tempo and its outgoing curve.
+    const last=tempos.pop()
+    if(endTick-1>tempos.at(-1).tick && last.value!==tempos.at(-1).value)
+        tempos.push({tick:endTick-1,value:last.value})
+    tempos.at(-1).interpolation=Interpolation.None
+    const plan={anchor,end,endTick,resume:true,tempos,nominalBpm:tempos[0].value}
+    const capture=captureConductor(p),copy=p.copy()
+    try{
+        copy.editing.modify(()=>writeConductor(copy,plan,capture,native))
+        const moves=[]
+        for(const unit of p.rootBoxAdapter.audioUnits.adapters()){
+            for(const lane of unit.tracks.values())for(const region of lane.regions.collection.asArray()){
+                if(!(region instanceof AudioRegionBoxAdapter)||region.timeBase!==TimeBase.Seconds||region.position<=anchor)continue
+                const tick=Math.round(copy.tempoMap.secondsToPPQN(clock.ppqnToSeconds(region.position)))
+                if(tick!==region.position)moves.push({region,tick})
+            }
+        }
+        p.editing.modify(()=>{
+            writeConductor(p,plan,capture,native)
+            for(const {region,tick} of moves)region.position=tick
+        },true)
+    }finally{copy.terminate()}
+}
 
 export function editProjectRhythm(p,lane,from,to,read,save){
     const clock=p.tempoMap,track=p.timelineBoxAdapter.signatureTrack,pickup=pickupInfo(p)
@@ -119,8 +191,8 @@ function prepareGrid(p,anchor,end,duration,original,result){
     for(const [i,n] of result.entries()){
         const {numerator,denominator}=n.meter,step=PPQN.Bar/denominator
         const value=60*step/PPQN.Quarter/((result[i+1]?.time??duration)-n.time)
-        if(!Number.isFinite(value)||value<30-1e-6||value>1000+1e-6)
-            throw Error('相邻网格间距超出工程速度范围（30 到 1000 BPM），请调整记号位置。')
+        if(!Number.isFinite(value)||value<30-1e-6||value>TempoRange.max+1e-6)
+            throw Error('相邻网格间距超出工程速度范围（30 到 300 BPM），请调整记号位置。')
         if(n.beat===1){
             downbeats.push(tick)
             if(meters.at(-1)?.n!==numerator||meters.at(-1)?.d!==denominator)

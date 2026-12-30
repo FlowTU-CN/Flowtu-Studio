@@ -245,6 +245,10 @@ test('Tempo handles retime the live grid, keep the earlier beats and undo each d
         await page.mouse.move(x,y+dy,{steps:6})
         return read()
     }
+    const capped=await drag(1.25,-210)
+    assert.ok(Math.abs(capped.beats[3]-1.45)<1e-6,'tempo drag stops at 300 BPM')
+    await page.mouse.up()
+    await page.keyboard.press('Control+z')
     const preview=await drag(1.25,-30)
     assert.deepEqual(preview.beats.slice(0,3),[.25,.75,1.25])
     assert.ok(Math.abs(preview.beats[3]-1.65)<1e-6)
@@ -274,6 +278,8 @@ test('Tempo handles retime the live grid, keep the earlier beats and undo each d
     const {curve}=await import('../src/flowtu/analysis/tempo-calibration-map.js')
     const signatureTrack={iterateAll:()=>[{accumulatedPpqn:0,nominator:4,denominator:4}],floorToBar:t=>t-t%3840}
     const applied=curve({timelineBoxAdapter:{signatureTrack}},custom,1440,16800,8,0)
+    const cappedMap=curve({timelineBoxAdapter:{signatureTrack}},capped,1440,16800,7.99994,0)
+    assert.ok(cappedMap.tempos.every(p=>p.value<=300+1e-6))
     assert.deepEqual(applied.tempos,[{tick:1440,value:120},{tick:5280,value:60}])
     await page.locator('#tempoView').selectOption('input')
     const faster=await drag(2,-10)
@@ -310,9 +316,15 @@ test('Docked audio starts read-only and keeps the draft across detail and previe
             meters:[{time:0,numerator:4,denominator:4,beatQuarters:1,groups:[1,1,1,1]}]}
         window.commits=[]
         window.seeks=[]
+        let enabled=false,notify
+        window.metroModel={
+            getValue:()=>enabled,setValue:value=>{enabled=value;notify?.()},
+            subscribe:listener=>{notify=listener;return {terminate(){notify=null}}}
+        }
         const frames=[0,1].map(c=>Float32Array.from({length:128000},(_,i)=>
             (Math.random()-.5)*(.9+.45*Math.sin(i/1170+c)+.3*Math.sin(i/275))))
         await openTempoGrid({
+            metronome:window.metroModel,
             panel:document.querySelector('main'),projectGrid:grid,lastBpm:120,regionId:'clip',name:'clip',offset:0,
             audio:{sampleRate:8000,numberOfFrames:128000,frames},wav:new ArrayBuffer(32),
             signal:new AbortController().signal,check(){},lock(){},seek:t=>window.seeks.push(t),
@@ -330,10 +342,16 @@ test('Docked audio starts read-only and keeps the draft across detail and previe
     const channelLabels=frame.locator('.channel-labels span:visible')
     assert.equal(await detail.textContent(),'网格编辑')
     assert.deepEqual(await channelLabels.allTextContents(),['L','R'])
+    assert.equal(await metro.getAttribute('aria-pressed'),'false')
+    await page.evaluate(()=>window.metroModel.setValue(true))
     assert.equal(await metro.getAttribute('aria-pressed'),'true')
     await source.selectOption('beats')
     await metro.click()
     assert.equal(await source.inputValue(),'off')
+    assert.equal(await page.evaluate(()=>window.metroModel.getValue()),false)
+    await page.evaluate(()=>window.metroModel.setValue(true))
+    assert.equal(await source.inputValue(),'beats')
+    await page.evaluate(()=>window.metroModel.setValue(false))
     assert.equal(await grid.getAttribute('aria-expanded'),'false')
     await grid.click()
     assert.equal(await grid.getAttribute('aria-expanded'),'true')

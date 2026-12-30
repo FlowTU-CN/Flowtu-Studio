@@ -1,5 +1,12 @@
+import {TempoRange} from '../../tempo-range.js'
 import {pickupPlan} from './tempo-pickup.js'
 const quarter = 960
+// A partial beat rounded up to the next tick can falsely exceed the BPM ceiling.
+function partialTicks(seconds,bpm){
+  const ticks=seconds*bpm*quarter/60
+  return bpm>TempoRange.max ? Math.round(ticks) :
+    Math.min(Math.round(ticks),Math.floor(seconds*TempoRange.max*quarter/60+1e-6))
+}
 const barLength = m => m.n * 4 * quarter / m.d
 const lastAt = (items, tick, field = 'tick') => items.findLast(x => x[field] <= tick) ?? items[0]
 const nearest = (items, v, key) => items.reduce((a, b) => Math.abs(b[key] - v) < Math.abs(a[key] - v) ? b : a, items[0])
@@ -54,7 +61,7 @@ export function curve(project, analysis, anchor, end, duration, fixed, firstDown
   // The native conductor knows the length of a partial last beat, including
   // any tempo automation after its onset. Preserve it when flattening the grid.
   const warp=Boolean(fixed && analysis.exactGrid)
-  const finish=warp && analysis.keepProjectLength ? end : last.tick+Math.round((duration-last.sec)*finalTempo*quarter/60)
+  const finish=warp && analysis.keepProjectLength ? end : last.tick+partialTicks(duration-last.sec,finalTempo)
   points.push({tick:Math.max(last.tick+1,finish),sec:duration})
   // A speed handle may sit between two pulses. Split that interval at the
   // authored time instead of writing one average BPM across the whole beat.
@@ -64,7 +71,7 @@ export function curve(project, analysis, anchor, end, duration, fixed, firstDown
       while(right>0 && points[right-1].sec>time)right--
       const b=points[right],a=points[right-1]
       if(!a || time<=a.sec+1e-7 || time>=b.sec-1e-7)continue
-      const tick=b.tick-Math.round((b.sec-time)*bpm*quarter/60)
+      const tick=b.tick-partialTicks(b.sec-time,bpm)
       if(tick>a.tick && tick<b.tick)points.splice(right,0,{tick,sec:time})
     }
   }
@@ -106,7 +113,7 @@ export function curve(project, analysis, anchor, end, duration, fixed, firstDown
     const lastBeat=phase.from+Math.max(0,Math.floor((Math.min(anchor,start)-1-phase.from)/quarter))*quarter
     tempoStart=Math.max(0,Math.min(lastBeat,start-240,anchor-240))
     const bridge=60*(start-tempoStart)/quarter/project.tempoMap.intervalToSeconds(tempoStart,anchor)
-    if(bridge<30||bridge>1000)throw Error('片段起点太靠近工程开头，请连同开头的音频一起校准。')
+    if(bridge<30||bridge>TempoRange.max+1e-6)throw Error('片段起点太靠近工程开头，请连同开头的音频一起校准。')
     tempos.unshift({tick:tempoStart,value:bridge})
   }
   const endTick=points.at(-1).tick

@@ -1,3 +1,4 @@
+import {TempoRange} from '../tempo-range.js'
 import {effectPulses} from './sfx-pulses'
 import {chooseTrackSound} from './TrackSoundMenu'
 import {installTrackTitle} from './TrackTitle'
@@ -66,6 +67,7 @@ import {createStudioFilmstrip,type PictureSource} from './StudioFilmstrip'
 import './studio-filmstrip.css'
 import './studio-conductor.css'
 import {editTempoPoint,nearestTempoBeat,removeTempoPoint,tempoEvent} from './StudioTempoEdit'
+import {drawProjectTempo} from './analysis/project-rhythm.js'
 import {editRhythmMark,rhythmMarks,watchRhythm,type MarkerLane} from './StudioRhythmMarkers'
 
 type Row = ReturnType<typeof liteTracks>[number]
@@ -96,6 +98,7 @@ const icons = {
     speed:'<path d="M3 19a10 10 0 1 1 18 0H3Zm9-5 5-6M7 10l-1-1m6-2V5"/><circle cx="12" cy="14" r="1.5"/>',
     pitch:'<path d="M5 16V6l8-2v10M18 6v12m-3-8 3-4 3 4m-6 4 3 4 3-4"/><ellipse cx="3.5" cy="17" rx="2.5" ry="2"/><ellipse cx="11" cy="15" rx="2.5" ry="2"/>',
     select:'<path d="M4.2 3.4 19.6 14l-7.9.6L7 21z" fill="currentColor" fill-opacity=".12"/>',
+    tempoPen:'<path d="M4 16 16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4M4 16l4 4"/>',
     cut:'<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 12 11M8 16 20 5"/>',
     trim:'<path d="M8 3v18M4 3h8M4 21h8m4-13v8m4-8v8"/>',
     fade:'<path d="M3 20C5 6 10 4 21 4M3 20h18V4"/>',
@@ -156,6 +159,8 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
     const snap = tool('snap','Snap to grid')
     const settings = tool('settings','Timeline settings'), magnify = tool('zoom','Zoom')
     const toolMenu = tool('select','Edit tools')
+    let tempoPen=false,cancelStroke:(()=>void)|undefined
+    let penScale:{bottom:number,top:number}|undefined
     const {snapping,followCursor,range:nativeRange} = service.timeline
     const automation = new Map<string,'volume'|'panning'>()
     let showTime = false, showChords = true, showArrangement = true
@@ -237,8 +242,8 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
     element.setAttribute('aria-label', 'Timeline')
     element.tabIndex = -1
     element.setAttribute('role', 'region')
-    const globals=button('globals','轨道自动化','轨道自动化')
-    globals.title='轨道自动化 · 显示或隐藏总轨与自动化'
+    const globals=button('globals','自动化与网格设置','自动化与网格设置')
+    globals.title='自动化与网格设置 · 显示或隐藏总轨与自动化'
     globals.insertAdjacentHTML('afterbegin',svg('automation'))
     globals.setAttribute('aria-haspopup','menu')
     corner.append(add,globals)
@@ -266,6 +271,12 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
     const toolLabel=(mode:EditingTool)=>mode==='trim'&&toolKeyLabel(mode)==='T'?'3':toolKeyLabel(mode)
     const refreshTool = () => {
         const mode = editingTool.getValue(), key = toolLabel(mode)
+        if(tempoPen){
+            toolMenu.innerHTML=svg('tempoPen')
+            toolMenu.title='速度画笔 (P) · 在速度轨拖动画线，松开恢复原速度 · Esc 退出'
+            toolMenu.setAttribute('aria-label','编辑工具 · 速度画笔')
+            return
+        }
         const audio=audioTools.mode
         if(audio){
             element.dataset.editTool=audio
@@ -285,18 +296,26 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
     }
     const toolsSubscription = editingTool.catchupAndSubscribe(refreshTool)
     const unwatchProfile = onKeyProfileChange(refreshTool)
-    function chooseTool(mode:EditingTool|ClipTool){
+    function chooseTool(mode:EditingTool|ClipTool|'tempoPen'){
+        cancelStroke?.()
+        const wasPen=tempoPen
+        tempoPen=mode==='tempoPen'
+        if(!tempoPen)penScale=undefined
+        element.toggleAttribute('data-tempo-pen',tempoPen)
         const audio=Object.hasOwn(clipTools,mode)
         audioTools.set(audio?mode as ClipTool:undefined)
-        editingTool.setValue(audio?'select':mode as EditingTool)
+        editingTool.setValue(audio||tempoPen?'select':mode as EditingTool)
+        if(tempoPen)element.dataset.editTool='select'
         refreshTool()
+        if(showTempo&&wasPen!==tempoPen){guidesDirty=true;refresh(selection)}
         tracks.setHint(audio?toolMenu.title:undefined)
         element.focus({preventScroll:true})
     }
     toolMenu.onclick=()=>menuAt(toolMenu,[
         ...(Object.keys(toolNames) as EditingTool[]).map((mode):Choice=>[
-            toolNames[mode],()=>chooseTool(mode),(!audioTools.mode&&editingTool.getValue()===mode?'✓ ':'')+toolLabel(mode),svg(mode)
-        ]),[],
+            toolNames[mode],()=>chooseTool(mode),(!tempoPen&&!audioTools.mode&&editingTool.getValue()===mode?'✓ ':'')+toolLabel(mode),svg(mode)
+        ]),
+        ['速度画笔',()=>chooseTool('tempoPen'),(tempoPen?'✓ ':'')+'P',svg('tempoPen')],[],
         ...(Object.keys(clipTools) as ClipTool[]).map((mode):Choice=>[
             caption(clipTools[mode][0]),()=>chooseTool(mode),(audioTools.mode===mode?'✓ ':'')+(mode==='slip'?'T':''),svg(mode)
         ])
@@ -591,23 +610,30 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         }
         element.focus({preventScroll:true})
     }
+    function canEditMeter(p:Project){
+        return source()===p&&!p.isRecording()&&options.canEdit?.()!==false
+    }
+    function removeMeter(p:Project,tick:number){
+        if(!canEditMeter(p)||tick<=pickupInfo(p).first)return
+        const track=p.timelineBoxAdapter.signatureTrack
+        const point=Array.from(track.iterateAll()).find(m=>m.accumulatedPpqn===tick)
+        if(!point||point.index<0)return
+        const adapter=track.adapterAt(point.index).unwrap()
+        p.editing.modify(()=>track.deleteAdapter(adapter),true)
+    }
     function editMeter(p:Project,at:number,x:number,y:number,fromLabel=false){
-        if(source()!==p||options.canEdit?.()===false)return
+        if(!canEditMeter(p))return
         const track=p.timelineBoxAdapter.signatureTrack
         const tick=track.floorToBar(Math.max(pickupInfo(p).first,Math.round(at)))
         const point=Array.from(track.iterateAll()).find(m=>m.accumulatedPpqn===tick)
         const number=track.toParts(tick).bars+1-pickupInfo(p).bars
         popup.edit(x,y,'第 '+number+' 小节 · 拍号',track.signatureAt(tick).join('/'),value=>{
-            if(source()!==p||options.canEdit?.()===false)return
+            if(!canEditMeter(p))return
             const match=/^(\d+)\s*\/\s*(\d+)$/.exec(value.trim())
             if(!match||!Validator.isTimeSignatureValid(+match[1],+match[2]).isSuccess())throw Error('请输入有效拍号，例如 3/4。')
             setMeterPoint(p,tick,+match[1],+match[2])
-        },['2/4','3/4','4/4','6/8','7/8'],point&&point.index>=0&&tick>pickupInfo(p).first?()=>{
-            if(source()===p&&options.canEdit?.()!==false){
-                const adapter=track.adapterAt(point.index).unwrap()
-                p.editing.modify(()=>track.deleteAdapter(adapter),true)
-            }
-        }:undefined,fromLabel?{label:'隐藏拍号轨',action:()=>{
+        },['2/4','3/4','4/4','6/8','7/8'],point&&point.index>=0&&tick>pickupInfo(p).first?
+            ()=>removeMeter(p,tick):undefined,fromLabel?{label:'隐藏拍号轨',action:()=>{
             visibleLanes.delete('meter');guidesDirty=true;refresh(selection)
         }}:undefined)
     }
@@ -669,13 +695,57 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
                 return node
             }
             if(k==='meter'){
-                for(const m of p.timelineBoxAdapter.signatureTrack.iterateAll()){
+                const track=p.timelineBoxAdapter.signatureTrack
+                const meters=Array.from(track.iterateAll())
+                for(const [i,m] of meters.entries()){
                     const tick=m.accumulatedPpqn
                     if(tick<first||p.tempoMap.ppqnToSeconds(tick)>=extent)continue
                     const text=m.nominator+'/'+m.denominator
                     const node=marker(tick,'双击修改拍号 · '+text,text)
                     const edit=(e:MouseEvent)=>{e.preventDefault();e.stopPropagation();editMeter(p,tick,e.clientX,e.clientY)}
                     node.ondblclick=edit;node.oncontextmenu=edit
+                    node.onkeydown=e=>{
+                        if(e.key!=='Backspace'&&e.key!=='Delete')return
+                        e.preventDefault();e.stopPropagation()
+                        if(!e.repeat)attempt(()=>removeMeter(p,tick))
+                    }
+                    if(m.index<0||tick<=first)continue
+                    node.classList.add('movable')
+                    node.title=text+' · 拖动到小节头 · 双击修改 · 退格或 Delete 删除'
+                    node.onpointerdown=down=>{
+                        if(down.button||!down.isPrimary||!canEditMeter(p))return
+                        down.stopPropagation()
+                        node.setPointerCapture(down.pointerId)
+                        const origin=p.tempoMap.ppqnToSeconds(tick)
+                        const scale=extent/body.getBoundingClientRect().width
+                        // Until this change takes effect, bars use the previous signature.
+                        const step=track.barLengthAt(tick-1)
+                        const min=Math.max(1+Math.floor((first-tick)/step),meters[i-1].accumulatedBars+1-m.accumulatedBars)
+                        const max=Math.min(Math.floor((pulse(p,extent)-tick-1)/step),
+                            (meters[i+1]?.accumulatedBars??Infinity)-1-m.accumulatedBars)
+                        const target=(e:PointerEvent)=>{
+                            const dx=e.clientX-down.clientX
+                            if(Math.abs(dx)<3)return tick
+                            const raw=pulse(p,Math.max(0,origin+dx*scale))
+                            return tick+step*Math.max(min,Math.min(max,Math.round((raw-tick)/step)))
+                        }
+                        node.onpointermove=e=>{
+                            const delta=p.tempoMap.ppqnToSeconds(target(e))-origin
+                            node.style.transform='translateX('+delta/scale+'px)'
+                        }
+                        node.onlostpointercapture=()=>{
+                            node.style.transform='';node.onpointermove=node.onpointerup=null
+                        }
+                        node.onpointerup=up=>{
+                            const to=target(up)
+                            if(to===tick||!canEditMeter(p)||!node.isConnected)return
+                            attempt(()=>{
+                                const adapter=track.adapterAt(m.index).unwrap()
+                                p.editing.modify(()=>track.moveEvent(adapter,to),true)
+                                queueMicrotask(()=>rhythmBodies.get('meter')?.querySelector<HTMLElement>('[data-tick="'+to+'"]')?.focus({preventScroll:true}))
+                            })
+                        }
+                    }
                 }
             }else{
                 const bar=k==='bar',name=guideNames[k]
@@ -746,7 +816,10 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         const points=conductorPoints(p,extent,false).filter(pt=>pt.tick>=original)
         if(!points.length){row.append(label,body);return row}
         const low=Math.min(...points.map(pt=>pt.bpm)),high=Math.max(...points.map(pt=>pt.bpm))
-        const y=(bpm:number)=>high===low?24:30-11*(bpm-low)/(high-low)
+        const bottom=penScale?Math.min(penScale.bottom,low):Math.max(30,Math.min(low,TempoRange.max)-20)
+        const top=penScale?Math.max(penScale.top,high):Math.max(high,Math.min(TempoRange.max,high+20))
+        if(tempoPen)penScale={bottom,top}
+        const y=(bpm:number)=>tempoPen?34-32*(bpm-bottom)/(top-bottom):high===low?24:30-11*(bpm-low)/(high-low)
         const graph=document.createElementNS('http://www.w3.org/2000/svg','svg')
         const path=document.createElementNS(graph.namespaceURI!,'path')
         graph.setAttribute('viewBox','0 0 10000 36')
@@ -757,7 +830,8 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         for(const [i,pt] of points.entries()){
             if(!i)continue
             const x=pt.sec/extent*10000,prev=points[i-1]
-            if(p.timelineBoxAdapter.tempoTrackEvents.unwrap().events.lowerEqual(prev.tick)?.interpolation.type==='curve'){
+            const prevEvent=p.timelineBoxAdapter.tempoTrackEvents.unwrap().events.lowerEqual(prev.tick)
+            if(prevEvent&&prevEvent.interpolation.type!=='none'){
                 for(let j=1;j<=16;j++){
                     const t=prev.tick+(pt.tick-prev.tick)*j/16
                     curve+=' L'+p.tempoMap.ppqnToSeconds(t)/extent*10000+' '+y(tempoAt(p,t))
@@ -769,6 +843,67 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         body.append(graph)
         body.title='双击空白处添加速度点 · 上下拖动调速，左右移动位置 · 按住 Shift 微调'
         const editable=()=>project===p&&!p.isRecording()&&options.canEdit?.()!==false
+        if(tempoPen){
+            body.title='拖动绘制速度线 · 只修改画过的区间 · P 退出'
+            const pointAt=(event:PointerEvent)=>{
+                const rect=body.getBoundingClientRect()
+                const level=36*(event.clientY-rect.top)/rect.height
+                const bpm=Math.round(10*Math.max(bottom,Math.min(TempoRange.max,top,bottom+(34-level)*(top-bottom)/32)))/10
+                return {time:Math.max(p.tempoMap.ppqnToSeconds(original),secondsAt(event.clientX)),bpm}
+            }
+            const preview=document.createElementNS('http://www.w3.org/2000/svg','path')
+            preview.setAttribute('vector-effect','non-scaling-stroke')
+            preview.setAttribute('stroke','#ffd097')
+            preview.setAttribute('stroke-width','2.5')
+            graph.append(preview)
+            const readout=el('span','tempo-ghost')
+            const display=(e:PointerEvent,pt=pointAt(e))=>{
+                if(!readout.isConnected)body.append(readout)
+                readout.textContent=clock(pt.time,true)+' · '+pt.bpm+' BPM'
+                readout.style.left=pct(pt.time/extent)
+                readout.classList.toggle('ft-st-tempo-ghost-end',e.clientX>element.getBoundingClientRect().right-150)
+            }
+            body.addEventListener('pointermove',e=>{if(!cancelStroke)display(e)})
+            body.onpointerleave=()=>{if(!cancelStroke)readout.remove()}
+            body.onpointerdown=down=>{
+                if(!editable()||down.button||!down.isPrimary||cancelStroke)return
+                down.preventDefault()
+                body.setPointerCapture(down.pointerId)
+                const start=pointAt(down)
+                const stroke=new Map([[0,start]])
+                let previous=0
+                const trace=(e:PointerEvent)=>{
+                    const pt=pointAt(e),bin=Math.round((pt.time-start.time)*width/extent/3)
+                    // Keep the initial time and thin dense pointer streams.
+                    const left=Math.min(previous,bin),right=Math.max(previous,bin)
+                    for(const key of stroke.keys())if(key>left&&key<right)stroke.delete(key)
+                    if(bin!==0||stroke.size>1)stroke.set(bin,pt)
+                    previous=bin
+                    const ordered=Array.from(stroke.values()).sort((a,b)=>a.time-b.time)
+                    preview.setAttribute('d','M'+ordered.map(n=>n.time/extent*10000+' '+y(n.bpm)).join(' L'))
+                    display(e,pt)
+                    return ordered
+                }
+                const release=()=>{
+                    body.onpointermove=body.onpointerup=body.onpointercancel=body.onlostpointercapture=null
+                    if(body.hasPointerCapture(down.pointerId))body.releasePointerCapture(down.pointerId)
+                    cancelStroke=undefined;preview.removeAttribute('d');readout.remove()
+                }
+                trace(down)
+                cancelStroke=release
+                body.onpointercancel=body.onlostpointercapture=release
+                body.onpointermove=e=>{if(e.pointerId===down.pointerId)trace(e)}
+                body.onpointerup=e=>{
+                    if(e.pointerId!==down.pointerId)return
+                    const line=trace(e)
+                    release()
+                    if(line.length<2||!editable()||!body.isConnected)return
+                    attempt(()=>{drawProjectTempo(p,line);tempoSelection=undefined})
+                }
+            }
+            row.append(label,body)
+            return row
+        }
         const atX=(x:number,free:boolean)=>{
             const raw=pulse(p,secondsAt(x))
             return Math.max(original,free||!snapping.gridEnabled?raw:nearestTempoBeat(p,raw))
@@ -821,7 +956,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
                 e.preventDefault();e.stopPropagation()
                 if(!editable())return
                 locate(tick)
-                const ramp=point?.interpolation.type==='curve'
+                const ramp=point&&point.interpolation.type!=='none'
                 popup.menu(e.clientX,e.clientY,[
                     ['编辑速度点…',()=>edit(e.clientX,e.clientY,tick)],
                     ['在此处添加速度点…',()=>insert(e)],
@@ -866,7 +1001,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
                     next=!point||tick===original||Math.abs(dx)<4?tick:move.shiftKey||!snapping.gridEnabled?raw:nearestTempoBeat(p,raw)
                     next=Math.max((points[i-1]?.tick??-1)+1,Math.min((points[i+1]?.tick??Infinity)-1,next))
                     const sensitivity=move.shiftKey ? .05 : .5
-                    speed=Math.abs(dy)<3?value:Math.max(30,Math.min(1000,Math.round((value+dy*sensitivity)*100)/100))
+                    speed=Math.abs(dy)<3?value:Math.max(30,Math.min(TempoRange.max,Math.round((value+dy*sensitivity)*100)/100))
                     const time=p.tempoMap.ppqnToSeconds(next)
                     ghost.style.left=pct(time/extent)
                     ghost.classList.toggle('ft-st-tempo-ghost-end',(1-time/extent)*width<148)
@@ -1377,6 +1512,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         extent = Number.isFinite(limit) && limit>0 ? Math.max(limit,end,selection.end) : fitted
         if(add.disabled!==!p)add.disabled=!p
         if(guidesDirty || guideExtent!==extent || guideChords!==showChords || guideArrangement!==showArrangement){
+            cancelStroke?.()
             guidesDirty=false
             if(guideExtent!==extent)gridDirty=true
             guideExtent=extent
@@ -1991,6 +2127,9 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
         }
     })
     const shortcut = (e: KeyboardEvent) => {
+        if(cancelStroke && e.key==='Escape'){
+            e.preventDefault();e.stopImmediatePropagation();cancelStroke();return
+        }
         if ((gesture||ordering) && e.key === 'Escape') {e.stopPropagation(); e.preventDefault(); cancel();return}
         if(e.defaultPrevented || e.isComposing || gesture || ordering || gainDrag || popup.active ||
             !element.getClientRects().length || document.querySelector('dialog[open]:not(.fp-docked),.ft-simple .wb-menu:not([hidden])') || (e.target instanceof Element&&!!e.target.closest('.fp-docked')))return
@@ -2034,7 +2173,8 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             return invoke(()=>{seekTimeline(p,0);element.scrollLeft=0;tick(0)})
         }
         if(!e.altKey&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey){
-            if(key==='escape'&&audioTools.mode)return invoke(()=>chooseTool('select'))
+            if(key==='p'&&!p.isRecording())return invoke(()=>chooseTool(tempoPen?'select':'tempoPen'))
+            if(key==='escape'&&(tempoPen||audioTools.mode))return invoke(()=>chooseTool('select'))
             if(key==='3'&&keyProfile()==='video')return invoke(()=>chooseTool('trim'))
         }
         if(navigateWithProfile(e,p,nativeRange))return
@@ -2143,6 +2283,7 @@ export function createSimpleTimeline(service: StudioService, options: Options) {
             cancel()
             window.removeEventListener('keydown', shortcut, true)
             audioTools.dispose()
+            cancelStroke?.()
             toolsSubscription.terminate()
             unbindPinch()
             rangeSubscription.terminate()

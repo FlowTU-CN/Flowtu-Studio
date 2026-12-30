@@ -2,6 +2,7 @@
 
 const $ = id => document.getElementById(id);
 const audio = $("audio");
+const maxTempoBpm=300;
 const launchParams=new URLSearchParams(location.search);
 const calibration=launchParams.get("edit")==="model";
 const storagePrefix=calibration?"tempo-lab:calibration":"tempo-lab";
@@ -820,7 +821,7 @@ function applyTempo(marker,time,bpm){
     marker=edited.tempos.find(n=>n.id===marker.id);
     if(!marker)return false;
   }
-  if(!Number.isFinite(bpm) || bpm<1 || bpm>999 || !Number.isFinite(time) || time<0 || time>duration())return false;
+  if(!Number.isFinite(bpm) || bpm<1 || bpm>maxTempoBpm || !Number.isFinite(time) || time<0 || time>duration())return false;
   if(edited.tempos.some(n=>n.id!==marker?.id && Math.abs(n.time-time)<.0005)){
     notify("该位置已有速度点");return false;
   }
@@ -833,10 +834,10 @@ function applyTempo(marker,time,bpm){
 function tempoForm(marker,time,popup=false){
   const form=document.createElement("form");form.className="meterForm";
   form.innerHTML='<label class="field">生效位置（秒）<input name="at" type="number" min="0" step="any" required></label>'+
-    '<label class="field">四分音符速度（BPM）<input name="bpm" type="number" min="1" max="999" step="any" required></label>';
+    '<label class="field">四分音符速度（BPM）<input name="bpm" type="number" min="1" max="'+maxTempoBpm+'" step="any" required></label>';
   const {at,bpm}=form.elements;at.max=duration();at.value=Math.min(duration(),+time.toFixed(6));
   const inferred=showingGridTempo()?gridTempoAt(time)?.quarterBpm:null;
-  bpm.value=marker?.bpm ?? (inferred>=1 && inferred<=999?+inferred.toFixed(6):null) ?? data().tempos[lower(data().tempos,time+1e-7)-1]?.bpm ?? analysis?.result.bpm ?? "";
+  bpm.value=marker?.bpm ?? (inferred>=1 && inferred<=maxTempoBpm?+inferred.toFixed(6):null) ?? data().tempos[lower(data().tempos,time+1e-7)-1]?.bpm ?? analysis?.result.bpm ?? "";
   if(raw){at.disabled=true;bpm.disabled=true;return form;}
   const actions=document.createElement("div");actions.className="actionrow";actions.innerHTML='<button type="submit">应用速度</button>';
   if(marker){
@@ -1506,7 +1507,7 @@ function scaleTempoRun(factor){
   const points=edited.tempos,run=tempoRuns(points)[runSelect.selectedIndex];
   if(!run || run.points[0].id!==runSelect.value)return;
   if(!(factor>0) || !Number.isFinite(factor)){notify("请输入正数或分数，例如 1.5 或 2/3");return;}
-  if(run.min*factor<1 || run.max*factor>999){notify("整段速度须在 1 至 999 BPM 之间");return;}
+  if(run.min*factor<1 || run.max*factor>maxTempoBpm){notify("整段速度须在 1 至 300 BPM 之间");return;}
   if(factor===1)return;
   const before=structuredClone(edited);
   for(const point of run.points)point.bpm*=factor;
@@ -1973,7 +1974,7 @@ for(const k of Object.keys(info)){
       point.manual=true;
       if(g.vertical){
         const step=e.shiftKey ? .1 : Math.min(2,g.axis?.step??1);
-        point.bpm=clamp(+(g.bpm+dy*step*g.quarters).toFixed(2),1,999);
+        point.bpm=clamp(+(g.bpm+dy*step*g.quarters).toFixed(2),1,maxTempoBpm);
       }else{
         point.time=snapTime(g.initial+t-g.at,"tempos",g.id);
         sorted(edited.tempos);

@@ -164,14 +164,14 @@
     .ft-st-scroll .ft-st-sheet {--st-head:14rem}
     .ft-st-corner {padding-inline:6px}
     .ft-st-scroll .ft-st-globals {gap:4px;padding-inline:5px}
+    .ft-st-scroll .ft-st-add {font-size:0;gap:0;padding:0 5px}
 }
 @container (max-width:425px) {
     .ft-st-scroll .ft-st-sheet {--st-head:137px}
     .ft-st-head {padding-inline:13px 5px;gap:5px}
     .ft-st-corner {padding:0 4px}
     .ft-st-scroll .ft-st-globals {font-size:11px;gap:3px;padding-inline:4px}
-    .ft-st-scroll .ft-st-globals svg {width:14px;height:14px}
-    .ft-st-scroll .ft-st-add {font-size:0;gap:0;padding:0 5px}
+    .ft-st-scroll .ft-st-globals svg {display:none}
     .ft-st-icon,.ft-st-strip .ft-st-tool:first-of-type,.ft-st-guide-label svg:first-child {display:none}
     .ft-st-strip .ft-st-tool[aria-pressed] {display:none}
     .ft-st-scroll .ft-st-guide-label {padding:0 3px 0 8px;gap:4px;font-size:11px}

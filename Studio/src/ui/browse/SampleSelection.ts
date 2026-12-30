@@ -1,3 +1,4 @@
+import {TempoRange} from "../../tempo-range.js"
 import {Arrays, asDefined, RuntimeNotifier, UUID} from "@opendaw/lib-std"
 import {AudioFileBox} from "@opendaw/studio-boxes"
 import {InstrumentFactories, Sample} from "@opendaw/studio-adapters"
@@ -31,7 +32,7 @@ export class SampleSelection implements ResourceSelection<Sample> {
         const project = this.#service.project
         const {editing, boxGraph} = project
         editing.modify(() => {
-            if (hasNoProfile && samples.length === 1 && samples[0].bpm > 0) {project.api.setBpm(samples[0].bpm)}
+            if (hasNoProfile && samples.length === 1 && samples[0].bpm > 0 && samples[0].bpm <= TempoRange.max) {project.api.setBpm(samples[0].bpm)}
             samples.forEach(sample => {
                 const {uuid: uuidAsString, name, duration: durationInSeconds, bpm} = sample
                 const uuid = UUID.parse(uuidAsString)

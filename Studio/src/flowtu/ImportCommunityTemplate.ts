@@ -1,3 +1,4 @@
+import {TempoRange} from '../tempo-range.js'
 import {studioFetch, templatePath, validTemplateId, StudioSessionError} from './studio-api.ts'
 import {AudioContentFactory} from '@opendaw/studio-core'
 import {InstrumentFactories,MetaData,type Sample} from '@opendaw/studio-adapters'
@@ -98,7 +99,7 @@ export async function importCommunityTemplate(service:StudioService,id:string,va
         check(Number.isFinite(onset)&&onset>=0&&onset<=seconds&&Array.isArray(meter)&&meter.length===2&&
             Number.isInteger(meter[0])&&meter[0]>=1&&meter[0]<=32&&[1,2,4,8,16,32].includes(meter[1]))
         check(typeof title==='string'&&title.trim()&&title.length<=100&&!/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(title)&&
-            Number.isFinite(bpm)&&bpm>=30&&bpm<=1000&&Number.isFinite(seconds)&&seconds>0&&seconds<=maxSeconds&&
+            Number.isFinite(bpm)&&bpm>=30&&bpm<=TempoRange.max&&Number.isFinite(seconds)&&seconds>0&&seconds<=maxSeconds&&
             (key===''||keyName(key)))
         guard()
         if(meta.access==='project'){
