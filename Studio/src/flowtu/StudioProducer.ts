@@ -126,6 +126,13 @@ export async function runProducer(service:StudioService,origin:SimpleSelection,r
     const branch=source?.version&&(source.history==='signed'||source.history==='cloud')?
         {version:source.version,history:source.history,duration:source.duration,cutAt:source.cutAt??0,
             stemClock:source.stemClock?.map(point=>({...point}))}:undefined
+    // 没有可以改动的通道时，不让一次听音建议冒充成功的混音。
+    if((global||intent.kind==='production'&&/只用均衡器|仅用均衡器|(?:只用|仅用)\s*EQ/i.test(request))&&
+        !intent.cloud&&!channels.some(row=>row.editable)){
+        if(channels.some(row=>row.protected&&row.audible))throw Error(
+            '选区没有可编辑的音轨。请检查人声保护、冻结和选轨状态。单轨成品如需一起处理，请明确说「人声和伴奏一起调整」。未开始混音。')
+        throw Error('选区没有可编辑的声音，未开始混音。')
+    }
     if(channels.length>126&&intent.kind==='production')throw Error('请先将制作工程缩减到 126 轨以内。')
     progress('正在核对和弦、速度与上下文…')
     const h=await analyzeStudioHarmony(service,area,signal)
@@ -210,7 +217,9 @@ export async function runProducer(service:StudioService,origin:SimpleSelection,r
         ledger(session.settings??[],roles),report?.trimDb?'Trim '+report.trimDb+' dB':''].filter(Boolean).join('\n\n')
     let selection:SimpleSelection|undefined,receipt:MixReceipt|undefined
     if(!session.render){
-        if(first.action!=='answer')notes.push('复核未通过，已保留原轨。')
+        if(first.action==='answer')notes.push('本次仅返回听感，未执行混音或 A/B 复听。')
+        else if(!report)notes.push('本次未生成可执行的制作方案，原轨未改动。')
+        else notes.push('复核未通过，已保留原轨。')
     }else if(global&&preview){
         preview.commit(valid)
         receipt=rememberConsole(session.settings??[],mixSnapshot(p))
