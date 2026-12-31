@@ -105,7 +105,11 @@ function session(t,duration=1){
             detect:buffer=>{call.detected.push(buffer);return call.voice}
         },
         fetch:async(path,init)=>{
+            if(call.refusal&&path.endsWith('/music/status'))return Response.json({separation:{
+                provider:'Mureka',configured:true,instruments:['Guitar'],instrumentalOnly:false}})
             call.requests.push({path,body:JSON.parse(init.body)})
+            if(call.refusal&&JSON.parse(init.body).provider==='Lyria')
+                return Response.json({error:'Lyria 未通过相似性检查'},{status:422})
             if(call.abort)controller.abort()
             if(call.reject)return Response.json({error:'rejected'},{status:422})
             if(path.endsWith('/separate')&&JSON.parse(init.body).provider==='Mureka'){
@@ -356,4 +360,17 @@ test('The producer hears both layers and revises their levels without repeating 
     assert.equal(result.settings.find(s=>s.track===127).value,-22)
     assert.equal(call.requests.length,1)
     assert.equal(call.renders.length,1)
+})
+
+test('Lyria 拒绝后取消补齐或工程发生变化均不能向 Mureka 提交',async t=>{
+    const {run,call,opts}=session(t,4)
+    call.refusal=true
+    const split={cloud:{...cloud,tool:'lyria.separate'}}
+    let shown=0
+    opts.confirmRecovery=async()=>{shown++;return false}
+    await assert.rejects(run(split),/未提交 Mureka/)
+    opts.confirmRecovery=async()=>{shown++;call.stale=true;return true}
+    await assert.rejects(run(split),/stale/)
+    assert.equal(shown,2)
+    assert.deepEqual(call.requests.map(r=>r.body.provider),['Lyria','Lyria'])
 })

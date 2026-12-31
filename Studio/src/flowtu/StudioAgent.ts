@@ -568,6 +568,7 @@ export function createStudioAgent(service:StudioService,api:API){
             const target=binding?{...origin,clipId:undefined,trackId:binding.id}:origin
             const intent=await routeProducer(p,target,text,memory,signal,binding)
             guard.check()
+            if(intent.cloud)intent.provider=namedMusic(text)??intent.provider
             if(intent.cloud&&(models.needsChoice||intent.provider==='suno'))throw Error('请先在音乐菜单选择可用的音乐模型。')
             if(intent.kind==='midi')return 'midi'
             if(intent.kind==='other')return 'other'
@@ -590,10 +591,6 @@ export function createStudioAgent(service:StudioService,api:API){
                 return 'done'
             }
             announce()
-            if(intent.cloud&&intent.kind==='production'){
-                offerCreation(text,text,models.defaultMusic)
-                return 'done'
-            }
             if(intent.kind==='advice'){
                 const answer=await requestAssistant<Plan>({
                     provider:'gpt',mode:'chat',prompt:text,history:recent.map(({role,content})=>({role,content})),
@@ -704,7 +701,9 @@ export function createStudioAgent(service:StudioService,api:API){
         }
         const hum=lyriaHumIntent('auto',sound,text)
         const taskHint=hum?'hum':barIntent(text,onAudio(p,selection))
-        if(taskHint){
+        // 有工程时先让 GPT 区分普通工作台任务和需要复听的制作任务。底部创作栏独立处理。
+        const producer=models.thinking==='gpt'&&liteTracks(p).length>0
+        if(taskHint&&(hum||!producer)){
             say('user',entered);input.value=''
             offerCreation(text,text,hum?'lyria':specialTask(taskHint)?'flowtu':sound,taskHint)
             return
@@ -722,15 +721,16 @@ export function createStudioAgent(service:StudioService,api:API){
             if(!sameArea(selection,area))return api.tell('选区已变更，请核对后重新提交。')
         }
         // 平台模型通过 tools / mix 协议规划多步编辑，不进入需要发送录音的 GPT 复听流程。
-        if(models.thinking==='flowtu'&&/^(?:(?:请|帮我|请帮我|麻烦你)\s*)?(?:先听|听一下|听完|复听|试听对比|对比试听|盲听|listen to|listen first)/i.test(text)){
+        const listen=/^(?:(?:请|帮我|请帮我|麻烦你)\s*)?(?:先听|听一下|听完|复听|试听对比|对比试听|盲听|listen to|listen first)/i.test(text)
+        if(models.thinking==='flowtu'&&listen){
             return api.tell('FlowTU 可以根据工程参数编辑和混音。录音复听需要选择支持音频的 GPT 模型。')
         }
         let routed:'done'|'midi'|'other'|undefined
         const writeMidi=wantsMidiWrite(text)
         const tools=models.thinking!=='auto'&&wantsDawTools(text)&&
             !/lyria|suno|mureka|创作.*歌|生成.*(?:音频|歌曲)|录音|转写|分离|配乐|扩写/i.test(text)
-        if(tools)routed='other'
-        else if(writeMidi)routed='midi'
+        if(tools&&!(producer&&listen))routed='other'
+        else if(writeMidi&&!(producer&&listen))routed='midi'
         else if(models.thinking==='gpt'&&text&&liteTracks(p).length&&
             !/^(播放|暂停|停止|撤销|重做|回到开头|play|pause|stop|undo|redo|匹配音色|按乐器拆分)[。!！]?$/i.test(text.trim())){
             routed=await direct(p,text,entered)

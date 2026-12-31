@@ -18,6 +18,37 @@ import {producerSession,type Control,type Decision} from './producer-session.mjs
 import type {StudioAction} from './smart-music'
 import {caption} from './workbench-copy'
 import type {Music} from './StudioModels'
+import './video-import.css'
+
+// 用户授权仅对当前计划的一次音乐提交生效。即使嵌入工作台，也不依赖浏览器的 confirm。
+function confirmLayer(cloud:NonNullable<Decision['cloud']>,area:SimpleSelection,signal:AbortSignal){
+    signal.throwIfAborted()
+    const dialog=document.createElement('dialog')
+    dialog.className='flowtu-video-import ft-producer-confirm'
+    dialog.ariaLabel='确认音乐任务'
+    dialog.innerHTML=`<form method="dialog"><h2>确认音乐任务</h2>
+        <p class="video-import-name"></p><p class="video-import-hint"></p>
+        <p class="video-import-hint">将按平台定价使用积分。生成后 GPT 会复听，未通过时保留原轨，已完成的生成仍可能计费。</p>
+        <footer><button value="cancel" autofocus>取消</button>
+        <button value="generate" class="video-import-confirm">确认生成并复听</button></footer></form>`
+    const provider=cloud.tool.startsWith('lyria.')?'Lyria':'Mureka'
+    const action=cloud.tool.endsWith('.separate')?'提取声部':provider==='Lyria'?'添加并提取声部（两次生成）':'新增声部'
+    dialog.querySelector('.video-import-name')!.textContent=
+        provider+' · '+action+' · '+cloud.instrument+' · '+area.start.toFixed(2)+'–'+area.end.toFixed(2)+' s'
+    dialog.querySelector('.video-import-hint')!.textContent=cloud.prompt
+    dialog.onkeydown=e=>e.stopPropagation()
+    return new Promise<boolean>(resolve=>{
+        const cancel=()=>dialog.close('cancel')
+        dialog.onclose=()=>{
+            signal.removeEventListener('abort',cancel)
+            dialog.remove()
+            resolve(!signal.aborted&&dialog.returnValue==='generate')
+        }
+        document.body.append(dialog)
+        dialog.showModal()
+        signal.addEventListener('abort',cancel,{once:true})
+    })
+}
 
 export type Intent={
     kind:'listen'|'production'|'console'|'midi'|'analysis'|'workbench'|'advice'|'other',
@@ -113,7 +144,7 @@ export async function runProducer(service:StudioService,origin:SimpleSelection,r
         (id!=='lyria'||instrumental||!!branch))
     const tools=intent.kind==='production'&&intent.cloud?available.flatMap(id=>
         !focus?[id+'.layer']:[id+'.layer',id+'.separate']):[]
-    if(intent.kind==='production'&&intent.cloud&&intent.provider!=='auto'&&!tools.length)
+    if(intent.kind==='production'&&intent.cloud&&!tools.length)
         throw Error('指定的音乐模型不可用或不支持当前音源。未改用其他付费服务。')
     const input={request,goal:intent.kind,history,context,channels,available:tools,beats}
     let preview:Awaited<ReturnType<typeof previewChannels>>|undefined
@@ -126,11 +157,9 @@ export async function runProducer(service:StudioService,origin:SimpleSelection,r
         },
         decide:async payload=>{
             const decision=await ask<Decision>(payload,signal)
-            // The assistant has no authority to confirm a paid generation.
-            if(decision.cloud&&(decision.action==='apply'||decision.action==='revise')){
-                if(!tools.includes(decision.cloud.tool))throw Error('未启用此生成工具。')
-                throw Error('制作方案包含付费音乐任务，请在音乐工作台中确认。未提交生成。')
-            }
+            // 复听只允许调整现有参数，不能追加付费任务。
+            if(decision.cloud&&(!('phase' in payload)||payload.phase!=='plan'||decision.action!=='apply'||
+                !tools.includes(decision.cloud.tool)))throw Error('未启用此生成工具。')
             if(binding&&(decision.action==='apply'||decision.action==='revise')){
                 if(decision.midi||decision.cloud)throw Error('操作与授权范围不符。')
                 checkReference(binding,decision.steps)
@@ -138,7 +167,13 @@ export async function runProducer(service:StudioService,origin:SimpleSelection,r
             return decision
         },
         makeLayers:async first=>{
-            if(first.cloud&&!tools.includes(first.cloud.tool))throw Error('未启用此生成工具。')
+            if(first.cloud){
+                check()
+                progress('请确认音乐任务，取消不会提交生成。')
+                const confirmed=await confirmLayer(first.cloud,area,signal)
+                check()
+                if(!confirmed)throw Error('已取消音乐任务，未提交生成，原轨未改动。')
+            }
             const signed=first.cloud?.tool.startsWith('lyria.')?branch:undefined
             if(signed){
                 const current=studioSources.selected(p,area,true)
@@ -149,7 +184,13 @@ export async function runProducer(service:StudioService,origin:SimpleSelection,r
             }
             try{
                 return await buildProducerLayers(service,area,first,{prompt:request,bpm,key:opts.key||h.key,guide,tracks:h.tracks,
-                    reference,instrumental,branch:signed,signal,check,progress})
+                    reference,instrumental,branch:signed,signal,check,progress,
+                    confirmRecovery:async()=>{
+                        check()
+                        if(!first.cloud||first.cloud.tool!=='lyria.separate'||!opts.ready('mureka'))return false
+                        return confirmLayer({...first.cloud,tool:'mureka.separate',
+                            prompt:'Lyria 未能分离这个声部。改用 Mureka 将另行发送选区音频，按首计费。'},area,signal)
+                    }})
             }catch(error){
                 if(signed&&error instanceof Error&&'status' in error&&error.status===410)studioSources.expire(signed.version)
                 throw error

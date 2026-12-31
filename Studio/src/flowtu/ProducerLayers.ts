@@ -27,6 +27,7 @@ type Options = {
     branch?:CloudContext['branch'] & {stemClock?:StemClock}
     prompt:string,bpm:number,key:string,guide:string,tracks:string[],reference:readonly Float32Array[],
     instrumental:boolean,signal:AbortSignal,check:()=>void,progress:(s:string)=>void
+    confirmRecovery?:()=>Promise<boolean>
 }
 type Layer = {id:string,role:string,channels:[Float32Array,Float32Array],gainDb:number}
 const rate=48000
@@ -166,6 +167,9 @@ async function cloudLayer(service:StudioService,area:SimpleSelection,cloud:Cloud
         const {separation}=await studioJson<Pick<MusicStatus,'separation'>>(
             studioRoutes['music/status'],{signal,headers:localStemHeaders})
         const stems=await recoverStems(separation,[cloud.instrument],[],async()=>{
+            // Lyria 的授权不包含另一家供应商的分离费用。仅在确实可补齐时询问。
+            if(!opts.confirmRecovery||!await opts.confirmRecovery())throw Error('Lyria 未能分离，未提交 Mureka 补齐。')
+            check()
             const buffer=audioBuffer(opts.reference,length<rate*3?rate*4:length)
             const wav=new File([WavFile.encodeInts16(buffer)],'Selection.wav',{type:'audio/wav'})
             return readMusicReference(await compactReference(wav,buffer),true)

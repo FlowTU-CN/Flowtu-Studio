@@ -13,7 +13,7 @@ type Id=Thinking|Music
 type KeyId='gpt'|'deepseek'
 type ModelRoute='models'|'models/verify'|'agent/status'|'music/status'|'suno/status'
 const descriptions:Record<Id,string>={
-    auto:'本地编曲、分析和操作',gpt:'编曲、MIDI 和对话',deepseek:'编曲、MIDI 和对话',flowtu:'平台默认 · 对话和工程操作，无需个人 Key',
+    auto:'本地编曲、分析和操作',gpt:'对话、MIDI、听音与制作复听',deepseek:'编曲、MIDI 和对话',flowtu:'平台默认 · 对话和工程操作，无需个人 Key',
     lyria:'生成、扩写与音频编辑',mureka:'哼唱成歌、续写与分轨'
 }
 function preference<T extends Record<string,string>>(slot:string,options:T,fallback:keyof T):keyof T{
@@ -48,7 +48,7 @@ function modelDialog(label:string,html:string){
 export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(id:Music)=>void,chat=host){
     const slot=host.querySelector('.fa-models')!,menu=host.querySelector<HTMLElement>('.fa-choices')!
     let preferred=preference('thinking',thoughts,'flowtu'),thinking=preferred,music=preferredMusic()
-    let checking:Promise<void>|undefined,platformIssue=''
+    let checking:Promise<void>|undefined,platformIssue='',platformGPT=false
     let draftMusic:Music|undefined
     let personal:Partial<Record<KeyId,boolean>>={},online=false,version=0
     let configured:Partial<Record<Id,boolean>>={auto:true}
@@ -60,6 +60,8 @@ export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(i
         <p>OLA 默认使用 FlowTU 平台模型，无需个人密钥。</p>
         <button type="button" data-platform>使用 FlowTU 对话</button>
         <section><h3>其他对话模型 <small>可选</small></h3>
+            <p data-gpt-source hidden>平台 GPT 已开通，无需填写密钥。保存个人 GPT 密钥后优先使用个人账号。</p>
+            <p>GPT 听音和复听会发送选区及工程的音频摘要。调用音乐生成工具前需另行确认。</p>
             <p>个人密钥仅在当前登录会话中有效。切换会话、空闲八小时或服务重启后需要重新设置。调用可能产生供应商费用。</p></section>
         <section><h3>音乐模型 <small>由平台账号授权，使用平台积分</small></h3>
             <p data-music="lyria"></p><p data-music="mureka"></p></section>`)
@@ -128,6 +130,8 @@ export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(i
     }
     function render(){
         chat.dataset.planner=thinking
+        panel.querySelector<HTMLElement>('[data-gpt-source]')!.hidden=!platformGPT
+        const detailFor=(id:Id)=>id==='gpt'&&platformGPT?'平台提供 · '+descriptions[id]:descriptions[id]
         platform.disabled=!configured.flowtu||brain.disabled||locked||thinking==='flowtu'
         platform.textContent=!configured.flowtu?'FlowTU · '+(platformIssue||'正在检查…'):
             thinking==='flowtu'?'FlowTU · 当前对话模型':'使用 FlowTU 对话'
@@ -135,7 +139,7 @@ export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(i
             const label=b===sound&&needsChoice?'请选择模型':labels[id]
             b.querySelector('span')!.textContent=label
             b.ariaLabel=name+' · '+label
-            b.title=b.ariaLabel+' · '+(b===sound&&id==='flowtu'?autoDescription:descriptions[id])
+            b.title=b.ariaLabel+' · '+(b===sound&&id==='flowtu'?autoDescription:detailFor(id))
             b.setAttribute('aria-expanded',String(active&&!menu.hidden))
         }
         if(!menu.hidden){
@@ -147,7 +151,7 @@ export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(i
                 const isMusic=group==='music'
                 const smart=isMusic&&id==='flowtu'
                 button.setAttribute('aria-checked',String(isMusic?!needsChoice&&id===(draftMusic??music):id===thinking))
-                const detail=smart?autoDescription:configured[id]?descriptions[id]:
+                const detail=smart?autoDescription:configured[id]?detailFor(id):
                     !online||unavailable.has(id)?'状态不可用':id==='flowtu'?'服务端未配置':isMusic?'当前账号未开通':'配置 Key'
                 button.innerHTML=`<strong>${smart?'FlowTU 智能':labels[id]}</strong><small>${detail}</small>`
                 button.onclick=()=>{
@@ -165,10 +169,10 @@ export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(i
             menu.append(settings)
         }
         for(const [id,item] of items){
-            item.badge.textContent=!online||unavailable.has(id)?'状态不可用':personal[id]?'个人 Key':configured[id]?'已开通':'未配置'
+            item.badge.textContent=!online||unavailable.has(id)?'状态不可用':personal[id]?'个人 Key':id==='gpt'&&platformGPT?'平台 GPT':configured[id]?'已开通':'未配置'
             item.badge.dataset.ready=String(!!configured[id])
             item.save.disabled=!online||locked
-            item.test.disabled=!online||locked||!configured[id]
+            item.test.disabled=!online||locked||!personal[id]
             item.clear.disabled=!personal[id]||locked
             item.save.textContent=personal[id]?'更新':'保存'
         }
@@ -193,7 +197,7 @@ export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(i
             const timeout=AbortSignal.any([life,AbortSignal.timeout(8000)])
             const [s,agent,audio]=await Promise.all([
                 modelRequest<{personal:typeof personal}>('models',timeout).catch(optionalStatus),
-                modelRequest<Record<Thinking,boolean>>('agent/status',timeout).catch(optionalStatus),
+                modelRequest<Record<Thinking,boolean>&{gptPlatform?:boolean}>('agent/status',timeout).catch(optionalStatus),
                 modelRequest<Pick<AuditStatus,'reserved'|'separation'>&{configured:boolean,mureka?:{configured:boolean}}>('music/status',timeout).catch(optionalStatus),
                 modelRequest('suno/status',timeout).catch(optionalStatus)
             ])
@@ -203,6 +207,7 @@ export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(i
             if(!agent){unavailable.add('gpt');unavailable.add('deepseek');unavailable.add('flowtu')}
             platformIssue=agent?.flowtu?'':agent?'平台对话暂未开通。':'暂时无法获取平台对话状态。'
             if(!audio){unavailable.add('lyria');unavailable.add('mureka')}
+            platformGPT=!!agent?.gptPlatform
             configured={gpt:agent?.gpt,deepseek:agent?.deepseek,flowtu:agent?.flowtu,auto:true,lyria:!!audio?.configured,mureka:!!audio?.mureka?.configured}
             const split=audio?.separation
             if(audio)status={configured,reserved:audio.reserved,separation:split&&{
@@ -210,7 +215,7 @@ export function createStudioModels(host:HTMLElement,life:AbortSignal,onChange:(i
             }}
         }catch(e){
             if(serial!==version||life.aborted)return
-            online=false;personal={};configured={auto:true};error(e)
+            online=false;platformGPT=false;personal={};configured={auto:true};error(e)
             platformIssue=e instanceof StudioSessionError?e.message:'暂时无法获取平台对话状态。'
         }
         // 仅临时使用本机，不覆盖用户偏好，也不自动改用个人密钥。
