@@ -22,6 +22,13 @@ import './video-import.css'
 
 // 用户授权仅对当前计划的一次音乐提交生效。即使嵌入工作台，也不依赖浏览器的 confirm。
 function confirmLayer(cloud:NonNullable<Decision['cloud']>,area:SimpleSelection,signal:AbortSignal){
+    const provider=cloud.tool.startsWith('lyria.')?'Lyria':'Mureka'
+    const action=cloud.tool.endsWith('.separate')?'提取声部':provider==='Lyria'?'添加并提取声部（两次生成）':'新增声部'
+    return confirmMusicTask(provider+' · '+action+' · '+cloud.instrument,cloud.prompt,area,signal,true)
+}
+
+// 生成与制作复听共用一次性确认。普通工作台生成不承诺额外的 GPT 复听。
+export function confirmMusicTask(label:string,prompt:string,area:SimpleSelection,signal:AbortSignal,review=false){
     signal.throwIfAborted()
     const dialog=document.createElement('dialog')
     dialog.className='flowtu-video-import ft-producer-confirm'
@@ -31,11 +38,13 @@ function confirmLayer(cloud:NonNullable<Decision['cloud']>,area:SimpleSelection,
         <p class="video-import-hint">将按平台定价使用积分。生成后 GPT 会复听，未通过时保留原轨，已完成的生成仍可能计费。</p>
         <footer><button value="cancel" autofocus>取消</button>
         <button value="generate" class="video-import-confirm">确认生成并复听</button></footer></form>`
-    const provider=cloud.tool.startsWith('lyria.')?'Lyria':'Mureka'
-    const action=cloud.tool.endsWith('.separate')?'提取声部':provider==='Lyria'?'添加并提取声部（两次生成）':'新增声部'
     dialog.querySelector('.video-import-name')!.textContent=
-        provider+' · '+action+' · '+cloud.instrument+' · '+area.start.toFixed(2)+'–'+area.end.toFixed(2)+' s'
-    dialog.querySelector('.video-import-hint')!.textContent=cloud.prompt
+        label+' · '+area.start.toFixed(2)+'–'+area.end.toFixed(2)+' s'
+    dialog.querySelector('.video-import-hint')!.textContent=prompt
+    if(!review){
+        dialog.querySelector('.video-import-hint:last-of-type')!.textContent='将上传当前选区音频，按平台定价使用积分。生成后加入新轨，原轨保持不变。'
+        dialog.querySelector('.video-import-confirm')!.textContent='确认生成'
+    }
     dialog.onkeydown=e=>e.stopPropagation()
     return new Promise<boolean>(resolve=>{
         const cancel=()=>dialog.close('cancel')

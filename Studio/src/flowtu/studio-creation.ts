@@ -7,6 +7,7 @@ export type CreationMode = 'auto' | 'midi' | StudioAction
 export type SeparationOptions = {provider:string,parts:string[],configured:boolean,reason?:string,blocked?:string,
     choice?:StemChoice,providers?:{Lyria:boolean,Mureka:boolean}}
 export type DirectCreation = {
+    ola?:boolean
     signal:AbortSignal
     music?:'flowtu'|'lyria'|'mureka'
     provider?:string

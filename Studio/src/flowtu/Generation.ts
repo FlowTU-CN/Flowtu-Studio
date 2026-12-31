@@ -220,9 +220,12 @@ export function createGeneration(service: StudioService, options: Options) {
     const words=get<HTMLTextAreaElement>('.fg-verses textarea')
     const whole=get<HTMLInputElement>('.fg-whole input')
     const tail=get<HTMLInputElement>('.fg-tail')
-    let pictureChoice:ModeChoice|undefined
+    // 临时模型不写入底部模型偏好，OLA 表单也不复用普通工作台的草稿。
+    let olaChoice:ModeChoice|undefined
+    let directChoice:ModeChoice|undefined
     const requestedChoice=():ModeChoice=>{
-        if(pictureChoice)return pictureChoice
+        if(directChoice)return directChoice
+        if(olaChoice)return olaChoice
         const id=options.music?.()
         return id==='mureka'||id==='flowtu'?id:'lyria'
     }
@@ -291,14 +294,14 @@ export function createGeneration(service: StudioService, options: Options) {
         return entry
     }
     function syncSongDraft(){
-        if(pictureChoice||intent!=='song-gen'||mode!=='song-gen'||active||importing)return
+        if(directChoice||intent!=='song-gen'||mode!=='song-gen'||active||importing)return
         const field=songFields(d)
         const prompt=field.prompt.sync(d.text,canvasSong?.prompt,text.maxLength)
         const lyrics=field.words.sync(d.lyrics,canvasSong?.lyrics,words.maxLength)
         if(d.text!==prompt)text.value=d.text=prompt
         if(d.lyrics!==lyrics)words.value=d.lyrics=lyrics
     }
-    const draftId=()=>(pictureChoice?'video/':'')+choice+'/'+intent
+    const draftId=()=>(directChoice?'direct/':olaChoice?'ola/':'')+choice+'/'+intent
     const backingPrompt='跟随选中人声的节奏和调性，只生成伴奏，给主唱留出空间。'
     const remixPrompt='保留原曲旋律，重新设计配器与律动。'
     function newDraft():Draft{
@@ -543,7 +546,7 @@ export function createGeneration(service: StudioService, options: Options) {
         const attached=reference&&!reference.range&&(reference.file||reference.version)?
             {info:reference.songInfo,file:reference.file,version:reference.version}:undefined
         const partial=intent==='lyrics'||mode==='replace'&&mk||intent==='extend'
-        fillLyrics.hidden=!partial||!!attached||!canvasSong?.lyrics||!!pictureChoice||(!hasLyrics()&&intent!=='extend')
+        fillLyrics.hidden=!partial||!!attached||!canvasSong?.lyrics||!!directChoice||(!hasLyrics()&&intent!=='extend')
         fillLyrics.disabled=busy||!options.canEdit()
         fillLyrics.textContent=caption(hasLyrics()?'填入原歌词':'把原歌词填入续写描述')
         songPanel.refresh(project,selection,attached,busy,!lyriaLyrics()&&allowPrompt()&&!['separate','isolate','remove'].includes(mode))
@@ -2189,6 +2192,31 @@ export function createGeneration(service: StudioService, options: Options) {
             choice==='mureka'&&hasAudioArea()?'arrange':'song-gen'
         open(next)
     }
+    // 只有 OLA 主动打开的面板使用临时模型。关闭或改用常规入口时恢复默认工作台。
+    function openPanel(next:StudioAction,music?:ModeChoice){
+        if(olaChoice||music){
+            if(active||importing||directChoice)return
+            clearReference()
+            invalidate()
+            preference='auto'
+            olaChoice=music
+            choice=requestedChoice()
+            syncModes()
+        }
+        open(next)
+    }
+    function hide(){
+        stop()
+        if(!olaChoice)return
+        olaChoice=undefined
+        if(active||importing||directChoice)return
+        clearReference()
+        invalidate()
+        preference='auto'
+        choice=requestedChoice()
+        syncModes()
+        open('song-gen',false)
+    }
     function open(next: StudioAction, load=true) {
         if (disposed||active||importing) return
         if((!smart()&&specialTask(next)&&!(choice==='mureka'&&next==='backing')&&!(choice==='lyria'&&(next==='hum'||next==='lyrics')))||(choice==='mureka'&&!specialTask(next)&&!murekaMode(next))){
@@ -2284,7 +2312,8 @@ export function createGeneration(service: StudioService, options: Options) {
         const {g, instr, style, bars, part} = control.dataset
         if(control.dataset.engine){
             const id=control.dataset.engine as ModeChoice
-            if(options.music?.()!==id)options.chooseMusic?.(id)
+            if(olaChoice)olaChoice=id
+            else if(options.music?.()!==id)options.chooseMusic?.(id)
             musicChanged()
             return
         }
@@ -2414,19 +2443,18 @@ export function createGeneration(service: StudioService, options: Options) {
         else syncSongDraft()
     }
     async function prepareAction(action:StudioAction,prompt:string,request=prompt,parts:string[]=[],direct?:DirectCreation,stemChoice?:StemChoice) {
-        if(active||importing||reading||pictureChoice)throw Error('请先等当前任务结束。')
-        if(!direct?.pictureSpan)return prepare(action,prompt,request,parts,direct,stemChoice)
-        // Keep the shared generation history and insertion logic, but never write
-        // a film prompt or a provider preference into the composer's song draft.
+        if(active||importing||reading||directChoice)throw Error('请先等当前任务结束。')
+        if(!direct?.pictureSpan&&!direct?.ola)return prepare(action,prompt,request,parts,direct,stemChoice)
+        // 影片配乐和 OLA 直接生成使用同一个提交器，结束后恢复工作台原有的模式。
         const previous={choice,intent}
-        pictureChoice=action==='sample'?'lyria':direct.music??'lyria'
+        directChoice=action==='sample'?'lyria':direct.music??'lyria'
         try{
-            choice=pictureChoice
+            choice=directChoice
             engine=choice==='mureka'?'mureka':'lyria'
             syncModes()
-            return await prepare(action,prompt,request,parts,{...direct,music:pictureChoice})
+            return await prepare(action,prompt,request,parts,{...direct,music:directChoice})
         }finally{
-            pictureChoice=undefined
+            directChoice=undefined
             if(!disposed){
                 choice=previous.choice
                 engine=choice==='mureka'?'mureka':'lyria'
@@ -2479,6 +2507,8 @@ export function createGeneration(service: StudioService, options: Options) {
             else if(!status?.configured)throw Error('当前账号未开通 Lyria。')
             if(!capable(mode))throw Error('当前服务暂不支持这项操作。')
         }else if(intent!==action)open(action)
+        // 不支持的操作可能被 open 拒绝，不能继续填充上一次的表单。
+        if(intent!==action)throw Error('请检查当前模型能否使用这项操作。')
         const kind=mode
         // Keep explicit menu choices separate from free text, e.g. swap Guitar for Keys.
         const infer=(text:string)=>kind==='separate'?requestedSplitParts(text,currentRoute().provider):requestedParts(text)
@@ -2505,7 +2535,7 @@ export function createGeneration(service: StudioService, options: Options) {
         // Direct requests are based exclusively on the submitted bar input.
         // Opening a form, however, keeps its existing lyrics and edit ownership.
         if(kind==='song-gen'){
-            if(direct||pictureChoice){
+            if(direct||directChoice){
                 songFields(d).prompt.edit()
                 songFields(d).words.edit()
             }else if(!words && intent==='song-gen'){
@@ -2568,7 +2598,7 @@ export function createGeneration(service: StudioService, options: Options) {
     const playback = service.engine.isPlaying.subscribe(state => {if (state.getValue()) stop()})
     refresh(selection)
     return {
-        element, open, refresh, cancel, musicChanged, get operation(){return intent}, hide:stop,prepareAction,acceptAudio,refreshStatus:check,
+        element, open, openPanel, refresh, cancel, musicChanged, get operation(){return intent}, hide,prepareAction,acceptAudio,refreshStatus:check,
         getSeparationOptions,scoreLock,get working(){return !!active||importing||reading},
         history(){displayHistory(true);if(!takes.length)get('.fg-takes').textContent='还没有生成记录。'},
         settings(){expanded=true;layout()},

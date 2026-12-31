@@ -265,9 +265,10 @@ export function installSimpleStudio(service:StudioService,api:API){
             return generation.getSeparationOptions(choice)
         },
         history:()=>{drawer(lastPanel,true);generation.history()},
-        settings:async(kind,prompt,parts,choice)=>{
-            drawer(kind)
-            if(prompt||parts.length||choice)await generation.prepareAction(kind,prompt,prompt,parts,undefined,choice)
+        settings:async(kind,prompt,parts,choice,olaMusic)=>{
+            if(olaMusic&&generation.working)throw Error('请先等当前任务结束。')
+            drawer(kind,workbench(kind),olaMusic)
+            if(olaMusic||prompt||parts.length||choice)await generation.prepareAction(kind,prompt,prompt,parts,undefined,choice)
             if(active===kind)generation.settings()
         },
         prepare:async(range,prompt,kind,request,parts,direct)=>{
@@ -331,7 +332,7 @@ export function installSimpleStudio(service:StudioService,api:API){
         root.querySelectorAll('.wb-rail button').forEach(b=>b.setAttribute('aria-pressed',String(b===workbenchButton)))
     }
     generation.element.addEventListener('change',refreshWorkbenchRail,{signal:controller.signal})
-    function drawer(id:string,main=workbench(id)){
+    function drawer(id:string,main=workbench(id),olaMusic?:Music){
         if(generative.includes(active)&&workbenchButton.getAttribute('aria-pressed')==='true')
             lastPanel=generation.operation
         if(active==='inspector'&&id!=='inspector')inspector.hide()
@@ -343,7 +344,7 @@ export function installSimpleStudio(service:StudioService,api:API){
         detail.hidden=id!=='inspector'
         side.hidden=!id
         agent.setChat(id==='agent')
-        if(external){generation.refresh(selection);generation.open(id as StudioAction)}
+        if(external){generation.refresh(selection);generation.openPanel(id as StudioAction,olaMusic)}
         if(id==='inspector')inspector.refresh(selection)
         if(auxiliary.includes(id)){panels.refresh(selection);panels.show(id)}
         root.querySelectorAll<HTMLElement>('.wb-rail button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.do===(main?'music-workbench':id))))

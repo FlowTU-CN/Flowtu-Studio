@@ -35,7 +35,8 @@ import {watchStudioTarget} from './StudioTarget'
 import {PPQN} from '@opendaw/lib-dsp'
 import {caption} from './workbench-copy'
 import {recallConsole,type MixReceipt} from './producer-controls.mjs'
-import {routeProducer,runProducer} from './StudioProducer'
+import {confirmMusicTask,routeProducer,runProducer,type Intent} from './StudioProducer'
+import {olaShortcut,olaWorkbench} from './ola-workbench'
 import {murekaMode} from './mureka-workbench'
 type Turn={role:'user'|'assistant',content:string}
 type Plan=DawPlan|MixPlan|{kind:'chat',message:string}|{kind:'lyria',prompt:string,message:string}|({kind:'midi',message:string}&StudioMidiModel)
@@ -45,7 +46,7 @@ type API={
     begin:BeginGeneration,recording:()=>boolean,tell:(s:string)=>void,
     prepare:(s:SimpleSelection,text:string,kind:StudioAction,request:string,parts:string[],options:DirectCreation)=>Promise<void>,
     scoreLock:HTMLInputElement,separation:(choice?:SeparationOptions['choice'])=>Promise<SeparationOptions>,history:()=>void,edit:()=>void,
-    settings:(kind:StudioAction,prompt:string,parts:string[],choice?:SeparationOptions['choice'])=>Promise<void>,
+    settings:(kind:StudioAction,prompt:string,parts:string[],choice?:SeparationOptions['choice'],olaMusic?:Music)=>Promise<void>,
     musicChanged:(id:Music)=>void
 }
 const prompts=[
@@ -539,7 +540,7 @@ export function createStudioAgent(service:StudioService,api:API){
         row.append(transfer)
         showReply()
     }
-    async function direct(p:Project,text:string,entered:string):Promise<'done'|'midi'|'other'>{
+    async function direct(p:Project,text:string,entered:string,shortcut?:StudioAction):Promise<'done'|'midi'|'other'>{
         const input=chatInput
         const origin={...api.currentArea()}
         if(!sameArea(selection,origin)){api.tell('工程或选区已变化，请核对后再创建。');return 'done'}
@@ -564,9 +565,10 @@ export function createStudioAgent(service:StudioService,api:API){
         busy(true)
         try{
             progress('GPT 正在确认意图与操作范围…')
-            const binding=recallConsole(text,lastConsole,mixSnapshot(p))
+            const binding=shortcut?undefined:recallConsole(text,lastConsole,mixSnapshot(p))
             const target=binding?{...origin,clipId:undefined,trackId:binding.id}:origin
-            const intent=await routeProducer(p,target,text,memory,signal,binding)
+            const intent:Intent=shortcut?{kind:'workbench',task:shortcut,scope:'focus',protectVoice:true,
+                cloud:false,provider:'auto',purpose:''}:await routeProducer(p,target,text,memory,signal,binding)
             guard.check()
             if(intent.cloud)intent.provider=namedMusic(text)??intent.provider
             if(intent.cloud&&(models.needsChoice||intent.provider==='suno'))throw Error('请先在音乐菜单选择可用的音乐模型。')
@@ -577,9 +579,34 @@ export function createStudioAgent(service:StudioService,api:API){
                 if(kind==='none'||kind==='tempo'||kind==='chords'||kind==='transcribe')throw Error('没有确定音乐操作。')
                 const provider=namedMusic(text)??intent.provider
                 if(provider==='suno'||models.needsChoice)throw Error('Suno 暂不可用，请在音乐菜单重新选择模型。')
+                if(musicJob)throw Error('请先等待正在进行的创作任务结束。')
+                const {action,music,parts,direct,prompt}=olaWorkbench(text,kind,provider==='auto'?models.defaultMusic:provider,onAudio(p,origin))
                 announce()
-                const sound=specialTask(kind)&&kind!=='hum'?'flowtu':provider==='auto'?models.defaultMusic:provider
-                offerCreation(text,text,sound,kind)
+                if(action==='separate'){
+                    const choice=provider==='mureka'?'Mureka':provider==='lyria'?'Lyria':'auto'
+                    const split=await api.separation(choice)
+                    guard.check()
+                    const targets=requestedSplitParts(text,split.provider)
+                    await api.settings(action,text,targets,choice,music)
+                    if(!signal.aborted&&p===project)say('assistant','已打开分轨设置，请核对声部后再提交。')
+                }else if(direct){
+                    const label='Mureka · 新增声部 · '+caption(parts[0])
+                    if(!await confirmMusicTask(label,prompt,origin,signal)){
+                        if(!signal.aborted){say('assistant','已取消，未提交生成任务。');showReply()}
+                        return 'done'
+                    }
+                    guard.check()
+                    if(musicJob)throw Error('请先等待正在进行的创作任务结束。')
+                    await api.prepare(origin,prompt,action,text,parts,{music,ola:true,signal,current:guard.valid,
+                        scoreLock:api.scoreLock.checked,progress})
+                    if(!signal.aborted&&p===project){
+                        say('assistant',label+' · 已加入新轨，原轨保持不变。')
+                        showReply()
+                    }
+                }else{
+                    await api.settings(action,prompt,parts,undefined,music)
+                    if(!signal.aborted&&p===project)say('assistant','已打开音乐工作台，请核对设置后再提交。')
+                }
                 return 'done'
             }
             if(intent.kind==='analysis'){
@@ -702,7 +729,8 @@ export function createStudioAgent(service:StudioService,api:API){
         const hum=lyriaHumIntent('auto',sound,text)
         const taskHint=hum?'hum':barIntent(text,onAudio(p,selection))
         // 有工程时先让 GPT 区分普通工作台任务和需要复听的制作任务。底部创作栏独立处理。
-        const producer=models.thinking==='gpt'&&liteTracks(p).length>0
+        const shortcut=models.thinking==='gpt'?olaShortcut(text):undefined
+        const producer=models.thinking==='gpt'&&(!!shortcut||liteTracks(p).length>0)
         if(taskHint&&(hum||!producer)){
             say('user',entered);input.value=''
             offerCreation(text,text,hum?'lyria':specialTask(taskHint)?'flowtu':sound,taskHint)
@@ -729,11 +757,11 @@ export function createStudioAgent(service:StudioService,api:API){
         const writeMidi=wantsMidiWrite(text)
         const tools=models.thinking!=='auto'&&wantsDawTools(text)&&
             !/lyria|suno|mureka|创作.*歌|生成.*(?:音频|歌曲)|录音|转写|分离|配乐|扩写/i.test(text)
-        if(tools&&!(producer&&listen))routed='other'
-        else if(writeMidi&&!(producer&&listen))routed='midi'
-        else if(models.thinking==='gpt'&&text&&liteTracks(p).length&&
+        if(!shortcut&&tools&&!(producer&&listen))routed='other'
+        else if(!shortcut&&writeMidi&&!(producer&&listen))routed='midi'
+        else if(producer&&text&&
             !/^(播放|暂停|停止|撤销|重做|回到开头|play|pause|stop|undo|redo|匹配音色|按乐器拆分)[。!！]?$/i.test(text.trim())){
-            routed=await direct(p,text,entered)
+            routed=await direct(p,text,entered,shortcut)
             if(routed==='done'||job||p!==project||!api.canEdit()||api.recording())return
         }
         const presetMode=routed==='midi'?'midi':undefined

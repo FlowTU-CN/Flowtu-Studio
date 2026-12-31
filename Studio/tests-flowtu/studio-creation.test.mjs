@@ -320,7 +320,7 @@ test('The agent forwards only the selected range and unmodified Lyria brief, or 
     const fixture=registerHooks({load(url,context,next){
         if(url!==entry)return next(url,context)
         const source=readFileSync(new URL(url),'utf8').replace(/^import .*$/gm,line=>
-            /'\.\/(?:canvas-draft|FreeSong|StudioCreationBar|WorkbenchShell|studio-creation|lyria-actions|smart-music|StudioRedraw|mureka-workbench)'/.test(line)
+            /'\.\/(?:canvas-draft|FreeSong|StudioCreationBar|WorkbenchShell|studio-creation|lyria-actions|smart-music|StudioRedraw|mureka-workbench|ola-workbench)'/.test(line)
                 ?line.replace(/'$/, ".ts'"):'')
         return {format:'module-typescript',shortCircuit:true,source:source+`
             class AudioRegionBoxAdapter {}
